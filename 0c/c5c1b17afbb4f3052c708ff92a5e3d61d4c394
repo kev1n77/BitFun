@@ -1,0 +1,16 @@
+src/nsh-ui/src/scenes/SessionsScene.tsx
+  h_eaae4a2bcffe7f 6104-6136,6141-6145,6157,6168-6170,6173
+src/nsh-ui/test/workspace-ux-upgrade.test.tsx
+  h_eaae4a2bcffe7f 257-307
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "0cc5c1b17afbb4f3052c708ff92a5e3d61d4c394",
+  "prompts": {},
+  "humans": {
+    "h_eaae4a2bcffe7f": {
+      "author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
