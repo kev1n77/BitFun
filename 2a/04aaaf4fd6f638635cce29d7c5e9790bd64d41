@@ -1,0 +1,37 @@
+src/apps/desktop/src/miniapp_desktop/launcher.rs
+  s_e323345708a4a6::t_f68ecb3e7ee3d5 333-334,457,462,470,479
+src/apps/desktop/src/miniapp_desktop/system_install.rs
+  s_e323345708a4a6::t_1f66f48539e25b 237-294
+src/crates/assembly/core/src/agentic/deep_review/history.rs
+  s_e323345708a4a6::t_e3da624ac5c45c 1-427
+src/crates/assembly/core/src/agentic/deep_review/outcome.rs
+  s_e323345708a4a6::t_670a1ec8443f89 1-314
+src/crates/assembly/core/src/agentic/deep_review/revision.rs
+  s_e323345708a4a6::t_3df77543450ef3 1-129
+src/crates/assembly/core/src/agentic/inline_figure/bindings.rs
+  s_e323345708a4a6::t_019cbb28ccaca1 1-289
+src/crates/contracts/product-domains/src/generated/product-control-catalog.json
+  s_e323345708a4a6::t_1a4cdbc109f5e5 7,181,185,4540-4542,4679-4816,24309-24341,24486-24491
+src/crates/contracts/product-domains/src/generated/remote-surface-registry.json
+  s_e323345708a4a6::t_894aa5282296c1 3,52-56,73-76,118-122,138-141,178,4839-4850,5080-5091,5832-5843,7620-7643,12302-12309,12438-12445,12822-12827,13643-13658
+src/crates/execution/agent-runtime/src/deep_review/remediation.rs
+  s_e323345708a4a6::t_f841720251f7cc 1-588
+src/nsh-ui/src/generated/peerSurface.ts
+  s_e323345708a4a6::t_239d856f7384e9 3,340,351,401-402
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "2a04aaaf4fd6f638635cce29d7c5e9790bd64d41",
+  "prompts": {},
+  "sessions": {
+    "s_e323345708a4a6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20b5d-8fb1-7132-983a-140d51d89ead",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
