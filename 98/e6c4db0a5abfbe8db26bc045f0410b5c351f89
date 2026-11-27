@@ -1,0 +1,21 @@
+src/nsh-ui/src/api.ts
+  s_e323345708a4a6::t_8cb54b725e52d3 898,908
+src/nsh-ui/test/session-references.test.tsx
+  s_e323345708a4a6::t_43caaf99d07948 85,110-123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "98e6c4db0a5abfbe8db26bc045f0410b5c351f89",
+  "prompts": {},
+  "sessions": {
+    "s_e323345708a4a6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20b5d-8fb1-7132-983a-140d51d89ead",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
