@@ -1,0 +1,56 @@
+src/apps/desktop/src/fleet/mod.rs
+  h_eaae4a2bcffe7f 511,514-517
+src/apps/desktop/src/mesh/mod.rs
+  h_eaae4a2bcffe7f 449-457,459-460,466-477,480,484,486-491,580-588,613-629
+src/crates/adapters/obp/src/client.rs
+  h_eaae4a2bcffe7f 422-472,474-478,484,517-616,618-619,973-1005
+src/crates/adapters/obp/src/fleet/host.rs
+  h_eaae4a2bcffe7f 126-128,556,582-601,619-620,625,634-644,653-655,896-901,1442
+src/crates/adapters/obp/src/fleet/host_tests.rs
+  h_eaae4a2bcffe7f 390-421
+src/crates/adapters/obp/src/fleet/index.rs
+  h_eaae4a2bcffe7f 17,20-45,241,315,317,327-367,468-477,566,568
+src/crates/adapters/obp/src/fleet/mux.rs
+  h_eaae4a2bcffe7f 81,105,109-114,232-235,238-243,394,404,416,854,857-859,868-874,877,931-985
+src/crates/adapters/obp/src/fleet/sync.rs
+  h_eaae4a2bcffe7f 163,279-282,307-311,315-328,338,340-343,345,365-370,374-377,396-414
+src/crates/adapters/obp/src/fleet/tests.rs
+  h_eaae4a2bcffe7f 1295-1404
+src/crates/assembly/core/src/service/fleet/digest.rs
+  h_eaae4a2bcffe7f 847,849-880
+src/crates/services/link/src/issuer.rs
+  h_eaae4a2bcffe7f 5,10-12,72,93-109
+src/crates/services/link/src/node.rs
+  h_eaae4a2bcffe7f 14-15,19,30-36,80,147-148,168,173-175,177-221,466-471,513-543,546-549,702-722
+src/crates/services/link/src/session.rs
+  h_eaae4a2bcffe7f 120-123,127-130,135,342,348-365,367-370,397,399-405,407-421,435,444,447-452,470,486-562,582-583,598-602,604-611,613-614,623-624,690-699,762-976
+src/nsh-ui/App.test.tsx
+  h_eaae4a2bcffe7f 4042,4069-4071,4075-4076
+src/nsh-ui/src/scenes/SessionsScene.tsx
+  h_eaae4a2bcffe7f 562-563,568,5539,5615,6058,6067,7723-7724,8365-8366,8379-8381,8440,8512,9235,10668
+src/nsh-ui/src/theme.ts
+  h_eaae4a2bcffe7f 1127-1131
+src/nsh-ui/test/fixtures/horizontalScrollbars.tsx
+  h_eaae4a2bcffe7f 1-39
+src/nsh-ui/test/horizontal-scrollbars.test.tsx
+  h_eaae4a2bcffe7f 1-30
+src/nsh-ui/test/personal-hub.test.tsx
+  h_eaae4a2bcffe7f 161-164
+src/nsh-ui/test/sessions-ux.test.tsx
+  h_eaae4a2bcffe7f 1193-1242
+third_party/easytier/OPENBITFUN-PATCH.md
+  h_eaae4a2bcffe7f 167-175
+third_party/easytier/easytier-core/src/gateway/dhcp.rs
+  h_eaae4a2bcffe7f 398-412,486-491,497-506,1298-1335
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "602fd23dd0e26f7158009dddc03d12ab6ed5dff4",
+  "prompts": {},
+  "humans": {
+    "h_eaae4a2bcffe7f": {
+      "author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
