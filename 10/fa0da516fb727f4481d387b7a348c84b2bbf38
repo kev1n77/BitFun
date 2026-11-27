@@ -1,0 +1,45 @@
+docs/architecture/nsh-frontend.md
+  s_e323345708a4a6::t_1211274108dd1e 279
+src/crates/assembly/core/src/agentic/coordination/coordinator.rs
+  s_e323345708a4a6::t_353fd5e2d9bd21 3561-3564
+src/crates/assembly/core/src/agentic/coordination/coordinator/tests/relay_history.rs
+  s_e323345708a4a6::t_77ad51a90d1380 294-403
+src/crates/assembly/core/src/product_runtime.rs
+  s_e323345708a4a6::t_072c823b3dcff8 2495-2518
+src/nsh-ui/src/agentEvents.ts
+  s_e323345708a4a6::t_9603bb518642da 34-36,1757-1758
+src/nsh-ui/src/backendResync.ts
+  s_e323345708a4a6::t_00f7020331fb42 12,82-83
+src/nsh-ui/src/btwStore.ts
+  s_e323345708a4a6::t_3b8fe14979bc3c 15-19,31-35,189-192,236,241,243-244,249-251,257-258,330,341-343,347-429,432,436-454
+src/nsh-ui/src/liveToolEvents.ts
+  s_e323345708a4a6::t_053cb46ee96199 1-259
+src/nsh-ui/src/runtimeEventReplay.ts
+  s_e323345708a4a6::t_c5efa3b9bd6e9d 1-29
+src/nsh-ui/src/scenes/SessionsScene.tsx
+  s_e323345708a4a6::t_9b70395a189edc 1293-1294,1302-1303,3271,3274,3316,3318,3320,3336,3341,3386,3407,3417,3427-3445,3469,3473-3476,3601,3619-3620,3676,3678,3685,3691,3693-3695,3705,3714-3715,3723,3725,3743,3746-3747,3758-3759,3821,3837,3871,10252,10956-11001,11125-11126,11317,11382-11390
+src/nsh-ui/src/sideQuestionEvents.ts
+  s_e323345708a4a6::t_2b3a93e785b200 1-68
+src/nsh-ui/test/btw-session.test.tsx
+  s_e323345708a4a6::t_5dc97e5fc09c95 1-131
+src/nsh-ui/test/btw-store.test.tsx
+  s_e323345708a4a6::t_6dce067cd7979e 1-88
+src/nsh-ui/test/session-parity.test.tsx
+  s_e323345708a4a6::t_1112c83a3a4dd8 129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "10fa0da516fb727f4481d387b7a348c84b2bbf38",
+  "prompts": {},
+  "sessions": {
+    "s_e323345708a4a6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20b5d-8fb1-7132-983a-140d51d89ead",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
