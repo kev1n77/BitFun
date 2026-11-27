@@ -1,0 +1,19 @@
+tests/e2e/native/smoke.mjs
+  s_e323345708a4a6::t_8122042a3883e3 11,25,637-645
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "7667a3a21033eaafe62c45d5382215899f2967f9",
+  "prompts": {},
+  "sessions": {
+    "s_e323345708a4a6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20b5d-8fb1-7132-983a-140d51d89ead",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
