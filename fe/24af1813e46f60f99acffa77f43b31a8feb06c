@@ -1,0 +1,51 @@
+THIRD_PARTY_NOTICES.md
+  s_e323345708a4a6::t_f8525330636966 12-15,19-21
+docs/architecture/generative-ui-architecture.md
+  s_e323345708a4a6::t_45d026a0403fd8 13-14
+scripts/build-desktop-web-ui.mjs
+  s_e323345708a4a6::t_273e32279a3a77 27,196
+scripts/sync-nsh-vendor-assets.mjs
+  s_e323345708a4a6::t_0e90e553e16739 114-115,118-121,124,127-133,179
+src/apps/desktop-nsh/src/documentRenderers.ts
+  s_e323345708a4a6::t_6832d6a9af114a 27
+src/apps/mobile-nsh/src/documentRenderers.ts
+  s_e323345708a4a6::t_323ecb0a933e7c 27
+src/nsh-ui/assets/figure-renderer/main.ts
+  s_e323345708a4a6::t_74c4546a875357 1,192
+src/nsh-ui/nsh.json
+  s_e323345708a4a6::t_d352c19512f9ba 14-15
+src/nsh-ui/src/documentRenderers.ts
+  s_e323345708a4a6::t_c8e9c706c84821 15,34
+src/nsh-ui/src/registerWebRenderers.ts
+  s_e323345708a4a6::t_8dfebec615d589 23
+src/nsh-ui/src/ui/InlineFigureCard.tsx
+  s_e323345708a4a6::t_ce5e431441d1dc 54,59,88,100-102,117,122,139
+src/nsh-ui/src/ui/documentRendererAssets.ts
+  s_e323345708a4a6::t_d237b06d213f0d 20-30
+src/nsh-ui/src/ui/figureAtlas.ts
+  s_e323345708a4a6::t_0ed770c7975520 12-13,75-85,89,109-111,119
+src/nsh-ui/src/ui/figurePreviewDocument.ts
+  s_e323345708a4a6::t_61a7c661cd9dfb 9,144-145,204-207,209-210,212-213,222
+src/nsh-ui/src/visualize/FigureFrame.tsx
+  s_e323345708a4a6::t_de85fe0ad706dd 16,39-41
+src/nsh-ui/test/fixtures/figureAtlasApp.tsx
+  s_e323345708a4a6::t_3bdd277e10a627 1-17
+src/nsh-ui/test/tool-detail.test.tsx
+  s_e323345708a4a6::t_2b9f23da67dd6c 45-69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "fe24af1813e46f60f99acffa77f43b31a8feb06c",
+  "prompts": {},
+  "sessions": {
+    "s_e323345708a4a6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20b5d-8fb1-7132-983a-140d51d89ead",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
