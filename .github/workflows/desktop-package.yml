@@ -36,12 +36,13 @@ on:
         required: false
         type: string
       target_platform:
-        description: "Build one Desktop platform as signed artifacts only; all retains full release publication."
+        description: "Select Desktop package targets. desktop-three produces artifacts for macOS ARM64, Windows x64, and Linux amd64."
         required: false
         default: all
         type: choice
         options:
           - all
+          - desktop-three
           - macos-arm64
           - macos-x64
           - windows-x64
@@ -177,7 +178,7 @@ jobs:
               (!/^\d+(,\d+)*$/.test(process.env.ARTIFACT_RUN_IDS) || target !== 'all' || process.env.RELAY_IMAGE_ONLY === 'true')) {
             throw new Error('Artifact finalization requires run IDs, target all, and no relay_image_only');
           }
-          if (!['all', 'macos-arm64', 'macos-x64', 'windows-x64'].includes(target)) {
+          if (!['all', 'desktop-three', 'macos-arm64', 'macos-x64', 'windows-x64'].includes(target)) {
             throw new Error(`Unsupported Desktop recovery target: ${target}`);
           }
           if (target !== 'all' && process.env.RELAY_IMAGE_ONLY === 'true') {
@@ -189,7 +190,10 @@ jobs:
                process.env.UPLOAD_TO_RELEASE !== 'true')) {
             throw new Error('Verification recovery requires one Mac target, signing, and no other recovery mode');
           }
-          const selected = target === 'all' ? all : all.filter((platform) => platform.name === target);
+          const selectedNames = target === 'desktop-three'
+            ? ['macos-arm64', 'windows-x64', 'linux-x64']
+            : [target];
+          const selected = target === 'all' ? all : all.filter((platform) => selectedNames.includes(platform.name));
           if (selected.length === 0) throw new Error('No Desktop package platforms selected');
           fs.appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify(selected)}\n`);
           NODE
