@@ -1,0 +1,19 @@
+src/apps/desktop-nsh/native/src/runner/main.rs
+  s_e323345708a4a6::t_e14753d1b3c3a8 19-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "ffd431fd3619fe412a1a4df62919efa0b58dd63c",
+  "prompts": {},
+  "sessions": {
+    "s_e323345708a4a6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20b5d-8fb1-7132-983a-140d51d89ead",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
