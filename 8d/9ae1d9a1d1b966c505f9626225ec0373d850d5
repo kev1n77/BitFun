@@ -1,0 +1,41 @@
+src/nsh-ui/App.test.tsx
+  s_d54b7f921c4bc4::t_eb81e96b66c5e5 4146,4151
+src/nsh-ui/src/locales/en-US.ts
+  s_d54b7f921c4bc4::t_0b1c5c43c68ec4 48
+src/nsh-ui/src/locales/zh-CN.ts
+  s_d54b7f921c4bc4::t_cf2bca5245ea00 47
+src/nsh-ui/src/locales/zh-TW.ts
+  s_d54b7f921c4bc4::t_f4f50d8f557d54 47
+src/nsh-ui/src/ui/overlays.tsx
+  s_51b3f3fba73732::t_451d97ff838ca5 7,18,67,1818-1836,1886-1889,1910,1918-1919,1923,1937-1959,1963,1970
+src/nsh-ui/test/fixtures/toastFixture.tsx
+  s_d54b7f921c4bc4::t_d1662150a57ce5 19-22
+src/nsh-ui/test/personal-hub.test.tsx
+  s_d54b7f921c4bc4::t_4b1655e6c47861 166
+src/nsh-ui/test/shell-chrome-and-toast.test.tsx
+  s_51b3f3fba73732::t_44ce1c26d8b6f7 82-123,140
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "8d9ae1d9a1d1b966c505f9626225ec0373d850d5",
+  "prompts": {},
+  "sessions": {
+    "s_51b3f3fba73732": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23069-7361-7bf2-b074-3cb5a6d8cdae",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    },
+    "s_d54b7f921c4bc4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23068-0e59-7e52-ba2d-c185a5d8163a",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
