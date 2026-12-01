@@ -1,0 +1,63 @@
+src/apps/cli/src/peer_host/bootstrap.rs
+  s_d4fa16c09cc7bc::t_292557dc975cc9 98-102
+src/apps/cli/src/peer_host/commands/view_models.rs
+  s_d4fa16c09cc7bc::t_fdfbcf9e0ed768 73
+src/apps/cli/src/peer_host/workspace_dto.rs
+  s_d4fa16c09cc7bc::t_88f3faec1d80a1 81-83
+src/apps/desktop/src/api/dto.rs
+  s_d4fa16c09cc7bc::t_48213a2d3562a3 97-98,171-172
+src/apps/desktop/src/api/view_model_api.rs
+  s_d4fa16c09cc7bc::t_a1f500d3d64fd7 67
+src/apps/desktop/src/lib.rs
+  s_d4fa16c09cc7bc::t_fbbb2de1097489 1969,1971-1974,1997
+src/crates/assembly/core/src/service/fleet/digest.rs
+  s_d4fa16c09cc7bc::t_d960ca3b0b7c6b 616-618
+src/crates/assembly/core/src/service/workspace/catalog_publication.rs
+  s_d4fa16c09cc7bc::t_035a8891553046 15,19-20,31,43-79,85,87,109,160
+src/crates/assembly/core/src/service/workspace/navigator.rs
+  s_d4fa16c09cc7bc::t_40d512f91b5210 73,79-83,90,99-104,130-137,174-198
+src/crates/assembly/core/src/service/workspace/service.rs
+  s_d4fa16c09cc7bc::t_05e06c3c3fc963 53-57,1154-1163,1267,2224-2227,2250,2809-2829
+src/crates/contracts/product-domains/src/fleet/dto.rs
+  s_d4fa16c09cc7bc::t_a2a176bf030006 345-350,851
+src/nsh-ui/App.tsx
+  s_d4fa16c09cc7bc::t_a70caacd3b030d 2960-2962
+src/nsh-ui/src/api.ts
+  s_d4fa16c09cc7bc::t_e27c0733ec38d2 26
+src/nsh-ui/src/deviceTree.ts
+  s_d4fa16c09cc7bc::t_8d256a094e0b14 37,62,277,310,345,369,377,389,403,424
+src/nsh-ui/src/fleetTypes.ts
+  s_d4fa16c09cc7bc::t_51bce85faaf495 126
+src/nsh-ui/src/locales/en-US.ts
+  s_d4fa16c09cc7bc::t_d12cc880fe091e 4373
+src/nsh-ui/src/locales/zh-CN.ts
+  s_d4fa16c09cc7bc::t_398cf09bbd1cb1 4372
+src/nsh-ui/src/locales/zh-TW.ts
+  s_d4fa16c09cc7bc::t_ad771b44957ccc 4372
+src/nsh-ui/src/state.ts
+  s_d4fa16c09cc7bc::t_90c693715734c9 974,1038,1073-1088,1094,1159,1284-1285,2298,2337,2356-2360,2368-2376,2393-2397,2415
+src/nsh-ui/src/ui/deviceSidebar.tsx
+  s_d4fa16c09cc7bc::t_1cd4333acef4b5 52,137,161,165,168-171,181,327-328,353,378,393,409-419,431,774,785,787-788,799-810
+src/nsh-ui/src/ui/workspaceActions.tsx
+  s_d4fa16c09cc7bc::t_24387d0c9d0dfc 68,226-236,406
+src/nsh-ui/test/parity-actions.test.tsx
+  s_d4fa16c09cc7bc::t_94b0e5608d5517 263,268,275-288,293-294
+src/nsh-ui/test/sidebar-tree.test.tsx
+  s_d4fa16c09cc7bc::t_33f5419e262c76 100-147
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "cdd176db909161b854ba1609e9efdb7e9fe7f20f",
+  "prompts": {},
+  "sessions": {
+    "s_d4fa16c09cc7bc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23186-221f-7c83-be9a-3de188d79688",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
