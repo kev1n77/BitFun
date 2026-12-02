@@ -1,0 +1,21 @@
+OpenBitFun-Installer/src-tauri/src/installer/commands.rs
+  s_ccf6522700a35c::t_717bd363015b0f 227-230,234-254,2654-2681
+OpenBitFun-Installer/src-tauri/src/installer/transaction.rs
+  s_ccf6522700a35c::t_7a7204df012bd8 4-5,19-31,34,38-39,45-56,511,513,516,522-555
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "e58f8aaccb1121b4b7589389dbe8cfeeacc2d7d9",
+  "prompts": {},
+  "sessions": {
+    "s_ccf6522700a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2359d-bd21-7351-bbf5-0a2d0c3a8c1e",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
