@@ -1,0 +1,19 @@
+src/apps/desktop/src/backend_protocol/native_commands/update.rs
+  s_bd368af458adb1::t_2556e39c7e7c7e 221-222,225
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "bc1537227b108aad6f3827747b4e40726bed84fd",
+  "prompts": {},
+  "sessions": {
+    "s_bd368af458adb1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23579-87bc-7761-bae2-b2205e11f2ae",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
