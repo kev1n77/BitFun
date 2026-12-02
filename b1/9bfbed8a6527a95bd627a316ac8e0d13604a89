@@ -1,0 +1,21 @@
+src/apps/desktop/README.md
+  s_bd368af458adb1::t_5ad29a9e3decc0 27-28
+src/apps/desktop/src/update_maintenance/windows.rs
+  s_bd368af458adb1::t_f0d69586353c92 16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "b19bfbed8a6527a95bd627a316ac8e0d13604a89",
+  "prompts": {},
+  "sessions": {
+    "s_bd368af458adb1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23579-87bc-7761-bae2-b2205e11f2ae",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
