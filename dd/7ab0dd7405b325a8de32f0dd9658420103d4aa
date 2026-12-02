@@ -1,0 +1,19 @@
+src/apps/desktop/src/internal_support_upload.rs
+  s_bd368af458adb1::t_f9840a535b74d8 10,426-428,774-775,777,784
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "dd7ab0dd7405b325a8de32f0dd9658420103d4aa",
+  "prompts": {},
+  "sessions": {
+    "s_bd368af458adb1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23579-87bc-7761-bae2-b2205e11f2ae",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
