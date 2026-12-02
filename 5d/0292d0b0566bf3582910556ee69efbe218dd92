@@ -1,0 +1,19 @@
+src/apps/desktop/src/api/skill_api/internal_market.rs
+  s_bd368af458adb1::t_c94c0ffb6aeb8f 506-512
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "5d0292d0b0566bf3582910556ee69efbe218dd92",
+  "prompts": {},
+  "sessions": {
+    "s_bd368af458adb1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23579-87bc-7761-bae2-b2205e11f2ae",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
