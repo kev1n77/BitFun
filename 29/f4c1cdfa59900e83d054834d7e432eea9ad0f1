@@ -1,0 +1,31 @@
+src/nsh-ui/src/scenes/SessionsScene.tsx
+  s_e8d9d4854d1865::t_6b6d05553ae851 1783,1855,1865,1879,10598,10617,11556,11564
+src/nsh-ui/src/ui/sessionExtras.tsx
+  s_d21c1947eb60cd::t_69c42556b8054c 101,411
+src/nsh-ui/test/shell-chrome-and-toast.test.tsx
+  s_e8d9d4854d1865::t_83a6806873d65c 307-333
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "29f4c1cdfa59900e83d054834d7e432eea9ad0f1",
+  "prompts": {},
+  "sessions": {
+    "s_d21c1947eb60cd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23151-ee8c-7fa0-a730-ee36518b9c66",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    },
+    "s_e8d9d4854d1865": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23180-be47-74e0-918a-d8a41635f0ba",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
