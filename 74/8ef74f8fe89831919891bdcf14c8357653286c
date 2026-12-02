@@ -1,0 +1,19 @@
+src/nsh-ui/test/native-host.test.tsx
+  s_bd368af458adb1::t_a5815891ff1c6c 25,47,98-124
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "748ef74f8fe89831919891bdcf14c8357653286c",
+  "prompts": {},
+  "sessions": {
+    "s_bd368af458adb1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23579-87bc-7761-bae2-b2205e11f2ae",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
