@@ -1,0 +1,51 @@
+README.md
+  s_bd368af458adb1::t_e587287d3e3131 3-4
+README.zh-CN.md
+  s_bd368af458adb1::t_7a04ca1dbf63d5 3-4
+scripts/generate-tauri-latest-json.mjs
+  s_bd368af458adb1::t_eb23c7575e46ce 18-19,30-39,52-58,66,136,140-153
+scripts/package-desktop-nsh-windows.mjs
+  s_bd368af458adb1::t_65eb8a076e06f6 26-27
+scripts/tauri-release-manifest.test.mjs
+  s_bd368af458adb1::t_9607e415d32b37 93-117
+scripts/windows-installer.test.mjs
+  s_bd368af458adb1::t_a7d80bfc027cc9 31-32
+src/apps/desktop/.tauri/openbitfun-updater.key.pub
+  s_bd368af458adb1::t_06ea3ccb4f5d1b 1
+src/apps/desktop/README.md
+  s_bd368af458adb1::t_7a7f71f323fe5b 13-29
+src/apps/desktop/installer/windows.iss
+  s_bd368af458adb1::t_9c5873d7d1edd0 43,46,48,66-68,81-146
+src/apps/desktop/src/api/update_api.rs
+  s_bd368af458adb1::t_0674e8c51ada82 112-117,121-122
+src/apps/desktop/src/backend_protocol/native_commands/update.rs
+  s_bd368af458adb1::t_0913928aab2e4c 4-5,35-36,38-39,51,55,59-72,146-171,173-177,215,244,257-274,280,388,392,396-400,408-416,498,510,519,524-533,543-559,562-563
+src/apps/desktop/src/update_maintenance/mod.rs
+  s_bd368af458adb1::t_852c7ef7b18ff1 5,12-16
+src/apps/desktop/src/update_maintenance/windows.rs
+  s_bd368af458adb1::t_cc7e72f7af4d4f 1-32
+src/nsh-ui/src/locales/en-US.ts
+  s_bd368af458adb1::t_011717029492a7 4113-4114
+src/nsh-ui/src/locales/zh-CN.ts
+  s_bd368af458adb1::t_5f9506ebeb0069 4112-4113
+src/nsh-ui/src/locales/zh-TW.ts
+  s_bd368af458adb1::t_408bbe76e77d06 4112-4113
+src/nsh-ui/src/ui/AboutDialog.tsx
+  s_bd368af458adb1::t_2fff9a9c2b431d 180-183
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "8cc2fdbb030a14ddcf21bc83461b6c76889dcb47",
+  "prompts": {},
+  "sessions": {
+    "s_bd368af458adb1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23579-87bc-7761-bae2-b2205e11f2ae",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
