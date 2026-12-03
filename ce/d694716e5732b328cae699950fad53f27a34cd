@@ -1,0 +1,43 @@
+src/nsh-ui/src/api.ts
+  s_e8d9d4854d1865::t_bec86a5c699296 1002-1008,1010-1011,1018,1020,1028
+src/nsh-ui/src/locales/en-US.ts
+  s_e8d9d4854d1865::t_df38fb8002a3af 2799-2825
+src/nsh-ui/src/locales/zh-CN.ts
+  s_e8d9d4854d1865::t_160bad6ee4e04f 2798-2824
+src/nsh-ui/src/locales/zh-TW.ts
+  s_e8d9d4854d1865::t_7f10706b68dc16 2798-2824
+src/nsh-ui/src/queueStore.ts
+  s_e8d9d4854d1865::t_e1a89e81f796c8 91,93
+src/nsh-ui/src/scenes/SessionsScene.tsx
+  s_e8d9d4854d1865::t_6a3c324ea89dc7 29,31,2511,2521-2522,2527,2529-2542,2554,2565-2566,2574-2575,2634,2652-2653,2710-2761,2766,2768-2771,2773-2790,2793-2819,2822-2823,2829-2835,2837-2838,2840-2871,2875-2890,2893-2899,2902-2933,2936-2944,2946,2948-2954,2958-2961,2963-2982,2984,2986,2989-2991,2994-2998,3000-3031,3034-3058,4636-4648,12163
+src/nsh-ui/src/transcript/projection.ts
+  s_e8d9d4854d1865::t_4ce0a4f3dbe61d 102,679-684,697
+src/nsh-ui/src/ui/PromptReferenceEditor.tsx
+  s_e8d9d4854d1865::t_71895beb838586 135,158-160,204,225,313,320
+src/nsh-ui/test/btw-session.test.tsx
+  s_e8d9d4854d1865::t_0db9130d53b20c 88
+src/nsh-ui/test/external-session-history.test.tsx
+  s_e8d9d4854d1865::t_ad200fd8e47bb6 82-85
+src/nsh-ui/test/review-platform.test.tsx
+  s_e8d9d4854d1865::t_51b1a4906f62ea 443-444,446-448,451-454
+src/nsh-ui/test/session-references.test.tsx
+  s_e8d9d4854d1865::t_e1c1f01d5363da 114-116,124-125,127-129,132,517-518,522-523,609-610,613-615,620-623
+src/nsh-ui/test/sessions-ux.test.tsx
+  s_e8d9d4854d1865::t_8460bcc301605d 885-889,892,895-897,904,910-961,974-977,1000-1002,1016-1038,1044,1049,1051-1079,2347,2368-2378,2460,2463,2467-2474,2476-2477,2486
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "ced694716e5732b328cae699950fad53f27a34cd",
+  "prompts": {},
+  "sessions": {
+    "s_e8d9d4854d1865": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23180-be47-74e0-918a-d8a41635f0ba",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
