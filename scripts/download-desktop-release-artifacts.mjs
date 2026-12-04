@@ -9,8 +9,10 @@ export function planReleaseArtifactDownloads(repository, tag, runs, { desktopOnl
   if (!/^[\w.-]+\/[\w.-]+$/.test(repository) || !/^v\d+\.\d+\.\d+(?:-beta\.\d+)?$/.test(tag)) {
     throw new Error('Invalid release repository or tag');
   }
+  const desktopPlatforms = ['windows-x64', 'linux-x64', 'linux-arm64', 'macos-x64'];
+  if (!desktopOnly) desktopPlatforms.splice(3, 0, 'macos-arm64');
   const expected = [
-    ...['windows-x64', 'linux-x64', 'linux-arm64', 'macos-arm64', 'macos-x64'].map((platform) => ({
+    ...desktopPlatforms.map((platform) => ({
       name: `openbitfun-${tag}-${platform}-bundle`,
       job: `Package (${platform})`, directory: `release-assets/${platform}`,
     })),
