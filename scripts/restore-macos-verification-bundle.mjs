@@ -3,13 +3,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { desktopReleaseBranch, isDesktopReleaseRun } from './release-channel.mjs';
 
 export function planMacVerificationRecovery(repository, tag, platform, { run, jobs, artifacts }) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repository) || !/^v\d+\.\d+\.\d+(?:-beta\.\d+)?$/.test(tag) ||
       !['macos-arm64', 'macos-x64'].includes(platform) || !/^\d+$/.test(String(run.id)) ||
       run.repository?.full_name !== repository || run.head_repository?.full_name !== repository ||
       run.path !== '.github/workflows/desktop-package.yml' ||
-      !['workflow_dispatch', 'release'].includes(run.event) || !/^[a-f0-9]{40}$/.test(run.head_sha) ||
+      !isDesktopReleaseRun(run.event, tag) || !/^[a-f0-9]{40}$/.test(run.head_sha) ||
       !jobs.some((job) => job.name === 'Prepare' && job.conclusion === 'success')) {
     throw new Error('Untrusted macOS verification recovery source');
   }
@@ -44,12 +45,17 @@ function main() {
     throw new Error('Expected repository, release tag, Mac platform, and numeric recovery run ID');
   }
   const api = (suffix) => JSON.parse(command('gh', ['api', `repos/${repository}/actions/runs/${runId}${suffix}`]));
+  const run = api('');
   const plan = planMacVerificationRecovery(repository, tag, platform, {
-    run: api(''), jobs: api('/jobs?per_page=100').jobs, artifacts: api('/artifacts?per_page=100').artifacts,
+    run, jobs: api('/jobs?per_page=100').jobs, artifacts: api('/artifacts?per_page=100').artifacts,
   });
-  command('git', ['fetch', 'origin', 'main', '--tags']);
-  command('git', ['merge-base', '--is-ancestor', plan.head, 'origin/main']);
+  const branch = desktopReleaseBranch(tag);
+  command('git', ['fetch', 'origin', branch, '--tags']);
+  command('git', ['merge-base', '--is-ancestor', plan.head, `origin/${branch}`]);
   command('git', ['merge-base', '--is-ancestor', `${tag}^{commit}`, plan.head]);
+  if (run.event === 'push' && command('git', ['rev-parse', `${tag}^{commit}`]).trim() !== plan.head) {
+    throw new Error(`Tag push ${run.id} built a different commit`);
+  }
   const target = platform === 'macos-x64' ? 'x86_64-apple-darwin' : 'aarch64-apple-darwin';
   const output = path.resolve('target', target, 'release');
   if (fs.existsSync(path.join(output, 'bundle'))) throw new Error('Refusing to overwrite existing bundles');

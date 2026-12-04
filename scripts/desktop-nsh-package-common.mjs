@@ -599,10 +599,10 @@ export function requireFiles(files) {
 }
 
 /**
- * Records how a package directory was built next to it (not inside it):
- * `<package dir>.package.json`.
+ * Writes the build receipt next to the package. Portable desktop updates also
+ * need the receipt inside the signed archive to identify the installation.
  */
-export function writePackageInfo(packageDir, { profile, target, identity, version, executable }) {
+export function writePackageInfo(packageDir, { profile, target, identity, version, executable, inBundle = false }) {
   const info = {
     schemaVersion: 1,
     profile,
@@ -615,6 +615,9 @@ export function writePackageInfo(packageDir, { profile, target, identity, versio
     assemblyDigest: identity.assemblyDigest,
   };
   writeFileSync(`${packageDir}.package.json`, `${JSON.stringify(info, null, 2)}\n`);
+  if (inBundle) {
+    writeFileSync(join(packageDir, "openbitfun-package.json"), `${JSON.stringify(info, null, 2)}\n`);
+  }
   return info;
 }
 

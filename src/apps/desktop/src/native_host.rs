@@ -171,6 +171,7 @@ pub async fn start_native_backend(host: Arc<NativeHost>) -> Result<BackendServic
     // Preferences and permission configuration follow the signed-in account.
     crate::api::account_settings_sync_api::start(settings_sync_handle);
     crate::external_control::restore(service.host_handle()).await;
+    crate::backend_protocol::start_automatic_updates(service.host());
     Ok(service)
 }
 

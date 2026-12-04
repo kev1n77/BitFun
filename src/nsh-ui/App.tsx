@@ -1275,14 +1275,20 @@ const updatePhase = signal<UpdatePhase>("idle");
 const updateVersion = signal<string>("");
 let updateStateRead = false;
 
-async function readPendingUpdate(): Promise<void> {
-  if (updateStateRead || !inAppUpdatesAvailable()) return;
+async function readPendingUpdate(notify = false): Promise<void> {
+  if ((updateStateRead && !notify) || !inAppUpdatesAvailable()) return;
   updateStateRead = true;
   try {
-    const pending = await invokeCommand<{ version?: string } | null>("get_pending_update", {});
-    if (pending?.version) {
+    const pending = await invokeCommand<{ version?: string; installError?: string } | null>("get_pending_update", {});
+    if (pending?.version && updatePhase() !== "installing") {
+      const changed = pending.version !== updateVersion() || updatePhase() !== "ready";
       updateVersion.set(pending.version);
       updatePhase.set("ready");
+      if (pending.installError) {
+        pushToast(tr("shell.updates.failed", { error: errorText(pending.installError) }), "error");
+      } else if (notify && changed) {
+        pushToast(tr("shell.updates.readyVersion", { version: pending.version }), "info");
+      }
     }
   } catch (error) {
     console.warn("Failed to read pending update", error);
@@ -1301,6 +1307,7 @@ async function checkForAppUpdates(): Promise<void> {
       currentVersion?: string;
       latestVersion?: string | null;
     }>("check_for_updates", {});
+    if (updatePhase() === "ready") return;
     if (result?.updateAvailable && result.latestVersion) {
       if (previous === "ready" && updateVersion() === result.latestVersion) {
         updatePhase.set("ready");
@@ -3412,6 +3419,9 @@ function StudioApp() {
       if (current && nativeWindow()) void readPendingUpdate();
     });
   });
+  cleanup(listenEvent("openbitfun-update-ready", () => {
+    void readPendingUpdate(true);
+  }));
   const localAppearanceReady = loadAppearance();
   void loadLocalFontPreference();
   const localContentWidthReady = loadContentWidth();

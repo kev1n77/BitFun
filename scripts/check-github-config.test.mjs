@@ -2042,14 +2042,51 @@ test('Relay image rebuild resolves the release tag instead of the newer workflow
   }
 });
 
-test('Desktop finalization publishes the native bridge and no Windows or Linux updater keys', () => {
+test('pushing a numbered 2.0 beta tag requires the protected release branch', (t) => {
+  const { jobs } = yaml.parse(readFileSync(path.join(repoRoot, '.github/workflows/desktop-package.yml'), 'utf8'));
+  const step = jobs.prepare.steps.find((entry) => entry.name === 'Resolve version metadata');
+  const root = mkdtempSync(path.join(tmpdir(), 'openbitfun-v2-beta-prepare-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const output = path.join(root, 'output');
+  for (const [tag, ancestor, status] of [
+    ['v2.0.0-beta.1', 'yes', 0],
+    ['v2.0.0-beta.2', 'no', 1],
+    ['v2.0.0-beta.0', 'yes', 1],
+  ]) {
+    const result = spawnSync('bash', ['-c', `
+      git() {
+        case "$1" in
+          fetch) [[ "$3" == "2.0.0-beta-prerelease" ]] ;;
+          merge-base) [[ "$4" == origin/2.0.0-beta-prerelease && "$IS_ANCESTOR" == yes ]] ;;
+          rev-parse) echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ;;
+        esac
+      }
+      ${step.run.replaceAll('${{ github.event.release.prerelease }}', 'false')}
+    `], {
+      cwd: repoRoot, encoding: 'utf8', windowsHide: true,
+      env: { ...process.env, GITHUB_EVENT_NAME: 'push', GITHUB_REF_NAME: tag,
+        GITHUB_SHA: 'a'.repeat(40), GITHUB_REPOSITORY_ID: '1147866277',
+        GITHUB_OUTPUT: output, INPUT_RELAY_IMAGE_ONLY: '',
+        IS_ANCESTOR: ancestor },
+    });
+    assert.equal(result.status, status, result.stderr);
+    if (status === 0) {
+      assert.match(readFileSync(output, 'utf8'), /release_channel=beta/);
+      assert.match(readFileSync(output, 'utf8'), /beta_tag=channel-v2-beta/);
+    }
+  }
+});
+
+test('Desktop finalization enables portable updater keys only for the isolated 2.0 beta', () => {
   const workflow = yaml.parse(readFileSync(path.join(repoRoot, '.github/workflows/desktop-package.yml'), 'utf8'));
   const job = workflow.jobs['upload-release-assets'];
   // `darwin-<arch>-nsh` is the native updater; `darwin-<arch>` carries the same
-  // archive to installed Tauri builds. Windows and Linux ship manual packages.
-  assert.equal(job.env.REQUIRED_UPDATER_PLATFORMS, 'darwin-aarch64-nsh,darwin-x86_64-nsh,darwin-aarch64,darwin-x86_64');
+  // archive to installed Tauri builds. Only v2 Beta can use portable updater keys.
+  assert.match(job.env.REQUIRED_UPDATER_PLATFORMS, /^darwin-aarch64-nsh,darwin-x86_64-nsh,darwin-aarch64,darwin-x86_64/);
+  assert.ok(job.env.REQUIRED_UPDATER_PLATFORMS.includes("beta_tag == 'channel-v2-beta' && ',windows-x86_64-nsh,linux-x86_64-nsh,linux-aarch64-nsh'"));
   assert.equal(job.env.BRIDGE_UPDATER_PLATFORMS, 'darwin-aarch64,darwin-x86_64');
-  assert.equal(job.env.FORBIDDEN_UPDATER_PLATFORM_PREFIXES, 'windows-,linux-');
+  assert.ok(job.env.FORBIDDEN_UPDATER_PLATFORM_PREFIXES.includes("beta_tag != 'channel-v2-beta' && 'windows-,linux-'"));
+  assert.deepEqual(workflow.on.push.tags, ['v2.0.0-beta.*']);
   assert.equal(job.env.REQUIRED_MANUAL_PLATFORMS, 'darwin-aarch64,darwin-x86_64,windows-x86_64,linux-x86_64,linux-aarch64');
   const step = (name) => job.steps.find((entry) => entry.name === name);
   assert.match(step('Collect updater assets').run, /--required-platforms darwin-aarch64-nsh,darwin-x86_64-nsh/);
@@ -2218,6 +2255,7 @@ fs.writeFileSync(output, content);
         PATH: `${bin}${path.delimiter}${process.env.PATH}`,
         READBACK_CASE: scenario,
         CHANNEL_EXISTS: 'true',
+        BETA_TAG: 'channel-v1-beta',
         GITHUB_REPOSITORY: 'test/repo',
         CANDIDATE_VERSION: '1.0.0-beta.1',
       },

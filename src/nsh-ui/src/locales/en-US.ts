@@ -1554,7 +1554,7 @@ export const enUSMessages = {
   "settings.field.notifyPermissionRequest": "Notify on permission requests",
   "settings.field.notifyPermissionRequestDesc": "Notify when a tool run needs your approval",
   "settings.field.autoUpdate": "Check for updates automatically",
-  "settings.field.autoUpdateDesc": "Automatically check for newer builds",
+  "settings.field.autoUpdateDesc": "Check for new builds automatically. The desktop Beta also downloads them in the background.",
   "settings.field.telemetry": "Send usage telemetry",
   "settings.field.telemetryDesc": "Share anonymous usage metrics to improve stability",
   "settings.field.confirmOnExit": "Confirm before quitting",

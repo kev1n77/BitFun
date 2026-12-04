@@ -13,12 +13,9 @@
 //       macOS manual installer (`manual_installers["darwin-<arch>"]`).
 //   OpenBitFun-nsh_<version>_<x64|arm64>-windows.zip (+ .sig)
 //   OpenBitFun-nsh_<version>_<x86_64|aarch64>-linux.tar.gz (+ .sig)
-//       Windows and Linux manual downloads (`manual_installers["windows-*"]`,
-//       `manual_installers["linux-*"]`). There is no native installer or
-//       in-place updater for them yet, so `platforms` never carries a
-//       `windows-*` or `linux-*` key: an older Tauri package under a newer
-//       manifest version would make an installed Tauri app reinstall it in a
-//       loop, while a missing key makes it report that no package exists.
+//       Windows and Linux portable downloads. 2.0 Beta also lists these
+//       packages with native `*-nsh` platform keys. Manual installer keys
+//       keep their original names for the website and mirror.
 import { basename } from 'node:path';
 
 const NATIVE_UPDATER = /^OpenBitFun-nsh_(.+)_(aarch64|x86_64)\.app\.tar\.gz$/;

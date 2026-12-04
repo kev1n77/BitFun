@@ -19,8 +19,30 @@ const CHANNELS = {
   },
 };
 
-export function resolveReleaseChannel(value = 'stable') {
+export function isV2Beta(version) {
+  return /^2\.0\.0-beta\.[1-9]\d*$/.test(version);
+}
+
+export function desktopReleaseBranch(tag) {
+  return isV2Beta(tag.replace(/^v/, '')) ? '2.0.0-beta-prerelease' : 'main';
+}
+
+export function isDesktopReleaseRun(event, tag) {
+  return ['workflow_dispatch', 'release'].includes(event) ||
+    (event === 'push' && tag.startsWith('v') && isV2Beta(tag.slice(1)));
+}
+
+export function resolveReleaseChannel(value = 'stable', version = '') {
   const channel = String(value || 'stable').trim().toLowerCase();
+  if (channel === 'beta' && isV2Beta(version)) {
+    return {
+      channel,
+      primaryUpdaterEndpoint:
+        'https://github.com/openBitFun/OpenBitFun/releases/download/channel-v2-beta/latest-v1.json',
+      fallbackUpdaterEndpoint: 'https://openbitfun.com/release/v2/beta/latest-v1.json',
+      githubChannelTag: 'channel-v2-beta',
+    };
+  }
   const config = CHANNELS[channel];
   if (!config) {
     throw new Error(
@@ -43,7 +65,7 @@ export function validateReleaseVersion(channelValue, versionValue) {
   const valid = channel === 'stable'
     ? (stablePattern.test(version) || version === '1.0.0-beta')
     : channel === 'beta'
-      ? betaPattern.test(version)
+      ? betaPattern.test(version) && (!version.startsWith('2.') || isV2Beta(version))
       : nightlyPattern.test(version);
   if (!valid) {
     const example = channel === 'stable'

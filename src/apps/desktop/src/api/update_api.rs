@@ -7,7 +7,7 @@ use std::{io::Write, path::Path, sync::OnceLock};
 
 pub(crate) const PROGRESS_EVENT: &str = "openbitfun-update-progress";
 const RECORD_NAME: &str = "pending.json";
-const RECEIPT_NAME: &str = "install-result.json";
+pub(crate) const RECEIPT_NAME: &str = "install-result.json";
 
 // Serialize downloads and installs at the host, including calls from multiple windows.
 pub(crate) static UPDATE: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();

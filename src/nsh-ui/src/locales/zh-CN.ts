@@ -1553,7 +1553,7 @@ export const zhCNMessages: Record<MessageKey, string> = {
   "settings.field.notifyPermissionRequest": "权限审批请求通知",
   "settings.field.notifyPermissionRequestDesc": "工具调用需要人工确认时发送提醒",
   "settings.field.autoUpdate": "自动检查更新",
-  "settings.field.autoUpdateDesc": "启动时自动检测可用新版本",
+  "settings.field.autoUpdateDesc": "自动检查新版本。桌面 Beta 还会在后台下载更新。",
   "settings.field.telemetry": "发送匿名使用统计",
   "settings.field.telemetryDesc": "分享匿名运行指标以帮助改进产品稳定性",
   "settings.field.confirmOnExit": "退出前确认",

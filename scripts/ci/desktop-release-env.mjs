@@ -16,11 +16,15 @@ import { fileURLToPath } from 'node:url';
 import { resolveReleaseChannel } from '../release-channel.mjs';
 
 export function desktopReleaseEnvironment(env = process.env) {
-  const release = resolveReleaseChannel(env.OPENBITFUN_RELEASE_CHANNEL);
+  const release = resolveReleaseChannel(env.OPENBITFUN_RELEASE_CHANNEL, env.OPENBITFUN_RELEASE_VERSION);
+  const fork = env.GITHUB_REPOSITORY && env.GITHUB_REPOSITORY_ID !== '1147866277'
+    && release.githubChannelTag === 'channel-v2-beta'
+    ? `https://github.com/${env.GITHUB_REPOSITORY}/releases/download/${release.githubChannelTag}/latest-v1.json`
+    : undefined;
   const resolved = {
     OPENBITFUN_RELEASE_CHANNEL: release.channel,
-    OPENBITFUN_UPDATER_PRIMARY_ENDPOINT: env.TAURI_UPDATER_ENDPOINT || release.primaryUpdaterEndpoint,
-    OPENBITFUN_UPDATER_FALLBACK_ENDPOINT: env.TAURI_UPDATER_FALLBACK_ENDPOINT || release.fallbackUpdaterEndpoint,
+    OPENBITFUN_UPDATER_PRIMARY_ENDPOINT: fork || env.TAURI_UPDATER_ENDPOINT || release.primaryUpdaterEndpoint,
+    OPENBITFUN_UPDATER_FALLBACK_ENDPOINT: fork || env.TAURI_UPDATER_FALLBACK_ENDPOINT || release.fallbackUpdaterEndpoint,
   };
   const enabled = ['1', 'true', 'yes'].includes(String(env.OPENBITFUN_ENABLE_UPDATER_ARTIFACTS || '').toLowerCase());
   if (enabled) {

@@ -6,6 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   compareReleaseVersions,
+  desktopReleaseBranch,
   resolveReleaseChannel,
   validateReleaseVersion,
 } from './release-channel.mjs';
@@ -22,7 +23,14 @@ test('stable and beta channels resolve to isolated updater feeds', () => {
   assert.match(beta.primaryUpdaterEndpoint, /releases\/download\/channel-v1-beta/);
   assert.equal(beta.fallbackUpdaterEndpoint, 'https://openbitfun.com/release/beta/latest-v1.json');
   assert.notEqual(beta.primaryUpdaterEndpoint, stable.primaryUpdaterEndpoint);
-  for (const config of [stable, beta]) {
+  const beta2 = resolveReleaseChannel('beta', '2.0.0-beta.1');
+  assert.equal(beta2.githubChannelTag, 'channel-v2-beta');
+  assert.match(beta2.primaryUpdaterEndpoint, /releases\/download\/channel-v2-beta/);
+  assert.equal(beta2.fallbackUpdaterEndpoint, 'https://openbitfun.com/release/v2/beta/latest-v1.json');
+  assert.equal(desktopReleaseBranch('v2.0.0-beta.1'), '2.0.0-beta-prerelease');
+  assert.equal(desktopReleaseBranch('v1.0.13'), 'main');
+  assert.equal(desktopReleaseBranch('v1.0.13-beta.1'), 'main');
+  for (const config of [stable, beta, beta2]) {
     assert.ok(config.primaryUpdaterEndpoint.endsWith('/latest-v1.json'));
     assert.ok(config.fallbackUpdaterEndpoint.endsWith('/latest-v1.json'));
   }

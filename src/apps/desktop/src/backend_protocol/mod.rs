@@ -22,6 +22,7 @@ mod dispatch_generated;
 mod events;
 pub mod ffi;
 mod native_commands;
+pub(crate) use native_commands::start_automatic_updates;
 pub mod ws;
 
 use std::future::Future;

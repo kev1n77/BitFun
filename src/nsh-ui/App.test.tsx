@@ -4379,6 +4379,36 @@ test("the account menu checks for updates, offers the download and then the rest
   await app.waitFor("Restart to update");
 });
 
+test("an automatic update event loads the local prepared version and offers restart", async () => {
+  const backend = createBackend();
+  const native = nativeWindowHandlers(backend, "windows");
+  let version: string | null = null;
+  const app = await open("./App.tsx", {
+    ...DESKTOP,
+    host: { handlers: {
+      ...native.handlers,
+      "openbitfun.invoke": (data: unknown) => {
+        const args = (data ?? {}) as { action?: string };
+        if (args.action === "get_pending_update") {
+          return { ok: true, value: version ? { version } : null };
+        }
+        return backend.handlers["openbitfun.invoke"](data);
+      },
+    } },
+  });
+  await app.waitFor("label:account-row");
+  version = "2.0.0-beta.2";
+  await app.host.send("openbitfun.event", {
+    event: "openbitfun-update-ready",
+    payload: { version: "2.0.0-beta.9" },
+  });
+  await app.waitFor("Update 2.0.0-beta.2 is ready to install");
+  await app.press("label:Update 2.0.0-beta.2 is ready to install >> id:toast-dismiss");
+  await app.waitFor("label:account-update-ready");
+  await app.press("label:account-row");
+  await app.waitFor("Restart to update");
+});
+
 test("global search opens an indexed settings section inside its page", async () => {
   const backend = createBackend();
   const app = await open("./App.tsx", { ...DESKTOP, host: { handlers: backend.handlers } });

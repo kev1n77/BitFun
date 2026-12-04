@@ -9,8 +9,7 @@ const requiredManualPlatforms = parseListArg(args['required-manual-platforms'] |
 // `darwin-<arch>` keys that must carry exactly the native `darwin-<arch>-nsh`
 // archive and signature: the update bridge for installed Tauri builds.
 const bridgePlatforms = parseListArg(args['bridge-platforms'] || '');
-// Platform key prefixes the manifest must not carry (`windows-,linux-`: no native
-// in-place updater yet, and an older Tauri package would reinstall in a loop).
+// Native Windows/Linux assets are valid only on the isolated 2.0 Beta feed.
 const forbiddenPlatformPrefixes = parseListArg(args['forbidden-platform-prefixes'] || '');
 const checkUrls = ['1', 'true', 'yes'].includes(String(args['check-urls'] || '').toLowerCase());
 
@@ -56,9 +55,20 @@ for (const platform of Object.keys(manifest.platforms)) {
   if (prefix) {
     fail(`Platform ${platform} is not allowed in this manifest (forbidden prefix ${prefix})`);
   }
+  if (/^(windows|linux)-/.test(platform) &&
+      (!/^2\.0\.0-beta\.[1-9]\d*$/.test(manifest.version) ||
+       !/^(windows-x86_64|linux-(aarch64|x86_64))-nsh$/.test(platform))) {
+    fail(`Portable updater ${platform} is only supported by native 2.0 Beta builds`);
+  }
 }
 
 const manualInstallers = manifest.manual_installers || {};
+for (const [platform, entry] of Object.entries(manifest.platforms)) {
+  if (/^(windows|linux)-/.test(platform) &&
+      manualInstallers[platform.slice(0, -4)]?.url !== entry.url) {
+    fail(`Portable updater ${platform} does not match its installer URL`);
+  }
+}
 const missingManual = requiredManualPlatforms.filter((platform) => !manualInstallers[platform]);
 if (missingManual.length > 0) {
   fail(`Missing required manual installers: ${missingManual.join(', ')}`);
@@ -114,7 +124,7 @@ function parseArgs(rawArgs) {
     }
     const key = arg.slice(2);
     const value = rawArgs[i + 1];
-    if (!value || value.startsWith('--')) {
+    if (value === undefined || value.startsWith('--')) {
       fail(`Missing value for --${key}`);
     }
     parsed[key] = value;

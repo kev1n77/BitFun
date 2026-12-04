@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { desktopReleaseBranch, isDesktopReleaseRun } from './release-channel.mjs';
 
 // Recovery runs must satisfy the same complete producer set as a normal run.
 export function planReleaseArtifactDownloads(repository, tag, runs) {
@@ -24,7 +25,7 @@ export function planReleaseArtifactDownloads(repository, tag, runs) {
     if (!/^\d+$/.test(String(run.id)) || run.repository?.full_name !== repository ||
         run.head_repository?.full_name !== repository ||
         run.path !== '.github/workflows/desktop-package.yml' ||
-        !['workflow_dispatch', 'release'].includes(run.event) ||
+        !isDesktopReleaseRun(run.event, tag) ||
         !/^[a-f0-9]{40}$/.test(run.head_sha) ||
         !jobs.some((job) => job.name === 'Prepare' && job.conclusion === 'success')) {
       throw new Error(`Untrusted or unprepared Desktop Package run: ${run.id}`);
@@ -70,11 +71,16 @@ function main() {
     artifacts: api(`actions/runs/${id}/artifacts?per_page=100`).artifacts,
   }));
   const plan = planReleaseArtifactDownloads(repository, tag, runs);
-  command('git', ['fetch', 'origin', 'main', '--tags']);
-  command('git', ['merge-base', '--is-ancestor', `${tag}^{commit}`, 'origin/main']);
+  const branch = desktopReleaseBranch(tag);
+  const origin = `origin/${branch}`;
+  command('git', ['fetch', 'origin', branch, '--tags']);
+  command('git', ['merge-base', '--is-ancestor', `${tag}^{commit}`, origin]);
   for (const { run } of runs) {
-    command('git', ['merge-base', '--is-ancestor', run.head_sha, 'origin/main']);
+    command('git', ['merge-base', '--is-ancestor', run.head_sha, origin]);
     command('git', ['merge-base', '--is-ancestor', `${tag}^{commit}`, run.head_sha]);
+    if (run.event === 'push' && command('git', ['rev-parse', `${tag}^{commit}`]).trim() !== run.head_sha) {
+      throw new Error(`Tag push ${run.id} built a different commit`);
+    }
   }
   for (const item of plan) {
     fs.mkdirSync(item.directory, { recursive: true });

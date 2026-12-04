@@ -131,7 +131,7 @@ test('native release manifest bridges installed Tauri builds to the native macOS
   assert.equal(verified.status, 0, verified.stderr);
 });
 
-test('Windows and Linux never get updater keys, and a diverging bridge is rejected', (t) => {
+test('Stable rejects Windows and Linux updater keys and a diverging bridge', (t) => {
   const release = nativeRelease(t);
   assert.equal(collect(release).status, 0);
   assert.equal(generate(release).status, 0);
@@ -151,6 +151,28 @@ test('Windows and Linux never get updater keys, and a diverging bridge is reject
   const { 'darwin-x86_64': _bridge, ...withoutBridge } = manifest.platforms;
   write({ ...manifest, platforms: withoutBridge });
   assert.notEqual(verify(release.out).status, 0);
+});
+
+test('2.0 Beta uses the signed Windows and Linux portable downloads as native updates', (t) => {
+  const version = '2.0.0-beta.1';
+  const release = nativeRelease(t, version);
+  assert.equal(collect(release, version).status, 0);
+  const portable = ['windows-x86_64', 'linux-x86_64', 'linux-aarch64'];
+  const keys = [...NATIVE_UPDATER_PLATFORMS.split(','), ...portable.map(platform => `${platform}-nsh`)].join(',');
+  const generated = generate(release, version, ['--required-platforms', keys]);
+  assert.equal(generated.status, 0, generated.stderr);
+  const manifest = JSON.parse(fs.readFileSync(release.out, 'utf8'));
+  for (const platform of portable) {
+    const update = manifest.platforms[`${platform}-nsh`];
+    assert.equal(update.url, manifest.manual_installers[platform].url);
+    assert.equal(update.signature, `signature of ${path.basename(update.url)}`);
+    assert.equal(manifest.platforms[platform], undefined);
+  }
+  const verified = run('scripts/verify-tauri-latest-json.mjs', [
+    '--manifest', release.out, '--version', version, '--required-platforms', keys,
+    '--forbidden-platform-prefixes', '',
+  ]);
+  assert.equal(verified.status, 0, verified.stderr);
 });
 
 test('native updater collection rejects archives either updater would refuse', (t) => {

@@ -1553,7 +1553,7 @@ export const zhTWMessages: Record<MessageKey, string> = {
   "settings.field.notifyPermissionRequest": "權限審核請求通知",
   "settings.field.notifyPermissionRequestDesc": "工具執行需要人工確認時發送提醒",
   "settings.field.autoUpdate": "自動檢查更新",
-  "settings.field.autoUpdateDesc": "啟動時自動檢查可用新版本",
+  "settings.field.autoUpdateDesc": "自動檢查新版本。桌面 Beta 也會在背景下載更新。",
   "settings.field.telemetry": "傳送匿名使用統計",
   "settings.field.telemetryDesc": "分享匿名執行指標以協助改進產品穩定性",
   "settings.field.confirmOnExit": "結束前確認",

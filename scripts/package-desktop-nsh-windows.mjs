@@ -23,9 +23,7 @@
 //          [--target x86_64-pc-windows-msvc] [--skip-build] [--no-installer]
 //          [--product-config <product.jsonc>]
 // Requires Rust 1.97 or newer for the NSH crates and
-// the WebView2 runtime on the machine that runs the app. In-place updates of this
-// layout are a later step: the native updater refuses to install on Windows and
-// points to the download page instead.
+// the WebView2 runtime on the machine that runs the app.
 
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -92,7 +90,7 @@ copyResources(
 );
 
 const arch = (options.target ?? process.arch).includes("aarch64") || process.arch === "arm64" ? "arm64" : "x64";
-writePackageInfo(app, { ...options, identity, version: pkg.version, executable });
+writePackageInfo(app, { ...options, identity, version: pkg.version, inBundle: true, executable });
 const archive = join(outDir, `${appName}-nsh_${pkg.version}_${arch}-windows.zip`);
 rmSync(archive, { force: true });
 if (process.platform === "win32") {

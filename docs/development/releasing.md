@@ -34,8 +34,8 @@ backend (`scripts/ci/desktop-release-env.mjs`). Each release publishes:
 | Platform | Release assets | In-app update |
 |---|---|---|
 | macOS arm64 / x64 | `OpenBitFun_<version>_<aarch64\|x64>.dmg` (+ `.sig`); `OpenBitFun-nsh_<version>_<aarch64\|x86_64>.app.tar.gz` (+ `.sig`) | yes, from the `.app.tar.gz` |
-| Windows x64 | `OpenBitFun-nsh_<version>_x64-windows.zip` (+ `.sig`) | not yet: manual download |
-| Linux x64 / arm64 | `OpenBitFun-nsh_<version>_<x86_64\|aarch64>-linux.tar.gz` (+ `.sig`) | not yet: manual download |
+| Windows x64 | `OpenBitFun-nsh_<version>_x64-windows.zip` (+ `.sig`) | 2.0 Beta portable install in a user-writable directory |
+| Linux x64 / arm64 | `OpenBitFun-nsh_<version>_<x86_64\|aarch64>-linux.tar.gz` (+ `.sig`) | 2.0 Beta portable install on a writable filesystem supporting atomic directory exchange |
 
 `scripts/ci/package-native-macos-release.sh` signs the app with Developer ID
 (hardened runtime, timestamp), notarizes and staples it, builds the DMG and the
@@ -72,11 +72,10 @@ default product only.
   old launch-at-login entry also starts it). Same bundle identifier
   (`com.openbitfun.desktop`), same data directories, same minisign key. Release
   collection rejects an archive without that link or the native UI bundle.
-- No `windows-*` or `linux-*` key. The manifest has one `version`, so pointing
-  those keys at an older Tauri package would make installed Tauri apps reinstall
-  it in a loop. Without a key, their update check reports that no package
-  exists for the platform. Windows and Linux users install the native package
-  manually; release notes should say so.
+- 2.0 Beta adds `windows-x86_64-nsh`, `linux-x86_64-nsh` and
+  `linux-aarch64-nsh` with the matching signed portable package. The native
+  keys prevent a legacy desktop from treating a portable bundle as its own
+  installer. Other release lines omit the Windows and Linux updater keys.
 - `manual_installers` lists the DMGs, the Windows zip and both Linux tarballs;
   the mirror and the website `downloads.json` offer them. Each `downloads.json`
   entry also carries `fileName`, `format` (`dmg`, `zip`, `tar.gz`, ...) and `kind`:
@@ -241,6 +240,33 @@ for users who subscribe to repository releases.
 
 ## Beta
 
+### 2.0 Desktop Beta
+
+The official source is the protected `2.0.0-beta-prerelease` branch. Fast-forward
+it to the tested `openbitfun-rs` commit before pushing an immutable numbered
+`v2.0.0-beta.N` tag. Protect that tag pattern in the official repository so only
+release maintainers can create it. The tag push starts `Desktop Package`, and
+the workflow derives the payload version from the tag. Manual dispatch and
+artifact recovery check the same branch ancestry.
+
+The workflow publishes the signed assets to the version's GitHub pre-release
+and advances `channel-v2-beta/latest-v1.json` after verification. Official
+builds fall back to `https://openbitfun.com/release/v2/beta/latest-v1.json`.
+The first version is installed manually. Windows and Linux users extract the
+full portable bundle into a user-writable application directory. On Linux the
+installation's parent filesystem also needs atomic directory exchange.
+The updater stages the signed bundle and replaces the installation directory.
+Keep sessions, workspaces and personal files outside the application directory.
+
+When automatic updates are enabled, the desktop backend checks and stages
+updates in the background. The local UI prompts to restart once an update is
+verified. Before the first public beta, exercise a signed test upgrade on
+macOS arm64/x64, Windows x64 and Linux arm64/x64 using a test feed and isolated
+profiles. Also check rollback or refusal on a damaged package or unwritable
+installation, and confirm that the GitHub Latest and 1.x Beta checks return 1.x.
+
+### 1.x Desktop Beta
+
 Run `Desktop Package` manually with:
 
 - `tag_name`: the immutable release tag, for example `v1.0.1-beta.1`;
@@ -313,8 +339,9 @@ The mirror script defaults to stable. Run a separate beta sync with:
 OPENBITFUN_RELEASE_CHANNEL=beta scripts/openbitfun-release-sync.sh
 ```
 
-The beta invocation writes below `/release/beta` and intentionally skips the
-stable-only CLI and Relay floating manifests.
+The beta invocation writes below `/release/beta`. Run a separate
+`OPENBITFUN_RELEASE_CHANNEL=v2-beta scripts/openbitfun-release-sync.sh` for
+`/release/v2/beta`. Both beta syncs skip the stable CLI and Relay manifests.
 
 Production cron must run this in-repo script from the OpenBitFun checkout. Do not
 create a detached copy. Host-specific Nginx and restore paths belong to your own

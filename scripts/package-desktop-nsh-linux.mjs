@@ -17,9 +17,8 @@
 // Usage: node scripts/package-desktop-nsh-linux.mjs [--profile release|release-fast]
 //          [--target x86_64-unknown-linux-gnu] [--skip-build] [--product-config <product.jsonc>]
 // Build dependencies: GTK 4, libadwaita and WebKitGTK 6 development packages
-// (see the `desktop-nsh-linux` CI job). AppImage/deb packaging and in-place
-// updates are a later step: the native updater refuses to install on Linux
-// and points to the download page instead.
+// (see the `desktop-nsh-linux` CI job). The 2.0 Beta updater replaces this
+// portable package in a writable installation directory.
 
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -103,7 +102,7 @@ profile ${identity.productId}-nsh /opt/${identity.productId}/openbitfun-nsh flag
 `);
 
 const arch = (options.target ?? process.arch).includes("aarch64") || process.arch === "arm64" ? "aarch64" : "x86_64";
-writePackageInfo(app, { ...options, identity, version: pkg.version, executable: "openbitfun-nsh" });
+writePackageInfo(app, { ...options, identity, version: pkg.version, inBundle: true, executable: "openbitfun-nsh" });
 const archive = join(outDir, `${appName}-nsh_${pkg.version}_${arch}-linux.tar.gz`);
 rmSync(archive, { force: true });
 run("tar", ["-czf", archive, "-C", join(outDir, "linux"), appName]);
