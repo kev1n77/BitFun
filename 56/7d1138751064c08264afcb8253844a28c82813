@@ -1,0 +1,28 @@
+design-system/packages/design-tokens/tests/contract.test.mjs
+  s_03478fec615cc7::t_6ac7c8c9de90b7 235
+src/nsh-ui/App.tsx
+  s_03478fec615cc7::t_74507c6a21f060 2700
+src/nsh-ui/test/visualize-native.test.tsx
+  s_03478fec615cc7::t_74507c6a21f060 263-264,277,281-283
+  s_03478fec615cc7::t_ee6cb9b93b4077 284
+src/nsh-ui/src/ui/SessionWhiteboard.tsx
+  s_03478fec615cc7::t_32d5a823a06145 369
+src/nsh-ui/test/session-whiteboard.test.tsx
+  s_03478fec615cc7::t_32d5a823a06145 163
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "567d1138751064c08264afcb8253844a28c82813",
+  "prompts": {},
+  "sessions": {
+    "s_03478fec615cc7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23980-5894-73a0-9c6c-633ae79e38ef",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
