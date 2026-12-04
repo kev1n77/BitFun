@@ -1,0 +1,79 @@
+packages/personal-whiteboard/build.mjs
+  s_03478fec615cc7::t_56a12422c7e675 12,74-77
+src/crates/contracts/product-domains/Cargo.toml
+  s_03478fec615cc7::t_56a12422c7e675 60,73-76
+  s_03478fec615cc7::t_32ed3e50ddf06b 77
+src/nsh-ui/test/session-whiteboard.test.tsx
+  s_03478fec615cc7::t_32d5a823a06145 163
+  s_03478fec615cc7::t_15b80e1db0cafc 12-30
+src/nsh-ui/src/ui/SessionWhiteboard.tsx
+  s_03478fec615cc7::t_32d5a823a06145 369
+  s_03478fec615cc7::t_0c6a91ad369deb 11,14-17,32,34,36,60-73,84-85,105-109,125,220,225,231,300-301,304-309,311,365,367,370-407,409,412-414,417,420-455
+src/crates/contracts/product-domains/build.rs
+  s_03478fec615cc7::t_541ef589d7f8b7 9-10,54-57,61-70,74-75,96-98,110-115
+  s_03478fec615cc7::t_56a12422c7e675 1-8,11-53,58-60,71-73,76-95,99-109,116-123
+src/crates/contracts/product-domains/src/miniapp/builtin.rs
+  s_03478fec615cc7::t_56a12422c7e675 166
+Cargo.lock
+  s_03478fec615cc7::t_8d96db9953e4b5 6615,6617
+packages/personal-whiteboard/src/App.tsx
+  s_03478fec615cc7::t_e96e045dc1018d 14,18-22,54,64-107,109,111,114-116,119-121,124,127,136-137,140-149,163,165-173,175-179
+packages/personal-whiteboard/src/CrewBoardAIPanel.tsx
+  s_03478fec615cc7::t_6ae54cb4b30ea4 2,14,22,37,52,55-62,219,253-258,262,287,325,343-461,472,485,487-488,556,564-565,568
+packages/personal-whiteboard/src/SessionBoard.tsx
+  s_03478fec615cc7::t_6c46def3b85e85 157,220,222-228,230,234-243,245-247,250,260,262,274,285,324,326,334
+packages/personal-whiteboard/src/crewAssistantChrome.ts
+  s_03478fec615cc7::t_0c1dd166ad8812 1-86
+packages/personal-whiteboard/src/crewChrome.ts
+  s_03478fec615cc7::t_3181095c20fb6e 1-41
+packages/personal-whiteboard/src/host.d.ts
+  s_03478fec615cc7::t_8c02e4924af946 7-12,16-17
+packages/personal-whiteboard/test/session-board.test.mjs
+  s_03478fec615cc7::t_915725f1d03500 73-109,354-358,360-361
+packages/personal-whiteboard/test/whiteboard.test.mjs
+  s_03478fec615cc7::t_becdfcb46984c2 18-30,94,102,106-187
+src/nsh-ui/src/miniAppWindows.tsx
+  s_03478fec615cc7::t_1ebaad69ac3073 46,613,639
+src/nsh-ui/src/spaceFrame.ts
+  s_03478fec615cc7::t_03318591d160c9 17-18,214-215,251-268,304,357,361,365,367,377,398,494-511
+src/nsh-ui/src/ui/BoardProposalPreview.tsx
+  s_03478fec615cc7::t_d0299816c881f3 1-55
+src/nsh-ui/src/ui/CrewBoardAssistant.tsx
+  s_03478fec615cc7::t_e2b4830f25777a 1-105
+src/nsh-ui/src/ui/CrewBoardChrome.tsx
+  s_03478fec615cc7::t_1ba607e9bb4d52 1-81
+src/nsh-ui/src/ui/miniAppFrame.tsx
+  s_03478fec615cc7::t_028f55cb33c720 66,220,260
+src/nsh-ui/test/fixtures/boardProposalPreview.tsx
+  s_03478fec615cc7::t_cd1fda07b0a1c0 1-18
+src/nsh-ui/test/fixtures/crewBoardShell.tsx
+  s_03478fec615cc7::t_9d9bbe800a187d 1-49
+src/nsh-ui/test/miniapp-window.test.tsx
+  s_03478fec615cc7::t_5e55582cb7a00f 13-43
+src/crates/contracts/product-domains/src/miniapp/builtin/assets/mind-map/ui.runtime.pack
+  s_72225f1f074e3e::t_813c29d9e5570c 1-2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e771328f4237f219de4ee70167a3681b80ded8c2",
+  "prompts": {},
+  "sessions": {
+    "s_03478fec615cc7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23980-5894-73a0-9c6c-633ae79e38ef",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": null
+    },
+    "s_72225f1f074e3e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24068-8390-7701-9752-4095d5dbe740",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
