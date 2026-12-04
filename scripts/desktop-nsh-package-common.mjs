@@ -455,16 +455,17 @@ export async function buildAll({ profile, target, nshOut, webOut, productEnv = {
     stageRunnerBinary({ profileDir, target });
   };
 
-  const nonCargoTasks = [
-    buildNativeUiAsync({ nshOut, target, release: true }),
+  const nativeUiTask = buildNativeUiAsync({ nshOut, target, release: true });
+  const flashgrepTask = runAsync(process.execPath, ["scripts/prepare-flashgrep-resource.mjs", ...(target ? ["--target", target] : [])]);
+  const nonCargoTasks = process.env.OPENBITFUN_DESKTOP_UPDATE_TEST === "true" ? [nativeUiTask, flashgrepTask] : [
+    nativeUiTask,
+    flashgrepTask,
     buildDesktopWebUiAsync({ outDir: webOut, product: identity?.productId }),
     // The DeepSeek Harness bridge (a TypeScript compile; fails the build unless
     // OPENBITFUN_SKIP_DSH_PROFILE=1 opts out deliberately).
     runAsync(process.execPath, ["scripts/prepare-dsh-profile.mjs"]),
     // Ensure the OpenCode extension Host bundle exists when Bun is available.
     runAsync(process.execPath, ["scripts/prepare-plugin-host.mjs", "--optional"]),
-    // Pre-warm the pinned Flashgrep daemon download/verification in parallel.
-    runAsync(process.execPath, ["scripts/prepare-flashgrep-resource.mjs", ...(target ? ["--target", target] : [])]),
   ];
 
   const backendTask = buildDesktopCargo({ profile, target,

@@ -1488,12 +1488,12 @@ test('Desktop packaging keeps beta identity explicit and stable-safe', () => {
       desktopBuildIndex < appleVerifyIndex,
     'Apple credentials must be configured before packaging and verified afterwards',
   );
-  assert.equal(packageJob.steps[appleSetupIndex].if, "runner.os == 'macOS'");
+  assert.equal(packageJob.steps[appleSetupIndex].if, "runner.os == 'macOS' && needs.prepare.outputs.desktop_only != 'true'");
   assert.equal(
     packageJob.steps[appleSetupIndex].env.OPENBITFUN_REQUIRE_APPLE_SIGNING,
     '${{ needs.prepare.outputs.upload_to_release }}',
   );
-  assert.equal(packageJob.steps[appleVerifyIndex].if, "runner.os == 'macOS'");
+  assert.equal(packageJob.steps[appleVerifyIndex].if, "runner.os == 'macOS' && needs.prepare.outputs.desktop_only != 'true'");
   const patchIndex = packageJob.steps.findIndex(
     (step) => step.name === 'Project beta build version',
   );
@@ -1613,6 +1613,17 @@ test('stable and beta publication require every producer, while artifact-only ru
     assert.equal(condition(jobs['publish-relay-image'], backfill), true);
     assert.equal(condition(jobs['upload-release-assets'], backfill), false);
   }
+  const desktopOnly = {
+    prepare: { result: 'success', outputs: { upload_to_release: 'true', desktop_only: 'true', target_platform: 'all' } },
+    package: { result: 'success' },
+    'linux-binaries': { result: 'skipped' },
+    'publish-relay-image': { result: 'skipped' },
+  };
+  assert.equal(condition(jobs['linux-binaries'], desktopOnly), false);
+  assert.equal(condition(jobs['publish-relay-image'], desktopOnly), false);
+  assert.equal(condition(jobs['upload-release-assets'], desktopOnly), true);
+  desktopOnly.package.result = 'failure';
+  assert.equal(condition(jobs['upload-release-assets'], desktopOnly), false);
   const backfillRelease = jobs['publish-relay-image'].steps.find(
     (step) => step.name === 'Attach descriptor to an existing release (image-only backfill)',
   );
@@ -1624,7 +1635,10 @@ test('stable and beta publication require every producer, while artifact-only ru
     'Generate Linux binaries manifest', 'Verify staged Relay image descriptor', 'Stage release assets',
     'Verify published Linux binaries manifest', 'Verify published Relay image descriptor',
   ]) {
-    assert.equal(steps.find((step) => step.name === name)?.if, name.startsWith('Download') ? '${{ !inputs.artifact_run_ids }}' : undefined, name);
+    const expected = name.startsWith('Download')
+      ? "${{ !inputs.artifact_run_ids && needs.prepare.outputs.desktop_only != 'true' }}"
+      : name === 'Stage release assets' ? undefined : "needs.prepare.outputs.desktop_only != 'true'";
+    assert.equal(steps.find((step) => step.name === name)?.if, expected, name);
     assert.ok(steps.some((step) => step.name === name), name);
   }
   const stage = steps.find((step) => step.name === 'Stage release assets');

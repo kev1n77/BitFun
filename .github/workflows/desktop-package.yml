@@ -75,6 +75,7 @@ jobs:
       checkout_ref: ${{ steps.meta.outputs.checkout_ref }}
       release_channel: ${{ steps.meta.outputs.release_channel }}
       beta_tag: ${{ steps.meta.outputs.beta_tag }}
+      desktop_only: ${{ steps.meta.outputs.desktop_only }}
       relay_image_only: ${{ steps.meta.outputs.relay_image_only }}
       target_platform: ${{ inputs.target_platform || 'all' }}
       package_matrix: ${{ steps.platforms.outputs.matrix }}
@@ -181,6 +182,15 @@ jobs:
           echo "checkout_ref=$CHECKOUT_REF" >> "$GITHUB_OUTPUT"
           echo "release_channel=$CHANNEL"  >> "$GITHUB_OUTPUT"
           echo "beta_tag=$BETA_TAG"         >> "$GITHUB_OUTPUT"
+          DESKTOP_ONLY=false
+          if [[ "${GITHUB_REPOSITORY_ID}" == "1154081790" && "${BETA_TAG}" == "channel-v2-beta" ]]; then
+            DESKTOP_ONLY=true
+            if [[ "${INPUT_RELAY_IMAGE_ONLY}" == "true" ]]; then
+              echo "This fork's 2.0 Beta workflow publishes desktop assets only." >&2
+              exit 1
+            fi
+          fi
+          echo "desktop_only=$DESKTOP_ONLY" >> "$GITHUB_OUTPUT"
           echo "relay_image_only=${INPUT_RELAY_IMAGE_ONLY:-false}" >> "$GITHUB_OUTPUT"
 
       - name: Select Desktop package platforms
@@ -228,6 +238,9 @@ jobs:
       OPENBITFUN_ENABLE_UPDATER_ARTIFACTS: ${{ needs.prepare.outputs.upload_to_release }}
       OPENBITFUN_RELEASE_CHANNEL: ${{ needs.prepare.outputs.release_channel }}
       OPENBITFUN_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+      OPENBITFUN_DESKTOP_UPDATE_TEST: ${{ needs.prepare.outputs.desktop_only }}
+      CARGO_PROFILE_RELEASE_FAST_OPT_LEVEL: 1
+      CARGO_PROFILE_RELEASE_FAST_STRIP: symbols
       TAURI_UPDATER_ENDPOINT: ${{ github.repository_id != '1147866277' && (needs.prepare.outputs.release_channel == 'beta' && format('https://github.com/{0}/releases/download/channel-v1-beta/latest-v1.json', github.repository) || format('https://github.com/{0}/releases/latest/download/latest-v1.json', github.repository)) || '' }}
       TAURI_UPDATER_FALLBACK_ENDPOINT: ${{ github.repository_id != '1147866277' && (needs.prepare.outputs.release_channel == 'beta' && format('https://github.com/{0}/releases/download/channel-v1-beta/latest-v1.json', github.repository) || format('https://github.com/{0}/releases/latest/download/latest-v1.json', github.repository)) || '' }}
       # The native updater verifies packages with the release key compiled into
@@ -266,14 +279,14 @@ jobs:
           CERTUM_USERNAME: ${{ secrets.CERTUM_USERNAME }}
           CERTUM_OTP_URI: ${{ secrets.CERTUM_OTP_URI }}
           CERTUM_KEY_ID: ${{ secrets.CERTUM_KEY_ID }}
-          REQUIRE_SIGNING: ${{ needs.prepare.outputs.upload_to_release }}
+          REQUIRE_SIGNING: ${{ needs.prepare.outputs.upload_to_release == 'true' && needs.prepare.outputs.desktop_only != 'true' }}
         run: |
           $ErrorActionPreference = 'Stop'
           $names = @('CERTUM_USERNAME', 'CERTUM_OTP_URI', 'CERTUM_KEY_ID')
           $missing = @($names | Where-Object { [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_)) })
           if ($missing.Count -eq 3 -and $env:REQUIRE_SIGNING -ne 'true') {
             'enabled=false' >> $env:GITHUB_OUTPUT
-            Write-Host 'Artifact-only build without Authenticode signing; Certum secrets are not configured.'
+            Write-Host 'Test build without Authenticode signing; Certum secrets are not configured.'
           } elseif ($missing.Count -gt 0) {
             throw "Missing Windows signing secrets: $($missing -join ', '). Release publication requires Authenticode signing."
           } else {
@@ -372,7 +385,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Configure Apple Developer ID signing and notarization
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && needs.prepare.outputs.desktop_only != 'true'
         shell: bash
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -393,7 +406,7 @@ jobs:
         run: node scripts/verify-release-version-sync.mjs --version "${{ needs.prepare.outputs.version }}"
 
       - name: Select Xcode for macOS notarization tools
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && needs.prepare.outputs.desktop_only != 'true'
         shell: bash
         run: |
           test -d /Applications/Xcode_26.2.app/Contents/Developer
@@ -405,10 +418,11 @@ jobs:
       # Optional resource of the package: the OpenCode extension Host. The
       # packaging scripts copy what exists.
       - name: Build plugin Host resources
+        if: needs.prepare.outputs.desktop_only != 'true'
         run: pnpm run plugin-host:prepare
 
       - name: Build desktop app
-        run: ${{ matrix.platform.build_command }}
+        run: ${{ matrix.platform.build_command }} ${{ needs.prepare.outputs.desktop_only == 'true' && '--profile release-fast' || '' }}
 
       - name: Connect Certum SimplySign
         if: runner.os == 'Windows' && steps.windows-signing.outputs.enabled == 'true'
@@ -464,9 +478,13 @@ jobs:
         timeout-minutes: 5
         run: node tests/e2e/native/smoke.mjs --app "target/${{ matrix.platform.target }}/release/bundle/macos/OpenBitFun.app"
 
+      - name: Verify ad hoc macOS bundle signature
+        if: runner.os == 'macOS' && needs.prepare.outputs.desktop_only == 'true'
+        run: codesign --verify --deep --strict "target/${{ matrix.platform.target }}/release/bundle/macos/OpenBitFun.app"
+
       - name: Verify Apple signature and notarization
         id: apple_verification
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && needs.prepare.outputs.desktop_only != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -590,6 +608,7 @@ jobs:
     needs: prepare
     if: >-
       needs.prepare.outputs.relay_image_only != 'true' &&
+      needs.prepare.outputs.desktop_only != 'true' &&
       needs.prepare.outputs.target_platform == 'all' &&
       !inputs.artifact_run_ids
     uses: ./.github/workflows/linux-binaries.yml
@@ -609,6 +628,7 @@ jobs:
     needs: [prepare, linux-binaries]
     if: >-
       always() &&
+      needs.prepare.outputs.desktop_only != 'true' &&
       needs.prepare.outputs.target_platform == 'all' &&
       !inputs.artifact_run_ids &&
       (needs.prepare.outputs.upload_to_release == 'true' ||
@@ -814,8 +834,9 @@ jobs:
       needs.prepare.outputs.target_platform == 'all' &&
       (inputs.artifact_run_ids ||
        (needs.package.result == 'success' &&
-        needs.linux-binaries.result == 'success' &&
-        needs.publish-relay-image.result == 'success'))
+        (needs.prepare.outputs.desktop_only == 'true' ||
+         (needs.linux-binaries.result == 'success' &&
+          needs.publish-relay-image.result == 'success'))))
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -826,6 +847,7 @@ jobs:
       # installed Tauri builds (the upgrade bridge). Windows and Linux updater
       # keys use the native suffix and are only enabled for 2.0 Beta.
       REQUIRED_UPDATER_PLATFORMS: darwin-aarch64-nsh,darwin-x86_64-nsh,darwin-aarch64,darwin-x86_64${{ needs.prepare.outputs.beta_tag == 'channel-v2-beta' && ',windows-x86_64-nsh,linux-x86_64-nsh,linux-aarch64-nsh' || '' }}
+      DESKTOP_ONLY: ${{ needs.prepare.outputs.desktop_only }}
       BRIDGE_UPDATER_PLATFORMS: darwin-aarch64,darwin-x86_64
       FORBIDDEN_UPDATER_PLATFORM_PREFIXES: ${{ needs.prepare.outputs.beta_tag != 'channel-v2-beta' && 'windows-,linux-' || '' }}
       REQUIRED_MANUAL_PLATFORMS: darwin-aarch64,darwin-x86_64,windows-x86_64,linux-x86_64,linux-aarch64
@@ -845,7 +867,7 @@ jobs:
           merge-multiple: true
 
       - name: Download Linux binary artifacts
-        if: ${{ !inputs.artifact_run_ids }}
+        if: ${{ !inputs.artifact_run_ids && needs.prepare.outputs.desktop_only != 'true' }}
         uses: actions/download-artifact@v7
         with:
           pattern: openbitfun-linux-${{ needs.prepare.outputs.release_tag }}-*
@@ -853,7 +875,7 @@ jobs:
           merge-multiple: true
 
       - name: Download Relay image descriptor
-        if: ${{ !inputs.artifact_run_ids }}
+        if: ${{ !inputs.artifact_run_ids && needs.prepare.outputs.desktop_only != 'true' }}
         uses: actions/download-artifact@v7
         with:
           name: openbitfun-relay-image-${{ needs.prepare.outputs.release_tag }}
@@ -874,10 +896,12 @@ jobs:
         run: |
           echo "Release assets:"
           find release-assets -type f | sort
-          echo "Linux CLI and Relay Server assets:"
-          find linux-release-assets -type f | sort
-          echo "Relay image descriptor:"
-          find relay-image-assets -type f | sort
+          if [[ "${DESKTOP_ONLY}" != "true" ]]; then
+            echo "Linux CLI and Relay Server assets:"
+            find linux-release-assets -type f | sort
+            echo "Relay image descriptor:"
+            find relay-image-assets -type f | sort
+          fi
 
       - name: Collect updater assets
         run: |
@@ -888,6 +912,7 @@ jobs:
             --required-platforms darwin-aarch64-nsh,darwin-x86_64-nsh
 
       - name: Generate Linux binaries manifest
+        if: needs.prepare.outputs.desktop_only != 'true'
         run: |
           node scripts/generate-linux-binaries-manifest.mjs \
             --assets-dir linux-release-assets \
@@ -951,6 +976,7 @@ jobs:
             --required-manual-platforms "${REQUIRED_MANUAL_PLATFORMS}"
 
       - name: Verify staged Relay image descriptor
+        if: needs.prepare.outputs.desktop_only != 'true'
         shell: bash
         env:
           RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
@@ -981,8 +1007,7 @@ jobs:
           shopt -s globstar
           # The macOS updater archives are staged once, from the canonical
           # release-updater-assets directory; the raw bundle copies stay out.
-          node scripts/stage-github-release-assets.mjs \
-            --out-dir release-upload-assets \
+          assets=(
             release-updater-assets/* \
             release-assets/**/*.dmg \
             release-assets/**/*.dmg.sig \
@@ -990,7 +1015,10 @@ jobs:
             release-assets/**/OpenBitFun-nsh_*-windows.zip.sig \
             release-assets/**/OpenBitFun-nsh_*-linux.tar.gz \
             release-assets/**/OpenBitFun-nsh_*-linux.tar.gz.sig \
-            release-assets/minisign.pub \
+            release-assets/minisign.pub
+          )
+          if [[ "${DESKTOP_ONLY}" != "true" ]]; then
+            assets+=(
             linux-release-assets/openbitfun-cli-*.tar.gz \
             linux-release-assets/openbitfun-cli-*.tar.gz.sha256 \
             linux-release-assets/openbitfun-relay-server-*.tar.gz \
@@ -1000,6 +1028,9 @@ jobs:
             linux-release-assets/linux-binaries-v1.json \
             relay-image-assets/relay-image.json \
             relay-image-assets/relay-image.json.sig
+            )
+          fi
+          node scripts/stage-github-release-assets.mjs --out-dir release-upload-assets "${assets[@]}"
 
       # Old Desktop and CLI clients follow GitHub Latest. Keep their feeds on
       # the pinned legacy manifests checked into the repository; only versioned
@@ -1049,6 +1080,15 @@ jobs:
             --clobber release-upload-assets/*
           gh release view "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" \
             --json body --jq .body > release-notes.md
+          if [[ "${DESKTOP_ONLY:-false}" == "true" ]] && ! grep -q '<!-- openbitfun-desktop-update-test -->' release-notes.md; then
+            cat >> release-notes.md <<'EOF'
+
+          <!-- openbitfun-desktop-update-test -->
+          Desktop update validation build. All update archives are Minisign signed.
+          macOS uses an ad hoc code signature and Windows packages have no Authenticode signature.
+          Linux requires the desktop runtime dependencies from the repository's native packaging guide.
+          EOF
+          fi
           if ! grep -q '<!-- openbitfun-mobile-release -->' release-notes.md; then
             cat >> release-notes.md <<EOF
 
@@ -1093,6 +1133,7 @@ jobs:
             --check-urls true
 
       - name: Verify published Linux binaries manifest
+        if: needs.prepare.outputs.desktop_only != 'true'
         run: |
           curl -fsSL --retry 5 --retry-delay 3 \
             "https://github.com/${{ github.repository }}/releases/download/${{ needs.prepare.outputs.release_tag }}/linux-binaries-v1.json" \
@@ -1108,6 +1149,7 @@ jobs:
           done < <(jq -r '.platforms[] | .cli.url, .relay.url' linux-binaries.published.json)
 
       - name: Verify published Relay image descriptor
+        if: needs.prepare.outputs.desktop_only != 'true'
         shell: bash
         run: |
           curl -fsSL --retry 5 --retry-delay 3 \
