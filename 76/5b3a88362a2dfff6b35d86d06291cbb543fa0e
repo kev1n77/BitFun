@@ -1,0 +1,25 @@
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "765b3a88362a2dfff6b35d86d06291cbb543fa0e",
+  "prompts": {},
+  "sessions": {
+    "s_03478fec615cc7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23980-5894-73a0-9c6c-633ae79e38ef",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    },
+    "s_2d0069459321fe": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a239a1-a36f-7112-9b22-e96ae63dd605",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
