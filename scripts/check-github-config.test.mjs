@@ -1666,7 +1666,8 @@ test('Desktop release and nightly share native Linux desktop build dependencies 
     job.steps.find((step) => step.name === 'Install Linux system dependencies (native desktop)');
 
   assert.ok(dependencies(release), 'desktop-package.yml must install native Linux desktop dependencies');
-  assert.equal(dependencies(release).run, dependencies(nightly).run);
+  const packages = (job) => dependencies(job).run.split('--no-install-recommends')[1];
+  assert.equal(packages(release), packages(nightly));
   assert.match(dependencies(release).run, /libgtk-4-dev/);
   assert.match(dependencies(release).run, /libwebkitgtk-6\.0-dev/);
 
@@ -1934,6 +1935,11 @@ test('release finalization requires the complete unique successful producer set'
     artifacts: entries.map(([name]) => ({ name, expired: false })),
   };
   assert.equal(planReleaseArtifactDownloads(repo, tag, [source]).length, 8);
+  const desktopOnlySource = {
+    ...source,
+    artifacts: source.artifacts.filter(({ name }) => name.endsWith('-bundle') && !name.includes('macos-arm64')),
+  };
+  assert.equal(planReleaseArtifactDownloads(repo, tag, [desktopOnlySource], { desktopOnly: true }).length, 4);
   const root = mkdtempSync(path.join(tmpdir(), 'openbitfun-finalize-history-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(path.join(root, 'bin'));
@@ -2096,14 +2102,21 @@ test('Desktop finalization enables portable updater keys only for the isolated 2
   const job = workflow.jobs['upload-release-assets'];
   // `darwin-<arch>-nsh` is the native updater; `darwin-<arch>` carries the same
   // archive to installed Tauri builds. Only v2 Beta can use portable updater keys.
-  assert.match(job.env.REQUIRED_UPDATER_PLATFORMS, /^darwin-aarch64-nsh,darwin-x86_64-nsh,darwin-aarch64,darwin-x86_64/);
-  assert.ok(job.env.REQUIRED_UPDATER_PLATFORMS.includes("beta_tag == 'channel-v2-beta' && ',windows-x86_64-nsh,linux-x86_64-nsh,linux-aarch64-nsh'"));
-  assert.equal(job.env.BRIDGE_UPDATER_PLATFORMS, 'darwin-aarch64,darwin-x86_64');
+  const expand = (expression, desktopOnly, betaTag) => Function(
+    'needs', 'format', `return ${expression.replace(/^\$\{\{\s*|\s*\}\}$/g, '')};`,
+  )({ prepare: { outputs: { desktop_only: String(desktopOnly), beta_tag: betaTag } } },
+    (template, value) => template.replace('{0}', value));
+  const stable = 'darwin-aarch64-nsh,darwin-x86_64-nsh,darwin-aarch64,darwin-x86_64';
+  const portable = 'windows-x86_64-nsh,linux-x86_64-nsh,linux-aarch64-nsh';
+  assert.equal(expand(job.env.REQUIRED_UPDATER_PLATFORMS, false, 'channel-v1-beta'), stable);
+  assert.equal(expand(job.env.REQUIRED_UPDATER_PLATFORMS, false, 'channel-v2-beta'), `${stable},${portable}`);
+  assert.equal(expand(job.env.REQUIRED_UPDATER_PLATFORMS, true, 'channel-v2-beta'), `darwin-x86_64-nsh,darwin-x86_64,${portable}`);
+  assert.equal(expand(job.env.BRIDGE_UPDATER_PLATFORMS, true, 'channel-v2-beta'), 'darwin-x86_64');
   assert.ok(job.env.FORBIDDEN_UPDATER_PLATFORM_PREFIXES.includes("beta_tag != 'channel-v2-beta' && 'windows-,linux-'"));
   assert.deepEqual(workflow.on.push.tags, ['v2.0.0-beta.*']);
-  assert.equal(job.env.REQUIRED_MANUAL_PLATFORMS, 'darwin-aarch64,darwin-x86_64,windows-x86_64,linux-x86_64,linux-aarch64');
+  assert.equal(expand(job.env.REQUIRED_MANUAL_PLATFORMS, true, 'channel-v2-beta'), 'darwin-x86_64,windows-x86_64,linux-x86_64,linux-aarch64');
   const step = (name) => job.steps.find((entry) => entry.name === name);
-  assert.match(step('Collect updater assets').run, /--required-platforms darwin-aarch64-nsh,darwin-x86_64-nsh/);
+  assert.match(step('Collect updater assets').run, /--required-platforms "\$\{REQUIRED_MAC_UPDATER_PLATFORMS\}"/);
   assert.doesNotMatch(JSON.stringify(job.steps), /prepare-windows-installer-asset|release-manual-assets|windows-installer-dir/);
   const sign = step('Sign installer packages').run;
   for (const pattern of ["'*.dmg'", "'OpenBitFun-nsh_*-windows.zip'", "'OpenBitFun-nsh_*-linux.tar.gz'"]) {
