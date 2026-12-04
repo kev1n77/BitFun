@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { desktopReleaseBranch, isDesktopReleaseRun } from './release-channel.mjs';
 
 // Recovery runs must satisfy the same complete producer set as a normal run.
-export function planReleaseArtifactDownloads(repository, tag, runs) {
+export function planReleaseArtifactDownloads(repository, tag, runs, { desktopOnly = false } = {}) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repository) || !/^v\d+\.\d+\.\d+(?:-beta\.\d+)?$/.test(tag)) {
     throw new Error('Invalid release repository or tag');
   }
@@ -14,12 +14,14 @@ export function planReleaseArtifactDownloads(repository, tag, runs) {
       name: `openbitfun-${tag}-${platform}-bundle`,
       job: `Package (${platform})`, directory: `release-assets/${platform}`,
     })),
+  ];
+  if (!desktopOnly) expected.push(
     ...['linux-x64', 'linux-arm64'].map((platform) => ({
       name: `openbitfun-linux-${tag}-${platform}`,
       job: `Linux CLI and Relay Server / Linux Binaries (${platform})`, directory: 'linux-release-assets',
     })),
     { name: `openbitfun-relay-image-${tag}`, job: 'Publish Relay Server Image', directory: 'relay-image-assets' },
-  ];
+  );
   const found = new Map();
   for (const { run, jobs, artifacts } of runs) {
     if (!/^\d+$/.test(String(run.id)) || run.repository?.full_name !== repository ||
@@ -70,7 +72,9 @@ function main() {
     jobs: api(`actions/runs/${id}/jobs?per_page=100`).jobs,
     artifacts: api(`actions/runs/${id}/artifacts?per_page=100`).artifacts,
   }));
-  const plan = planReleaseArtifactDownloads(repository, tag, runs);
+  const plan = planReleaseArtifactDownloads(repository, tag, runs, {
+    desktopOnly: args.includes('--desktop-only'),
+  });
   const branch = desktopReleaseBranch(tag);
   const origin = `origin/${branch}`;
   command('git', ['fetch', 'origin', branch, '--tags']);

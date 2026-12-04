@@ -201,6 +201,7 @@ jobs:
           ARTIFACT_RUN_IDS: ${{ inputs.artifact_run_ids }}
           VERIFICATION_RECOVERY_RUN_ID: ${{ inputs.verification_recovery_run_id }}
           UPLOAD_TO_RELEASE: ${{ steps.meta.outputs.upload_to_release }}
+          DESKTOP_ONLY: ${{ steps.meta.outputs.desktop_only }}
         run: |
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
@@ -222,7 +223,9 @@ jobs:
                process.env.UPLOAD_TO_RELEASE !== 'true')) {
             throw new Error('Verification recovery requires one Mac target, signing, and no other recovery mode');
           }
-          const selected = target === 'all' ? all : all.filter((platform) => platform.name === target);
+          const selected = (target === 'all' ? all : all.filter((platform) => platform.name === target))
+            .map((platform) => process.env.DESKTOP_ONLY === 'true' && platform.name === 'macos-arm64'
+              ? { ...platform, os: 'macos-26' } : platform);
           if (selected.length === 0) throw new Error('No Desktop package platforms selected');
           fs.appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify(selected)}\n`);
           NODE
@@ -901,8 +904,10 @@ jobs:
           ARTIFACT_RUN_IDS: ${{ inputs.artifact_run_ids }}
           RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
         run: |
+          args=()
+          if [[ "${DESKTOP_ONLY}" == "true" ]]; then args+=(--desktop-only); fi
           node scripts/download-desktop-release-artifacts.mjs \
-            --repo "$GITHUB_REPOSITORY" --tag "$RELEASE_TAG" --run-ids "$ARTIFACT_RUN_IDS"
+            --repo "$GITHUB_REPOSITORY" --tag "$RELEASE_TAG" --run-ids "$ARTIFACT_RUN_IDS" "${args[@]}"
 
       - name: List release assets
         run: |
