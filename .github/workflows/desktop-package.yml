@@ -400,7 +400,19 @@ jobs:
 
       - name: Project beta build version
         if: needs.prepare.outputs.release_channel == 'beta'
-        run: node scripts/set-build-version.mjs --version "${{ needs.prepare.outputs.version }}"
+        shell: bash
+        env:
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          # The workflow owns metadata projection, including recovery of older
+          # immutable source tags. The working tree stays at the tagged SHA.
+          git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
+          version_tool="$(mktemp -d)"
+          trap 'rm -rf "$version_tool"' EXIT
+          git show "$WORKFLOW_SHA:scripts/set-build-version.mjs" > "$version_tool/set-build-version.mjs"
+          node "$version_tool/set-build-version.mjs" --root "$GITHUB_WORKSPACE" --version "$RELEASE_VERSION"
 
       - name: Verify release version metadata
         run: node scripts/verify-release-version-sync.mjs --version "${{ needs.prepare.outputs.version }}"

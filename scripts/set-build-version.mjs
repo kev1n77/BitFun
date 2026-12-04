@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -10,6 +10,7 @@ export function setBuildVersion(root, version) {
   if (!/^([1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
     throw new Error(`Invalid build version: ${version}`);
   }
+  const previous = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version;
 
   for (const relative of [
     'package.json',
@@ -44,7 +45,28 @@ export function setBuildVersion(root, version) {
     );
   }
 
+  projectPathRequirements(root, previous, version);
   syncCargoLock(root);
+}
+
+function projectPathRequirements(root, previous, version) {
+  const workspaceCrates = path.join(root, 'src/crates');
+  if (!existsSync(workspaceCrates)) return;
+  for (const entry of readdirSync(workspaceCrates, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || entry.name !== 'Cargo.toml') continue;
+    const file = path.join(entry.parentPath, entry.name);
+    const source = readFileSync(file, 'utf8');
+    const projected = source.replace(
+      /^(\s*openbitfun-[\w-]+\s*=\s*\{)([^\n\r}]+)(\})/gm,
+      (dependency, start, attributes, end) => {
+        if (!/\bpath\s*=/.test(attributes)) return dependency;
+        const updated = attributes.replace(/(\bversion\s*=\s*")([^"]+)(")/, (field, prefix, value, suffix) =>
+          value === previous ? `${prefix}${version}${suffix}` : field);
+        return `${start}${updated}${end}`;
+      },
+    );
+    if (source !== projected) writeFileSync(file, projected, 'utf8');
+  }
 }
 
 // Workspace members inherit the root version, so the lockfile carries a copy of
@@ -94,7 +116,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (!version) {
       throw new Error('Missing required --version argument');
     }
-    setBuildVersion(ROOT, version);
+    setBuildVersion(readArg(process.argv.slice(2), '--root') || ROOT, version);
     console.log(`[build-version] Updated release metadata to ${version}`);
   } catch (error) {
     console.error(`[build-version] ${error.message || error}`);

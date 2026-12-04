@@ -126,6 +126,13 @@ exclude = ["src/apps/relay-server"]
     'src/apps/mobile/harmonyos/AppScope/app.json5',
     '{\n  "app": {\n    "versionName": "1.0.0"\n  }\n}\n',
   );
+  const pathRequirements = 'src/crates/execution/agent-runtime/Cargo.toml';
+  writeFixture(root, pathRequirements, [
+    '[dependencies]',
+    'openbitfun-agent-stream = { version = "1.0.0", path = "../agent-stream", optional = true }',
+    'openbitfun-external = { version = "1.0.0", git = "https://example.test/source" }',
+    '',
+  ].join('\n'));
   const initialLock = spawnSync('cargo', ['generate-lockfile'], {
     cwd: root,
     encoding: 'utf8',
@@ -135,6 +142,9 @@ exclude = ["src/apps/relay-server"]
 
   setBuildVersion(root, '1.1.0-beta.2');
 
+  const requirements = readFileSync(path.join(root, pathRequirements), 'utf8');
+  assert.match(requirements, /openbitfun-agent-stream = \{ version = "1\.1\.0-beta\.2"/);
+  assert.match(requirements, /openbitfun-external = \{ version = "1\.0\.0"/);
   for (const relative of jsonFiles) {
     const data = JSON.parse(readFileSync(path.join(root, relative), 'utf8'));
     assert.equal(data.version, '1.1.0-beta.2');
