@@ -840,17 +840,24 @@ impl ExecutionEngine {
         messages: &[Message],
         tools: Option<&[ToolDefinition]>,
     ) -> usize {
+        // Reasoned text is replayed verbatim on the wire, so every historical
+        // turn's reasoning_content is real input pressure. Counting only the
+        // live turn under-reported requests by the whole replayed reasoning
+        // history, which let sessions reach provider limits before any
+        // compression layer noticed.
         MessageHelper::estimate_request_tokens_with(
             messages,
             tools,
-            RequestReasoningTokenPolicy::LatestTurnOnly,
+            RequestReasoningTokenPolicy::FullHistory,
             Message::estimate_non_image_tokens_with_reasoning,
         )
     }
 
     /// Estimate request pressure for compression decisions.
     ///
-    /// Pixels can be resized or omitted on the outgoing request. Only text pressure
+    /// Pixels can be resized or omitted on the outgoing request, so they are
+    /// budgeted by the image projection instead. Text pressure — including the
+    /// reasoning text that is replayed for interleaved-thinking providers —
     /// warrants compressing the durable conversation. The snapshot also
     /// keeps the mutable conversation portion and fixed scaffold overhead
     /// available for diagnostics, while the trigger decision reserves output and
@@ -879,7 +886,7 @@ impl ExecutionEngine {
         anchor: Option<&TokenAnchor>,
         prepended_reminder_tokens: usize,
     ) -> (TokenPressureSnapshot, Option<TokenAnchorPressureDetails>) {
-        let Some(anchor) = anchor else {
+        let Some(anchor) = anchor.filter(|anchor| anchor.prefix_is_text_only(messages)) else {
             let snapshot = Self::estimate_auto_compression_pressure(
                 messages,
                 tools,
@@ -2143,16 +2150,6 @@ impl ExecutionEngine {
             tools,
             context_window,
         )
-    }
-
-    /// Provider usage for a prefix containing pixels cannot be split after the fact.
-    /// Earlier text-only anchors still calibrate the estimate of the remaining text.
-    fn text_only_anchor_prefix(messages: &[Message]) -> &[Message] {
-        let end = messages
-            .iter()
-            .position(Self::message_bears_images)
-            .unwrap_or(messages.len());
-        &messages[..end]
     }
 
     /// True if this message would contribute at least one image to the model (before pruning).
@@ -4451,7 +4448,7 @@ impl ExecutionEngine {
                     .session_manager
                     .select_latest_matching_token_anchor_for_model(
                         &context.session_id,
-                        Self::text_only_anchor_prefix(&messages),
+                        &messages,
                         &model_id,
                     )
                     .await;
@@ -5546,21 +5543,29 @@ impl ExecutionEngine {
                     .session_manager
                     .select_latest_matching_token_anchor_for_model(
                         &context.session_id,
-                        Self::text_only_anchor_prefix(&finalize_messages),
+                        &finalize_messages,
                         &model_id,
                     )
                     .await
                     .selected;
                 let mut finalize_request_context = model_request_context.clone();
                 if let Some(anchor) = anchor {
-                    let (pressure, _) = Self::estimate_auto_compression_pressure_with_anchor(
-                        &finalize_messages,
-                        tool_definitions.as_deref(),
-                        compression_trigger_budget,
-                        Some(&anchor),
-                        Self::prepended_reminder_tokens_for_pressure(&finalize_prepended_reminders),
-                    );
-                    finalize_request_context.minimum_non_image_input_tokens = pressure.total_tokens;
+                    let (pressure, anchor_details) =
+                        Self::estimate_auto_compression_pressure_with_anchor(
+                            &finalize_messages,
+                            tool_definitions.as_deref(),
+                            compression_trigger_budget,
+                            Some(&anchor),
+                            Self::prepended_reminder_tokens_for_pressure(
+                                &finalize_prepended_reminders,
+                            ),
+                        );
+                    // An uncalibrated snapshot is a text-only heuristic, not a
+                    // floor for the provider image budget.
+                    if anchor_details.is_some() {
+                        finalize_request_context.minimum_non_image_input_tokens =
+                            pressure.total_tokens;
+                    }
                 }
                 let (reply, chosen_usage) =
                     openbitfun_agent_runtime::turn_execution::finalize_turn(|| async {
@@ -5971,7 +5976,8 @@ mod tests {
         PrependedPromptReminders, PromptBuilderContext, ToolListingSections, UserContextPolicy,
     };
     use crate::agentic::core::{
-        InternalReminderKind, Message, MessageRole, MessageSemanticKind, ToolCall, ToolResult,
+        InternalReminderKind, Message, MessageHelper, MessageRole, MessageSemanticKind,
+        RequestReasoningTokenPolicy, ToolCall, ToolResult,
     };
     use crate::agentic::execution::context_budget::model_budget;
     use crate::agentic::persistence::PersistenceManager;
@@ -8010,6 +8016,52 @@ mod tests {
     }
 
     #[test]
+    fn replayed_reasoning_text_from_earlier_turns_counts_as_input_pressure() {
+        let mut messages = vec![
+            Message::system("instructions".into()),
+            Message::user("earlier question".into()),
+        ];
+        messages.push(
+            Message::assistant_with_reasoning(Some("deliberation ".repeat(400)), "".into(), vec![])
+                .with_turn_id("old-turn".into()),
+        );
+        messages.push(Message::user("follow-up".into()).with_turn_id("new-turn".into()));
+        messages.push(
+            Message::assistant_with_reasoning(
+                Some("current deliberation".into()),
+                "".into(),
+                vec![],
+            )
+            .with_turn_id("new-turn".into()),
+        );
+
+        let expected = MessageHelper::estimate_request_tokens_with(
+            &messages,
+            None,
+            RequestReasoningTokenPolicy::FullHistory,
+            Message::estimate_non_image_tokens_with_reasoning,
+        );
+        let latest_turn_only = MessageHelper::estimate_request_tokens_with(
+            &messages,
+            None,
+            RequestReasoningTokenPolicy::LatestTurnOnly,
+            Message::estimate_non_image_tokens_with_reasoning,
+        );
+        let pressure = ExecutionEngine::estimate_auto_compression_pressure(
+            &messages,
+            None,
+            model_budget(10_000, None),
+            0,
+        );
+
+        // The provider receives replayed reasoning_content, so a request that
+        // still fits under the latest-turn-only view must already read as
+        // pressure here.
+        assert_eq!(pressure.total_tokens, expected);
+        assert!(pressure.total_tokens > latest_turn_only + 1_000);
+    }
+
+    #[test]
     fn image_projection_reserves_text_using_a_clean_anchor_without_compressing_pixels() {
         let image = crate::agentic::image_analysis::attachments::test_image();
         let prefix = vec![
@@ -8031,9 +8083,9 @@ mod tests {
         );
         let mut messages = prefix;
         messages.push(Message::user_multimodal("inspect".into(), vec![image; 30]));
-        let available = ExecutionEngine::text_only_anchor_prefix(&messages);
-        assert_eq!(available.len(), 2);
-        assert!(anchor.matches_prefix(available));
+        // Pixels added after the anchor was recorded stay out of its baseline:
+        // the provider count covered text only.
+        assert!(anchor.prefix_is_text_only(&messages));
         let (pressure, _) = ExecutionEngine::estimate_auto_compression_pressure_with_anchor(
             &messages,
             None,
@@ -8054,6 +8106,82 @@ mod tests {
         );
         let kept = ExecutionEngine::emergency_truncate_messages(messages.clone(), 2_000, None, 0);
         assert_eq!(kept.len(), messages.len());
+    }
+
+    #[test]
+    fn image_prefix_anchors_are_skipped_and_older_text_only_anchors_still_calibrate() {
+        let image = crate::agentic::image_analysis::attachments::test_image();
+        // A conversation whose first user message already carries an image keeps
+        // a provider count that mixes text and pixels the next request no longer
+        // sends, so only the shorter image-free prefix may calibrate.
+        let text_prefix = vec![
+            Message::system("instructions".into()),
+            Message::user("history".into()),
+        ];
+        let text_only_anchor = TokenAnchor::from_request_prefix(
+            TokenAnchorInput {
+                session_id: "s".into(),
+                turn_id: "t1".into(),
+                round_id: "r1".into(),
+                model_id: "m".into(),
+                input_tokens: 900,
+                system_tokens_at_anchor: ExecutionEngine::system_tokens_for_pressure(&text_prefix),
+                tool_tokens_at_anchor: 0,
+                prepended_reminder_tokens_at_anchor: 0,
+            },
+            &text_prefix,
+        );
+
+        let mut image_prefix = text_prefix.clone();
+        image_prefix.push(Message::user_multimodal("look at this".into(), vec![image]));
+        let image_anchor = TokenAnchor::from_request_prefix(
+            TokenAnchorInput {
+                session_id: "s".into(),
+                turn_id: "t2".into(),
+                round_id: "r2".into(),
+                model_id: "m".into(),
+                input_tokens: 2_400,
+                system_tokens_at_anchor: ExecutionEngine::system_tokens_for_pressure(&image_prefix),
+                tool_tokens_at_anchor: 0,
+                prepended_reminder_tokens_at_anchor: 0,
+            },
+            &image_prefix,
+        );
+        assert!(!image_anchor.prefix_is_text_only(&image_prefix));
+        assert!(text_only_anchor.prefix_is_text_only(&image_prefix));
+
+        let (uncalibrated, details) =
+            ExecutionEngine::estimate_auto_compression_pressure_with_anchor(
+                &image_prefix,
+                None,
+                model_budget(10_000, None),
+                Some(&image_anchor),
+                0,
+            );
+        assert!(details.is_none());
+        assert_eq!(
+            uncalibrated.total_tokens,
+            ExecutionEngine::estimate_auto_compression_pressure(
+                &image_prefix,
+                None,
+                model_budget(10_000, None),
+                0
+            )
+            .total_tokens
+        );
+
+        let mut messages = image_prefix;
+        messages.push(Message::assistant("done".into()));
+        let tail_tokens = ExecutionEngine::estimate_tail_tokens(&messages[text_prefix.len()..]);
+        let (pressure, details) = ExecutionEngine::estimate_auto_compression_pressure_with_anchor(
+            &messages,
+            None,
+            model_budget(10_000, None),
+            Some(&text_only_anchor),
+            0,
+        );
+        assert_eq!(pressure.total_tokens, 900 + tail_tokens);
+        assert!(details.is_some());
     }
 
     #[tokio::test]
