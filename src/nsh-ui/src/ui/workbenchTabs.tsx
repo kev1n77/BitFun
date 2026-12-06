@@ -1,4 +1,4 @@
-import { computed, effect, Scroll, signal, untracked, type Point } from "nsh";
+import { computed, effect, Scroll, signal, untracked, View, type Point } from "nsh";
 import { UiTheme } from "../../../../design-system/packages/nsh-ui/src/appearance";
 import { DocumentTabs } from "../../../../design-system/packages/nsh-ui/src/navigation";
 import { accountStatus } from "../homeStore";
@@ -7,9 +7,10 @@ import {
   activeScene, activeSession, activeSessionDevice, activeSessionId, activeWorkspaceId, closeSessionView,
   libraryTab, navigateScene, selectSession, type LibraryTab, type SceneId,
 } from "../state";
-import { componentAppearance, space } from "../theme";
-import { Icon } from "./icons";
+import { componentAppearance, palette, radii, space } from "../theme";
+import { Icon, type IconName } from "./icons";
 import { ContextMenuOverlay, type DropdownMenuItem } from "./overlays";
+import { IconButton } from "./primitives";
 
 type WorkbenchTarget = { pinned?: boolean } & (
   | { id: string; scene: "sessions"; sessionId: string; deviceId: string; workspaceId?: string; title: string }
@@ -28,7 +29,30 @@ const sceneLabels: Partial<Record<SceneId, MessageKey>> = {
   browser: "tools.browser",
 };
 
+const sceneIcons: Partial<Record<SceneId, IconName>> = {
+  overview: "home",
+  "task-board": "clock",
+  openbitfun: "sparkles",
+  settings: "settings",
+  files: "folder",
+  git: "git-branch",
+  terminal: "terminal",
+  browser: "globe",
+  sessions: "chat",
+  library: "package",
+};
+
+const libraryIcons: Record<LibraryTab, IconName> = {
+  assistants: "bot",
+  agents: "cpu",
+  skills: "sparkles",
+  spaces: "layout-grid",
+  routines: "clock",
+};
+
 const tabs = signal<readonly WorkbenchTarget[]>([]);
+export const workbenchTabCount = computed(() => tabs().length);
+
 const currentTarget = computed((): WorkbenchTarget | null => {
   const scene = activeScene();
   if (scene === "sessions") {
@@ -47,11 +71,17 @@ const currentTarget = computed((): WorkbenchTarget | null => {
   return titleKey ? { id: `workbench-scene-${scene}`, scene, titleKey } : null;
 });
 
-export function trackWorkbenchTabs(enabled: () => boolean): void {
+export function trackWorkbenchTabs(
+  enabled: () => boolean,
+  options: { includeSettings?: () => boolean } = {},
+): void {
   let previousAccount: string | null = null;
   effect(() => {
     const account = accountStatus()?.userId ?? null;
-    const current = enabled() ? currentTarget() : null;
+    const raw = enabled() ? currentTarget() : null;
+    const current = raw && raw.scene === "settings" && options.includeSettings && !options.includeSettings()
+      ? null
+      : raw;
     untracked(() => {
       if (previousAccount && account !== previousAccount) tabs.set([]);
       previousAccount = account;
@@ -73,6 +103,11 @@ function titleOf(target: WorkbenchTarget): string {
   if (target.scene === "sessions") return target.title || tr("nav.newSession");
   if (target.scene === "library") return tr(`library.${target.section}`);
   return tr(target.titleKey);
+}
+
+function iconOf(target: WorkbenchTarget): IconName {
+  if (target.scene === "library") return libraryIcons[target.section];
+  return sceneIcons[target.scene] ?? "chat";
 }
 
 function activate(tab: WorkbenchTarget, after?: () => void): void {
@@ -97,6 +132,17 @@ function dismiss(id: string): void {
   else navigateScene("sessions", () => { closeSessionView(); remove(); });
 }
 
+function dismissOthers(id: string): void {
+  const target = tabs().find(tab => tab.id === id);
+  if (!target) return;
+  const keep = () => tabs.update(current => current.filter(tab => tab.id === id || tab.pinned));
+  if (currentTarget()?.id === id) {
+    keep();
+  } else {
+    activate(target, keep);
+  }
+}
+
 function togglePin(id: string): void {
   tabs.update(open => open.map(tab => tab.id === id ? { ...tab, pinned: !tab.pinned } : tab)
     .sort((left, right) => Number(Boolean(right.pinned)) - Number(Boolean(left.pinned))));
@@ -104,12 +150,22 @@ function togglePin(id: string): void {
 
 function tabMenuItems(target?: WorkbenchTarget): DropdownMenuItem[] {
   if (!target) return [];
-  return [
-    { id: "close-tab", label: tr("common.close"), accessibilityLabel: "workbench-close-tab",
-      onSelect: () => dismiss(target.id) },
+  const items: DropdownMenuItem[] = [
     { id: "pin-tab", label: tr(target.pinned ? "workbench.unpinTab" : "workbench.pinTab"),
-      accessibilityLabel: "workbench-pin-tab", onSelect: () => togglePin(target.id) },
+      icon: "pin", accessibilityLabel: "workbench-pin-tab", onSelect: () => togglePin(target.id) },
+    { id: "close-tab", label: tr("common.close"), icon: "close", accessibilityLabel: "workbench-close-tab",
+      onSelect: () => dismiss(target.id) },
   ];
+  if (tabs().some(tab => tab.id !== target.id && !tab.pinned)) {
+    items.push({
+      id: "close-other-tabs",
+      label: tr("files.closeOtherTabs"),
+      accessibilityLabel: "workbench-close-other-tabs",
+      separator: true,
+      onSelect: () => dismissOthers(target.id),
+    });
+  }
+  return items;
 }
 
 export function closeActiveWorkbenchTab(): void {
@@ -125,27 +181,60 @@ export function moveWorkbenchSelection(delta: number): void {
   if (next) activate(next);
 }
 
-export function WorkbenchTabs() {
+export function WorkbenchTabs(props: { onNewSession?: () => void } = {}) {
   const menu = signal<{ id: string; position: Point } | null>(null);
   const menuTab = computed(() => tabs().find(tab => tab.id === menu()?.id));
   return <UiTheme.Provider value={componentAppearance()}>
-    <Scroll horizontal scrollbar={false} testID="workbench-tabs"
-      style={{ minWidth: 0, flexGrow: 1, flexShrink: 1, alignSelf: "stretch" }}
-      contentStyle={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space.xs }}>
-      <DocumentTabs label={tr("workbench.tabs")}
-        items={tabs().map(target => ({ id: target.id, label: titleOf(target),
-          labelTestID: target.scene === "sessions" && target.id === currentTarget()?.id ? "session-title" : undefined,
-          trailing: target.pinned ? <Icon name="pin" size={12} /> : undefined,
-          closeLabel: tr("workbench.closeTab", { title: titleOf(target) }) }))}
-        activeId={currentTarget()?.id ?? null}
-        onSelect={id => {
-          const target = tabs().find(tab => tab.id === id);
-          if (target && currentTarget()?.id !== id) activate(target);
-        }}
-        onClose={dismiss}
-        onContextMenu={(id, position) => menu.set({ id, position })}
-      />
-    </Scroll>
+    <View
+      testID="workbench-tabs"
+      style={{
+        flex: 1,
+        minWidth: 0,
+        flexDirection: "row",
+        alignItems: "center",
+        alignSelf: "stretch",
+        gap: space.xs,
+      }}
+    >
+      <Scroll horizontal scrollbar={false}
+        style={{ minWidth: 0, flexShrink: 1, alignSelf: "stretch" }}
+        contentStyle={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space.xs }}>
+        <DocumentTabs label={tr("workbench.tabs")}
+          items={tabs().map(target => {
+            const active = target.id === currentTarget()?.id;
+            return {
+              id: target.id,
+              label: titleOf(target),
+              labelTestID: target.scene === "sessions" && active ? "session-title" : undefined,
+              leading: <Icon name={iconOf(target)} size={13} color={active ? palette().text : palette().textMuted} />,
+              trailing: target.pinned ? <Icon name="pin" size={11} color={palette().textMuted} /> : undefined,
+              closeLabel: tr("workbench.closeTab", { title: titleOf(target) }),
+            };
+          })}
+          activeId={currentTarget()?.id ?? null}
+          onSelect={id => {
+            const target = tabs().find(tab => tab.id === id);
+            if (target && currentTarget()?.id !== id) activate(target);
+          }}
+          onClose={dismiss}
+          onContextMenu={(id, position) => menu.set({ id, position })}
+        />
+      </Scroll>
+      <If when={Boolean(props.onNewSession)}>
+        <IconButton
+          icon="plus"
+          size="xs"
+          boxSize={26}
+          iconSize={13}
+          shape="circle"
+          testID="workbench-new-tab"
+          accessibilityLabel={tr("nav.newSession")}
+          tooltip={tr("nav.newSession")}
+          style={{ borderRadius: radii.pill, flexShrink: 0 }}
+          onPress={() => props.onNewSession?.()}
+        />
+      </If>
+    </View>
     <ContextMenuOverlay open={Boolean(menuTab())} position={menu()?.position ?? null}
       items={tabMenuItems(menuTab())} onClose={() => menu.set(null)} />
   </UiTheme.Provider>;

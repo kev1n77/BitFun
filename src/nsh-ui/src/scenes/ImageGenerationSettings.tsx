@@ -150,7 +150,7 @@ export function ImageGenerationSettings(props: { device: string }) {
   return (
     <ConfigSection
       title={tr("settings.imageGeneration.title")}
-      extra={<Button label={tr("settings.imageGeneration.add")} leadingIcon="plus" size="sm"
+      extra={<Button label={tr("settings.imageGeneration.add")} leadingIcon="plus" variant="secondary" size="sm"
         testID="image-service-add" disabled={loading() || !media() || saving()} onPress={() => openEditor()} />}
       flush
     >

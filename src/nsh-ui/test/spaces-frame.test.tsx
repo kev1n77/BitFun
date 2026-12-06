@@ -675,7 +675,7 @@ test("spaces: a Space docks into the session right sidebar and expands back, and
   // Dock full-screen Space into the right sidebar beside the normal session.
   await app.press("label:space-page-dock-sidebar");
   await app.waitFor("label:miniapp-aux-pane");
-  expect(app.shows("id:aux-tab-picker >> text:Spaces")).toBe(true);
+  expect(app.shows("label:aux-tab-space >> text:Spaces")).toBe(true);
 
   // Expand back from auxPane to full-screen SpacePage.
   await app.press("label:aux-expand");

@@ -283,7 +283,7 @@ test("the inspector's Browser tab sits beside the session and an agent page of t
 
   // Select Browser in the session's inspector.
   await openSessionToolTab(app, "browser");
-  await app.waitFor("id:aux-tab-picker >> text:Browser");
+  await app.waitFor("label:aux-tab-browser >> text:Browser");
   const sessionHeaderBox = app.layout("id:session-header");
   const auxHeaderBox = app.layout("id:aux-pane-header");
   expect(sessionHeaderBox).toBeTruthy();
@@ -308,7 +308,7 @@ test("the inspector's Browser tab sits beside the session and an agent page of t
     "openbitfun.wireEvents",
     wire.event("agentic://open-built-in-browser", { targetId: agent, sessionId: "session-1" }),
   );
-  await app.waitFor("id:aux-tab-picker >> text:Browser");
+  await app.waitFor("label:aux-tab-browser >> text:Browser");
   await app.waitFor("browser-toolbar");
   await app.waitUntil(() => app.value("browser-address") === "https://example.org/");
   const [state] = await ask(app, wire, [{ op: "browser.state", args: { label: agent } }]);

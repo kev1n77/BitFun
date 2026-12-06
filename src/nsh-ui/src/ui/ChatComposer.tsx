@@ -1,7 +1,7 @@
 import { type JSX, type ViewRef } from "nsh";
 import { ChatComposer as SharedChatComposer } from "../../../../design-system/packages/nsh-ui/src/flowChat";
 import { designTokens } from "../generated/designTokens";
-import { elevationShadow, space } from "../theme";
+import { elevationShadow, radii, space } from "../theme";
 import { MOTION_DURATION, paintTransition } from "./motion";
 import { phoneGlassStyle } from "./phone/PhoneMaterial";
 import { nativeIOSPhone } from "./phone/phoneTokens";
@@ -32,6 +32,7 @@ export function ChatComposer(props: {
       attachmentStrip={props.attachmentStrip}
       contextBar={props.contextBar}
       style={[paintTransition(MOTION_DURATION.fast),
+        { borderRadius: radii.xl + space.xs },
         props.contextBar != null ? { minHeight: chatComposerMetrics.expandedHeight - space.md } : undefined,
         glass ? {
           ...phoneGlassStyle,

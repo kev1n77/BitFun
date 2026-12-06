@@ -2221,17 +2221,17 @@ function OpenFileTabChip(props: {
         alignItems: "center",
         flexShrink: 0,
         gap: space.xs,
-        paddingLeft: space.md,
+        paddingLeft: space.sm + 2,
         paddingRight: space.xs,
-        height: compactLayout() ? WORKBENCH_TOUCH_MIN : 36,
-        borderRightWidth: 1,
-        borderColor: palette().borderSubtle,
-        backgroundColor: active() ? palette().canvas : "transparent",
+        height: compactLayout() ? WORKBENCH_TOUCH_MIN : 28,
+        borderRadius: radii.pill,
+        borderCurve: "continuous",
+        backgroundColor: active() ? palette().panelHover : "transparent",
         userSelect: "none",
-        ...paintTransition(MOTION_DURATION.fast),
+        ...pressTransition(MOTION_DURATION.fast),
       }}
       hoverStyle={{
-        backgroundColor: active() ? palette().canvas : palette().panelHover,
+        backgroundColor: active() ? palette().panelHover : palette().surfaceSubtle,
       }}
     >
       <View
@@ -2259,17 +2259,17 @@ function OpenFileTabChip(props: {
       >
         <Icon
           name={fileIconForPath(props.path, false, false)}
-          size={14}
+          size={13}
           color={fileIconColor(props.path, false, active())}
         />
         <Text
           style={{
             flexShrink: 1,
             minWidth: 0,
-            ...textStyle("label", {
+            ...textStyle("caption", {
               color: active() ? palette().text : palette().textSecondary,
             }),
-            fontWeight: active() ? "500" : "400",
+            fontWeight: active() ? "600" : "500",
             textDecorationLine: changedOnDisk()[props.path] === "deleted" ? "line-through" : "none",
             numberOfLines: 1,
             textOverflow: "ellipsis-middle",
@@ -2284,7 +2284,7 @@ function OpenFileTabChip(props: {
               width: 6,
               height: 6,
               borderRadius: radii.pill,
-              backgroundColor: palette().textSecondary,
+              backgroundColor: palette().accent,
               flexShrink: 0,
             }}
           />
@@ -2292,37 +2292,27 @@ function OpenFileTabChip(props: {
       </View>
       <View
         style={{
-          width: 24,
-          height: 24,
+          width: 20,
+          height: 20,
           alignItems: "center",
           justifyContent: "center",
           flexShrink: 0,
-          opacity: showClose() ? 1 : 0.45,
+          opacity: showClose() ? 1 : 0,
+          pointerEvents: showClose() ? "auto" : "none",
           ...paintTransition(MOTION_DURATION.fast),
         }}
       >
         <IconButton
           icon="close"
           size="xs"
-          iconSize={12}
+          boxSize={20}
+          iconSize={11}
+          shape="circle"
           tooltip={tr("files.closeTab")}
           accessibilityLabel={`close-file-tab-${basename(props.path)}`}
           onPress={() => requestCloseTab(props.path)}
         />
       </View>
-      <If when={active()}>
-        <View
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: 2,
-            backgroundColor: palette().accent,
-            pointerEvents: "none",
-          }}
-        />
-      </If>
     </View>
   );
 }
@@ -2357,7 +2347,7 @@ function OpenFileTabStrip(props: { compact?: boolean }) {
         style={{ flex: 1, minWidth: 0, alignSelf: "stretch", overflow: "hidden" }}
         scrollbar={false}
       >
-        <View style={{ flexDirection: "row", alignItems: "stretch", height: "100%" }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs, paddingHorizontal: space.xs, height: "100%" }}>
           <Each of={openFilePaths()} key={path => path}>
             {path => (
               <OpenFileTabChip

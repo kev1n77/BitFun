@@ -216,9 +216,9 @@ function TabChip(props: {
         maxWidth: props.maxWidth,
         gap: space.hair,
         minHeight: tabHeight(),
-        paddingLeft: space.sm,
+        paddingLeft: space.sm + 2,
         paddingRight: space.xs,
-        borderRadius: radii.sm,
+        borderRadius: radii.pill,
         borderCurve: "continuous",
         borderWidth: 1,
         borderColor: "transparent",
@@ -226,7 +226,7 @@ function TabChip(props: {
         userSelect: "none",
         ...paintTransition(MOTION_DURATION.fast),
       }}
-      hoverStyle={compactLayout() ? undefined : { backgroundColor: palette().panelHover }}
+      hoverStyle={compactLayout() ? undefined : { backgroundColor: props.active ? palette().panelHover : palette().surfaceSubtle }}
     >
       <UiTheme.Provider value={componentAppearance()}><DocumentTabTrigger
         tooltip={

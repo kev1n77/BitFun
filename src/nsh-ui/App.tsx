@@ -59,11 +59,11 @@ import {
 import { SessionWhiteboard } from "./src/ui/SessionWhiteboard";
 import { bindWhiteboardInspector } from "./src/sessionWhiteboard";
 import { CaptionActionStrip, SceneAtWindowTop, SceneCaptionInset, SceneLeadingNavigation, SceneToolbarBottomPadding, SceneWorkbenchTabs, WindowsChromeTitleBar } from "./src/ui/titleBar";
-import { closeActiveWorkbenchTab, moveWorkbenchSelection, trackWorkbenchTabs, WorkbenchTabs } from "./src/ui/workbenchTabs";
+import { closeActiveWorkbenchTab, moveWorkbenchSelection, trackWorkbenchTabs, workbenchTabCount, WorkbenchTabs } from "./src/ui/workbenchTabs";
 import { UiTheme } from "../../design-system/packages/nsh-ui/src/appearance";
 import { ScrollArea } from "../../design-system/packages/nsh-ui/src/content";
 import { SideDrawer } from "../../design-system/packages/nsh-ui/src/mobile";
-import { NavigationItem, NavigationLabel, NavigationPanel, SplitViewSurface, ToolbarGroup } from "../../design-system/packages/nsh-ui/src/navigation";
+import { NavigationItem, NavigationLabel, NavigationPanel, PillTabs, SplitViewSurface, ToolbarGroup } from "../../design-system/packages/nsh-ui/src/navigation";
 import { installSystemBack } from "./src/navigationHistory";
 import { subscribeAgentEvents } from "./src/agentEvents";
 import { installBackendResync } from "./src/backendResync";
@@ -229,7 +229,7 @@ import {
 } from "./src/shortcutsStore"; // wave22-p5
 import { closeSpacePage, installSpaceAgentSurface } from "./src/spaceViewStore"; // wave22-p4
 import { ensureQuickActions } from "./src/quickActionStore";
-import { statusOfSession } from "./src/sessionStatusStore";
+import { reconcileActiveSessionsOnFocus, statusOfSession } from "./src/sessionStatusStore";
 
 import { openFile, openFileAt, requestCloseTab } from "./src/fileStore";
 import { closeTerminalTab, terminalId } from "./src/terminalStore";
@@ -293,6 +293,7 @@ import {
   SplitHandle,
   StatusDot,
   TooltipBubble,
+  dismissAllTooltips,
   focusRingStyle,
   type ControlSurface,
 } from "./src/ui/primitives";
@@ -344,7 +345,7 @@ import { PhoneEdgeBackGesture } from "./src/ui/phone/PhoneEdgeBackGesture";
 import { WhiteboardRenderer } from "./src/ui/WhiteboardRenderer";
 import { BrowserPageLayer, BrowserScene } from "./src/scenes/BrowserScene";
 import type { SettingsPageId } from "./src/settingsStore";
-import { ensureSettingsModule, openSettingsPage as openSettingsPageLazy, settingsModule } from "./src/settingsNav";
+import { ensureSettingsModule, openSettingsPage as openSettingsPageLazy, popSettingsCompactSubpage, settingsCompactSubpageTitle, settingsModule } from "./src/settingsNav";
 
 const { Component: LazyOpenBitFunScene, ready: openBitFunSceneReady } = createLazyScene(() =>
   import("./src/scenes/OpenBitFunScene").then(m => m.OpenBitFunScene));
@@ -357,7 +358,7 @@ const { Component: LazyGitScene, ready: gitSceneReady } = createLazyScene<{ comp
   import("./src/scenes/GitScene").then(m => m.GitScene));
 const { Component: LazyTerminalScene, ready: terminalSceneReady } = createLazyScene<{ compact?: boolean }>(() =>
   import("./src/scenes/TerminalScene").then(m => m.TerminalScene));
-const LazySettingsScene = createLazyScene(() => ensureSettingsModule().then(m => {
+const LazySettingsScene = createLazyScene<{ dockedNavigation?: boolean; shellBackButton?: boolean }>(() => ensureSettingsModule().then(m => {
   if (!m) throw new Error("SettingsScene chunk unavailable");
   return m.SettingsScene;
 })).Component;
@@ -435,13 +436,13 @@ const STUDIO_ONLY_SCENES: ReadonlyArray<SceneId> = ["agents", "skills", "routine
 const WORKBENCH_NAV_SCENES: ReadonlyArray<SceneId> = ["files", "git", "terminal", "browser"];
 
 /** The conversation inspector shares its tabs with the session toolbar. */
-const AUX_TABS: ReadonlyArray<{ id: AuxPaneTab; labelKey: MessageKey; scene?: SceneId }> = [
-  { id: "git", labelKey: "tools.changes", scene: "git" },
-  { id: "files", labelKey: "tools.files", scene: "files" },
-  { id: "terminal", labelKey: "tools.terminal", scene: "terminal" },
-  { id: "browser", labelKey: "tools.browser", scene: "browser" },
-  { id: "whiteboard", labelKey: "tools.whiteboard" },
-  { id: "space", labelKey: "nav.spaces", scene: "spaces" },
+const AUX_TABS: ReadonlyArray<{ id: AuxPaneTab; labelKey: MessageKey; icon: IconName; scene?: SceneId }> = [
+  { id: "git", labelKey: "tools.changes", icon: "git-branch", scene: "git" },
+  { id: "files", labelKey: "tools.files", icon: "folder", scene: "files" },
+  { id: "terminal", labelKey: "tools.terminal", icon: "terminal", scene: "terminal" },
+  { id: "browser", labelKey: "tools.browser", icon: "globe", scene: "browser" },
+  { id: "whiteboard", labelKey: "tools.whiteboard", icon: "shapes" },
+  { id: "space", labelKey: "nav.spaces", icon: "layout-grid", scene: "spaces" },
 ];
 
 interface SearchCommandDef {
@@ -772,7 +773,7 @@ function sceneElementForGroup(group: string) {
     case "terminal":
       return <LazyTerminalScene />;
     case "settings":
-      return <LazySettingsScene dockedNavigation={sidebarDocked()} />;
+      return <LazySettingsScene dockedNavigation={sidebarDocked()} shellBackButton={compactShell()} />;
     case "browser":
       return <BrowserScene />;
     default:
@@ -1135,6 +1136,8 @@ function SidebarPanel(props: { label: string; children: JSX.Element; footer: JSX
           flexShrink: 0,
           paddingHorizontal: 0,
           paddingTop: space.sm,
+          borderTopWidth: layout.chromeBorderWidth,
+          borderColor: palette().chromeBorder,
           gap: layout.navItemGap,
         }}
         footer={props.footer}>
@@ -1960,6 +1963,7 @@ function resolveAuxDockTarget(dx: number, dy: number, pos: PanPoint | null): Aux
     const canvasW = Math.max(1, w - navOffset);
     const relX = (pos.x - navOffset) / canvasW;
     if (current === "bottom" && dy < -60) {
+      if (dx <= -150 && relX < 0.62) return "left";
       return relX < 0.5 ? "left" : "right";
     }
     if (relX <= 0.3) return "left";
@@ -1978,9 +1982,14 @@ function AuxPane(props: { captionInset?: () => number } = {}) {
   const scopeMenuOpen = signal(false);
   const scopeAnchor = signal<ViewRef | null>(null);
   const showScope = () => !compactShell() && auxShowScopeSwitcher();
-  // Only the labels grow with the font preference. Reserve space when the split scope chip is shown.
-  const useTabPicker = () =>
-    headerWidth() - (props.captionInset?.() ?? 0) - (showScope() ? 160 : 0) < 240 + 320 * uiFontScale();
+  // Adaptive 3-tier Antigravity pill tabs: full icon+label pills when >= 580 px,
+  // icon-only inactive pills + active label pill when narrow (260-579 px), and
+  // dropdown picker only when ultra-cramped (< 260 px).
+  const availHeaderWidth = () =>
+    headerWidth() - (props.captionInset?.() ?? 0) - (showScope() ? 160 : 0);
+  const useTabPicker = () => headerWidth() > 0 && availHeaderWidth() < Math.round(260 * uiFontScale());
+  const useCompactTabPills = () =>
+    !compactShell() && headerWidth() > 0 && availHeaderWidth() < Math.round(580 * uiFontScale());
   const draggingHeader = signal(false);
   let lastDragPos: PanPoint | null = null;
   cleanup(() => {
@@ -2158,98 +2167,34 @@ function AuxPane(props: { captionInset?: () => number } = {}) {
       />
     </View>
   );
-  const auxTabFrames = signal<Record<string, CapsuleFrame>>({});
-  const auxTabMeasured = () => Boolean(auxTabFrames()[auxPaneTab()]);
   const auxTabDirection = createDirectionTracker(
     () => AUX_TABS.map(tab => tab.id),
     () => auxPaneTab(),
   );
   const auxTabItems = () => (
-    <View
-      style={{
-        position: "relative",
-        flexDirection: "row",
-        alignItems: "stretch",
-        gap: space.md,
-        height: "100%",
-        flexShrink: compactShell() ? 0 : 1,
-        minWidth: compactShell() ? undefined : 0,
-      }}
-    >
-      <SelectionCapsule
-        mode="underline"
-        value={() => auxPaneTab()}
-        frames={auxTabFrames}
-        style={() => ({
-          bottom: 0,
-          borderRadius: radii.pill,
-          backgroundColor: palette().accent,
-        })}
+    <UiTheme.Provider value={componentAppearance()}>
+      <PillTabs
+        role={compactShell() ? undefined : "tablist"}
+        size={compactShell() ? "md" : "sm"}
+        compactInactive={!compactShell() && useCompactTabPills()}
+        activeId={auxPaneTab()}
+        onSelect={id => auxPaneTab.set(id as AuxPaneTab)}
+        style={{ height: "100%" }}
+        items={AUX_TABS.map(tab => ({
+          id: tab.id,
+          label: tr(tab.labelKey),
+          accessibilityLabel: `aux-tab-${tab.id}`,
+          tooltip: <TooltipBubble text={tr(tab.labelKey)} />,
+          icon: (active, hovered) => (
+            <Icon
+              name={tab.icon}
+              size={compactShell() ? 14 : 12}
+              color={active ? palette().text : hovered ? palette().textSecondary : palette().textMuted}
+            />
+          ),
+        }))}
       />
-      <Each of={AUX_TABS} key={tab => tab.id}>
-        {tab => {
-          const active = () => auxPaneTab() === tab().id;
-          const hovered = signal(false);
-          return (
-            <View
-              role="tab"
-              accessibilityLabel={`aux-tab-${tab().id}`}
-              accessibilityState={{ selected: active() }}
-              onMouseEnter={() => hovered.set(true)}
-              onMouseLeave={() => hovered.set(false)}
-              onPress={() => auxPaneTab.set(tab().id)}
-              onLayout={event => {
-                const x = event.bounds.origin.x;
-                const y = event.bounds.origin.y;
-                const width = event.bounds.size.width;
-                const height = event.bounds.size.height;
-                const held = auxTabFrames()[tab().id];
-                if (held && held.x === x && held.y === y && held.width === width && held.height === height) return;
-                auxTabFrames.update(all => ({ ...all, [tab().id]: { x, y, width, height } }));
-              }}
-              style={{
-                position: "relative",
-                flexShrink: compactShell() ? 0 : 1,
-                minWidth: compactShell() ? undefined : 0,
-                paddingHorizontal: space.xs,
-                justifyContent: "center",
-                cursor: "pointer",
-                userSelect: "none",
-                ...paintTransition(MOTION_DURATION.fast),
-              }}
-              focusVisibleStyle={{ outlineWidth: 2, outlineColor: palette().borderFocus, outlineOffset: -2 }}
-            >
-              <Text
-                style={{
-                  ...textStyle("label", {
-                    color: active() || hovered() ? palette().text : palette().textSecondary,
-                  }),
-                  fontWeight: active() ? "600" : "500",
-                  numberOfLines: 1,
-                  textOverflow: "ellipsis",
-                }}
-              >
-                {tr(tab().labelKey)}
-              </Text>
-              <If when={active() && !auxTabMeasured()}>
-                <View
-                  style={{
-                    position: "absolute",
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    height: 2,
-                    borderRadius: radii.pill,
-                    backgroundColor: palette().accent,
-                    pointerEvents: "none",
-                  }}
-                />
-              </If>
-            </View>
-          );
-        }}
-      </Each>
-    </View>
+    </UiTheme.Provider>
   );
   const headerDragResponder = PanResponder.create({
     onStartShouldSetPanResponder: () => false,
@@ -2317,18 +2262,14 @@ function AuxPane(props: { captionInset?: () => number } = {}) {
           else={
             <If
               when={useTabPicker()}
-              else={
-                <CaptionActionStrip role="tablist" inset={props.captionInset?.() ?? 0} gap={space.md}>
-                  {auxTabItems()}
-                </CaptionActionStrip>
-              }
+              else={auxTabItems()}
             >
               <SelectDropdown
                 testID="aux-tab-picker"
                 variant="ghost"
                 size="sm"
                 style={{ alignSelf: "center" }}
-                options={AUX_TABS.map(tab => ({ value: tab.id, label: tr(tab.labelKey) }))}
+                options={AUX_TABS.map(tab => ({ value: tab.id, label: tr(tab.labelKey), icon: tab.icon }))}
                 value={auxPaneTab()}
                 onChange={tab => auxPaneTab.set(tab)}
               />
@@ -2341,13 +2282,13 @@ function AuxPane(props: { captionInset?: () => number } = {}) {
             scrollbar={false}
             role="tablist"
             style={{ flex: 1, minWidth: 0 }}
-            contentStyle={{ flexDirection: "row", alignItems: "stretch", gap: space.md }}
+            contentStyle={{ flexDirection: "row", alignItems: "center", gap: space.xs }}
           >
             {auxTabItems()}
           </Scroll>
         </If>
         {auxScopeChip()}
-        {/* Draggable header bar: pull downwards to dock at bottom, or left/right to move sides. */}
+        {/* Draggable header spacer: pull downwards to dock at bottom, or left/right to move sides. */}
         <If when={!compactShell()}>
           <View
             {...headerDragResponder.panHandlers}
@@ -2356,6 +2297,7 @@ function AuxPane(props: { captionInset?: () => number } = {}) {
             style={{
               flex: 1,
               minWidth: 24,
+              alignSelf: "stretch",
               alignItems: "center",
               justifyContent: "center",
               cursor: draggingHeader() ? "grabbing" : "grab",
@@ -2367,8 +2309,8 @@ function AuxPane(props: { captionInset?: () => number } = {}) {
                 width: 28,
                 height: 3,
                 borderRadius: radii.pill,
-                backgroundColor: draggingHeader() ? palette().accent : palette().borderSubtle,
-                opacity: draggingHeader() ? 1 : 0.7,
+                backgroundColor: palette().accent,
+                opacity: draggingHeader() ? 1 : 0,
                 ...paintTransition(MOTION_DURATION.fast),
               }}
             />
@@ -2628,7 +2570,7 @@ function closeActiveTab(): void {
     requestCloseTab(filePath);
     return;
   }
-  if (desktopWorkbench()) closeActiveWorkbenchTab();
+  if (showWorkbenchTabStrip()) closeActiveWorkbenchTab();
 }
 
 /**
@@ -2644,8 +2586,8 @@ const SHELL_SHORTCUTS: ReadonlyArray<{ id: string; keystroke: string; run: () =>
   { id: "panel.toggleRight", keystroke: "mod+j", run: () => toggleAuxPane() },
   { id: "panel.toggleTerminal", keystroke: "ctrl+`", run: () => toggleTerminalPanel() },
   { id: "tab.close", keystroke: "mod+w", run: () => closeActiveTab() },
-  { id: "tab.previous", keystroke: "mod+shift+[", enabled: () => desktopWorkbench(), run: () => moveWorkbenchSelection(-1) },
-  { id: "tab.next", keystroke: "mod+shift+]", enabled: () => desktopWorkbench(), run: () => moveWorkbenchSelection(1) },
+  { id: "tab.previous", keystroke: "mod+shift+[", enabled: () => showWorkbenchTabStrip(), run: () => moveWorkbenchSelection(-1) },
+  { id: "tab.next", keystroke: "mod+shift+]", enabled: () => showWorkbenchTabStrip(), run: () => moveWorkbenchSelection(1) },
   { id: "scene.openSettings", keystroke: "mod+,", run: () => navigateScene("settings") },
   // A new conversation with OpenBitFun; a direct session starts from All sessions (New session here).
   { id: "chat.newSession", keystroke: "mod+n", run: () => startNewConversation() },
@@ -2706,6 +2648,11 @@ const shellHeight = signal(0);
 /** Phone-sized layouts: the sidebar becomes an overlay drawer and side panes fill the scene. */
 const compactShell = computed(() => shellWidth() > 0 && shellWidth() <= layout.phoneMaxWidth);
 const desktopWorkbench = computed(() => nativeWindow() && shellWidth() > layout.phoneMaxWidth);
+/** Track workbench tabs on all desktop/tablet widths; show on native desktop or in WebUI once 2+ tabs exist. */
+const trackableWorkbench = computed(() => shellWidth() > layout.phoneMaxWidth);
+const showWorkbenchTabStrip = computed(() =>
+  desktopWorkbench() || (!compactShell() && activeScene() !== "settings" && workbenchTabCount() >= 2),
+);
 /** 720–959: the sidebar is an overlay drawer instead of docking. */
 const overlayNav = computed(() => !compactShell() && shellWidth() > 0 && shellWidth() < layout.mediumDockMinWidth);
 const sidebarDocked = computed(() => drawerOpen() && !compactShell() && !overlayNav());
@@ -2730,7 +2677,11 @@ const navPanelLeftPadding = computed(() => {
 const canvasLeftInset = computed(() => !floatingCanvas() || sidebarDocked() ? 0 : layout.canvasInset);
 const canvasFrameWidth = computed(() => floatingCanvas() ? layout.chromeBorderWidth : 0);
 const sidebarTopBarInset = computed(() => canvasTopInset() + canvasFrameWidth());
-const collapsedNavInset = computed(() => Math.max(space.sm, trafficLightInsetPx() - canvasLeftInset() - canvasFrameWidth()));
+const collapsedNavInset = computed(() =>
+  trafficLightInsetPx() > 0
+    ? Math.max(space.sm, trafficLightInsetPx() - canvasLeftInset() - canvasFrameWidth())
+    : space.sm,
+);
 // Keep the floating canvas's existing docking threshold. On Windows the canvas meets the frame on every edge.
 const canvasWidthAllowance = computed(() => floatingCanvas() ? 2 * layout.canvasInset : 0);
 
@@ -2802,7 +2753,7 @@ const sceneCanHostNavigation = computed(() => {
   }
 });
 const inlineSceneNavigation = computed(() =>
-  nativeMacCanvas() && !sidebarDocked() && sceneCanHostNavigation(),
+  !compactShell() && !sidebarDocked() && !pageDrawsWindowControls() && sceneCanHostNavigation(),
 );
 const collapsedSceneNavigation = {
   inset: collapsedNavInset,
@@ -2960,12 +2911,12 @@ function SceneTopBar() {
       <If when={!drawerOpen()}>
         <CollapsedNavActions />
       </If>
-      <If when={desktopWorkbench()} else={<View
+      <If when={showWorkbenchTabStrip()} else={<View
         focusable={false}
         {...titlebarDragRegionProps()}
         style={{ flex: 1, minWidth: 0, height: "100%", cursor: "default" }}
       />}>
-        <WorkbenchTabs />
+        <WorkbenchTabs onNewSession={() => void startNewSession()} />
       </If>
       <WindowControls />
     </View>
@@ -2996,7 +2947,7 @@ function phoneTitle(scene: SceneId): string {
     case "library":
       return tr("nav.library");
     case "settings":
-      return tr("nav.settings");
+      return settingsCompactSubpageTitle() || tr("nav.settings");
     case "files":
       return tr("nav.files");
     case "git":
@@ -3021,6 +2972,11 @@ function PhoneTopBar() {
   const isHome = () => activeScene() === phoneHomeScene();
   const isLibrary = () => activeScene() === "library";
   const isLarge = () => isTab() && isHome();
+  const handleBack = () => {
+    if (activeScene() === "settings" && popSettingsCompactSubpage()) return;
+    if (canGoBack()) goBackScene();
+    else navigateScene(phoneHomeScene());
+  };
   return (
     <PhoneNavigationBar
       accessibilityLabel="phone-top-bar"
@@ -3033,9 +2989,10 @@ function PhoneTopBar() {
             <IconButton
               icon="chevron-left"
               size="md"
+              variant="quiet"
               accessibilityLabel="phone-back"
-              onPress={() => (canGoBack() ? goBackScene() : navigateScene(phoneHomeScene()))}
-              style={{ width: layout.touchTarget, height: layout.touchTarget }}
+              onPress={handleBack}
+              style={{ width: layout.touchTarget, height: layout.touchTarget, borderRadius: radii.pill }}
             />
           }
         >
@@ -3043,10 +3000,11 @@ function PhoneTopBar() {
             <IconButton
               icon="menu"
               size="md"
+              variant="quiet"
               accessibilityLabel="phone-history"
               tooltip={tr("nav.openHistory")}
               onPress={() => drawerOpen.set(true)}
-              style={{ width: layout.touchTarget, height: layout.touchTarget }}
+              style={{ width: layout.touchTarget, height: layout.touchTarget, borderRadius: radii.pill }}
             />
           </If>
         </If>
@@ -3056,17 +3014,18 @@ function PhoneTopBar() {
           <If when={isLibrary()}>
             <LibraryScopeChip />
           </If>
-          <If when={!isLibrary() && activeScene() !== "all-sessions"}>
+          <If when={!isLibrary() && activeScene() !== "all-sessions" && activeScene() !== "settings"}>
             <IconButton
               icon="search"
               size="md"
+              variant="quiet"
               accessibilityLabel="phone-search"
               tooltip={tr("nav.search")}
               onPress={() => openGlobalSearch()}
-              style={{ width: layout.touchTarget, height: layout.touchTarget }}
+              style={{ width: layout.touchTarget, height: layout.touchTarget, borderRadius: radii.pill }}
             />
           </If>
-          <If when={isHome()}>
+          <If when={isTab()}>
             <View
               role="button"
               accessibilityLabel="phone-account"
@@ -3078,7 +3037,7 @@ function PhoneTopBar() {
                 height: layout.touchTarget,
                 alignItems: "center",
                 justifyContent: "center",
-                borderRadius: radii.md,
+                borderRadius: radii.pill,
                 cursor: "pointer",
                 userSelect: "none",
                 ...pressTransition(MOTION_DURATION.fast),
@@ -3344,14 +3303,23 @@ function SideAuxPane() {
         boxShadow: auxAsOverlay() ? elevationShadow(3) : undefined,
         flexDirection: left() ? "row-reverse" : "row",
         minHeight: 0,
-        width: width() + AUX_RESIZE_HANDLE_WIDTH,
+        width: auxAsOverlay() ? width() + AUX_RESIZE_HANDLE_WIDTH : width(),
         flexShrink: 0,
-        overflow: "hidden",
+        overflow: auxAsOverlay() ? "hidden" : "visible",
       }}
     >
       <SplitHandle
         surface="canvas"
-        seam={!auxAsOverlay()}
+        seam={false}
+        style={auxAsOverlay() ? undefined : {
+          position: "absolute",
+          top: 0,
+          bottom: 0,
+          left: left() ? undefined : -4,
+          right: left() ? -4 : undefined,
+          width: AUX_RESIZE_HANDLE_WIDTH,
+          zIndex: 5,
+        }}
         accessibilityLabel={auxAsOverlay()
           ? left() ? "aux-overlay-split-handle-left" : "aux-overlay-split-handle-right"
           : left() ? "aux-split-handle-left" : "aux-split-handle-right"}
@@ -3361,7 +3329,12 @@ function SideAuxPane() {
         }}
         onReset={() => resize(AUX_DEFAULT_WIDTH)}
       />
-      <View style={[{ flex: 1, minWidth: 0, minHeight: 0, flexDirection: "column" }, enter.style]}>
+      <View style={[{
+        flex: 1, minWidth: 0, minHeight: 0, flexDirection: "column", overflow: "hidden",
+        borderLeftWidth: !auxAsOverlay() && !left() ? layout.chromeBorderWidth : 0,
+        borderRightWidth: !auxAsOverlay() && left() ? layout.chromeBorderWidth : 0,
+        borderColor: palette().borderSubtle,
+      }, enter.style]}>
         <AuxPane captionInset={() => left() ? 0 : canvasCaptionInset()} />
       </View>
     </View>
@@ -3480,7 +3453,7 @@ function WebUiUpdateNotice() {
 }
 function StudioApp() {
   bindWhiteboardInspector();
-  trackWorkbenchTabs(desktopWorkbench);
+  trackWorkbenchTabs(trackableWorkbench, { includeSettings: desktopWorkbench });
   effect(() => {
     const family = fontSans();
     untracked(() => syncGlobalNativeTheme(family));
@@ -3563,6 +3536,13 @@ function StudioApp() {
   effect(() => persistShellLayout());
   effect(() => {
     if (lifecycle() !== "active") untracked(() => void flushShellLayout());
+  });
+  effect(() => {
+    const active = lifecycle() === "active";
+    const inSessions = activeScene() === "sessions" && !auxPaneMaximized();
+    if (active && inSessions) {
+      untracked(() => reconcileActiveSessionsOnFocus());
+    }
   });
   cleanup(() => void flushShellLayout());
 
@@ -3658,6 +3638,7 @@ function StudioApp() {
     const scene = activeScene();
     activeSessionId();
     activeConversationId();
+    if (scene !== lastScene) untracked(() => dismissAllTooltips());
     if (untracked(() => compactShell() || overlayNav())) untracked(() => drawerOpen.set(false));
     if (scene !== lastScene && scene !== "sessions" && untracked(() => compactShell() && auxPaneOpen())) {
       untracked(() => auxPaneOpen.set(false));
@@ -3818,8 +3799,8 @@ function StudioApp() {
                     <SceneAtWindowTop.Provider value={sceneAtWindowTop}>
                       <SceneToolbarBottomPadding.Provider value={sceneToolbarBottomPadding}>
                         <SceneLeadingNavigation.Provider value={sceneLeadingNavigation}>
-                          <SceneWorkbenchTabs.Provider value={{ visible: () => desktopWorkbench() && !showSceneTopBar(),
-                            render: () => <WorkbenchTabs /> }}>
+                          <SceneWorkbenchTabs.Provider value={{ visible: () => showWorkbenchTabStrip() && !showSceneTopBar(),
+                            render: () => <WorkbenchTabs onNewSession={() => void startNewSession()} /> }}>
                             <SmoothSwap swapKey={sceneGroupKey} skipInitial>
                               {group => sceneElementForGroup(group)}
                             </SmoothSwap>

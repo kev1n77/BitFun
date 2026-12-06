@@ -248,7 +248,7 @@ function RowMenuButton(props: {
   return (
     <View ref={el => anchor.set(el)} style={{ flexShrink: 0 }}>
       <If when={props.label} else={
-        <IconButton icon="more" size="xs" surface="chrome" active={open()}
+        <IconButton icon="more" size={compactLayout() ? "sm" : "xs"} surface="chrome" active={open()}
           tooltip={props.tooltip} accessibilityLabel={props.accessibilityLabel} onPress={() => setOpen(!open())} />
       }>
         {label => <Button label={label()} size="xs" variant="ghost" surface="chrome" trailingIcon="chevron-down"
@@ -316,14 +316,34 @@ function SessionRow(props: { node: DeviceTreeNode; workspaceId: string; row: Tre
       contextMenuItems={() => sessionMenuItems(sessionTarget(props.row, props.node.deviceId, props.workspaceId))}
       onContextMenuOpenChange={open => menuOpen.set(open)}
       trailing={
-        <HoverActions visible={hovered() || menuOpen() || alwaysShowRowActions()}>
-          <RowMenuButton
-            items={() => sessionMenuItems(sessionTarget(props.row, props.node.deviceId, props.workspaceId))}
-            accessibilityLabel={`sidebar-session-actions-${props.row.sessionId}`}
-            tooltip={tr("session.actions")}
-            onOpenChange={open => menuOpen.set(open)}
-          />
-        </HoverActions>
+        <If
+          when={hovered() || menuOpen() || alwaysShowRowActions()}
+          else={
+            <If when={props.row.ageMs ? formatRelativeTime(props.row.ageMs) : ""}>
+              {age => (
+                <Text
+                  style={{
+                    ...textStyle("micro", { color: palette().chromeTextMuted, tabular: true }),
+                    flexShrink: 0,
+                    opacity: 0.72,
+                    paddingLeft: space.xs,
+                  }}
+                >
+                  {age()}
+                </Text>
+              )}
+            </If>
+          }
+        >
+          <HoverActions visible={true}>
+            <RowMenuButton
+              items={() => sessionMenuItems(sessionTarget(props.row, props.node.deviceId, props.workspaceId))}
+              accessibilityLabel={`sidebar-session-actions-${props.row.sessionId}`}
+              tooltip={tr("session.actions")}
+              onOpenChange={open => menuOpen.set(open)}
+            />
+          </HoverActions>
+        </If>
       }
     >
       <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space.xs }}>
@@ -621,7 +641,7 @@ function WorkspaceBranch(props: { node: DeviceTreeNode; workspace: TreeWorkspace
               <If when={!unavailable()}>
                 <IconButton
                   icon="plus"
-                  size="xs"
+                  size={compactLayout() ? "sm" : "xs"}
                   surface="chrome"
                   tooltip={tr("workspace.newSession")}
                   accessibilityLabel={`sidebar-new-session-${props.workspace.workspaceId}`}

@@ -485,7 +485,7 @@ import { Button as SharedButton } from "../../../../design-system/packages/nsh-u
 import { ConversationTitle, ConversationToolbar, flowMessageWidthLimit, MessageActionRow,
   TurnNotice, UserMessageSurface } from "../../../../design-system/packages/nsh-ui/src/conversation";
 import { ConfirmDialog } from "../../../../design-system/packages/nsh-ui/src/feedback";
-import { ChatComposerContext, ChatComposerQueue, ChatComposerQueueItem } from "../../../../design-system/packages/nsh-ui/src/flowChat";
+import { ChatComposerQueue, ChatComposerQueueItem } from "../../../../design-system/packages/nsh-ui/src/flowChat";
 import { designTokens } from "../generated/designTokens";
 import { searchOpen, searchRevealTurn } from "../globalSearchStore";
 import { RemoteWorkspaceStatusBanner } from "../ui/RemoteWorkspaceStatusBanner";
@@ -1692,11 +1692,16 @@ function SessionHeaderBar(props: {
       ? props.focusAccessibilityLabel()
       : props.focusAccessibilityLabel;
   const focusActive = () => Boolean(props.onFocus) && (props.focusAccessibilityLabel === undefined || Boolean(focusLabel()));
+  const showBreadcrumbInHeader = () =>
+    !showTabs() || headerWidth() === 0 || headerWidth() - captionInset() >= Math.round(720 * uiFontScale());
   const hasSecondaryMeta = () =>
-    props.hasMeta ? props.hasMeta() : Boolean(props.breadcrumb || props.subtitle?.() || props.deviation);
+    props.hasMeta
+      ? props.hasMeta()
+      : Boolean((showBreadcrumbInHeader() && props.breadcrumb) || props.subtitle?.() || props.deviation);
   const isStacked = () =>
     !compactLayout() &&
     !props.tall?.() &&
+    !showTabs() &&
     hasSecondaryMeta() &&
     (Boolean(props.stacked?.()) ||
       (headerWidth() > 0 && headerWidth() - captionInset() < Math.round(480 * uiFontScale())));
@@ -1811,7 +1816,7 @@ function SessionHeaderBar(props: {
                     </Text>
                   )}
                 </If>
-                {props.breadcrumb?.(isStacked)}
+                <If when={showBreadcrumbInHeader()}>{props.breadcrumb?.(isStacked)}</If>
                 {props.deviation?.(isStacked)}
               </>
             }
@@ -3834,7 +3839,7 @@ function TurnFooter(props: { turn: unknown; visible?: boolean; allowFork?: boole
   const revealed = () => props.visible !== false || copiedBlock() === `answer-${turnId()}`;
   return (
     <MessageActionRow label={`turn-footer-${turnId()}`} visible={revealed()}
-      style={{ marginLeft: -space.xs, ...paintTransition(MOTION_DURATION.fast) }}
+      style={{ marginLeft: -space.xs, flexWrap: "wrap", rowGap: space.xs, ...paintTransition(MOTION_DURATION.fast) }}
     >
       <If when={hasAnswer()}>
         <IconButton
@@ -3872,7 +3877,7 @@ function TurnFooter(props: { turn: unknown; visible?: boolean; allowFork?: boole
       </If>
       <If when={meta()}>
         {text => (
-          <Text style={{ ...textStyle("caption", { tabular: true }), marginLeft: space.xs }}>{text()}</Text>
+          <Text style={{ ...textStyle("caption", { tabular: true }), marginLeft: space.xs, flexShrink: 1, minWidth: 0 }}>{text()}</Text>
         )}
       </If>
     </MessageActionRow>
@@ -4064,38 +4069,67 @@ function jumpToTranscriptEnd(): void {
   primaryScroll.jumpToEnd({ animated: false });
 }
 
-function WelcomeStudio(props: { loading: boolean; width: number }) {
-  const showAssistant = () => !compactLayout() && agentTypeOf(activeSessionId()) === "Claw";
-  const inset = () => props.width > 0 ? Math.min(sessionsPadX(), Math.floor(props.width / 8)) : sessionsPadX();
-  const contentWidth = () => props.width > 0 ? Math.max(1, props.width - 2 * inset()) : undefined;
+function SessionEmptyFrame(props: {
+  testID?: string;
+  width?: number;
+  maxWidth?: number;
+  children?: JSX.Element;
+}) {
+  const inset = () =>
+    props.width && props.width > 0 ? Math.min(sessionsPadX(), Math.floor(props.width / 8)) : sessionsPadX();
+  const contentWidth = () =>
+    props.width && props.width > 0 ? Math.max(1, props.width - 2 * inset()) : undefined;
+  return (
+    <View
+      testID={props.testID}
+      style={{
+        flexGrow: 1,
+        justifyContent: "center",
+        alignItems: "center",
+        paddingVertical: space.x3l,
+        paddingHorizontal: contentWidth() ? 0 : space.lg,
+        width: contentWidth() ?? "100%",
+        maxWidth: props.maxWidth ?? 560,
+        alignSelf: "center",
+      }}
+    >
+      {props.children}
+    </View>
+  );
+}
+
+function WelcomeStudio(props: {
+  loading: boolean;
+  width: number;
+  sessionId?: () => string | null;
+  deviceId?: () => string;
+  testID?: string;
+  greetingTestID?: string;
+}) {
+  const sid = () => (props.sessionId ? props.sessionId() : activeSessionId());
+  const dev = () => (props.deviceId ? props.deviceId() : activeSessionDevice());
+  const showAssistant = () => !compactLayout() && agentTypeOf(sid(), dev()) === "Claw";
   const narrow = () => props.width > 0 && props.width < 460;
   const hour = new Date().getHours();
   const greeting = () => tr(hour >= 5 && hour < 12 ? "welcome.assistant.morning"
     : hour >= 12 && hour < 18 ? "welcome.assistant.afternoon"
       : hour >= 18 && hour < 23 ? "welcome.assistant.evening" : "welcome.assistant.night");
   return (
-    <View
-      testID="session-welcome"
-      style={{
-        flexGrow: 1,
-        justifyContent: "center",
-        paddingVertical: space.x3l,
-        alignItems: "center",
-        width: contentWidth() ?? "100%",
-        maxWidth: showAssistant() ? 640 : 520,
-        alignSelf: "center",
-      }}
+    <SessionEmptyFrame
+      testID={props.testID ?? "session-welcome"}
+      width={props.width}
+      maxWidth={showAssistant() ? 640 : 520}
     >
       <If when={showAssistant()} else={
         <View style={{ alignItems: "center", gap: space.lg }}>
-          <OpenBitFunLogoMark size={64} color={palette().text} />
+          <OpenBitFunLogoMark size={narrow() ? 48 : 64} color={palette().text} />
           <Text
             style={{
               color: props.loading ? palette().textMuted : palette().text,
-              fontSize: textSize(22),
-              lineHeight: textLineHeight(22, 1.28),
+              fontSize: textSize(narrow() ? 18 : 22),
+              lineHeight: textLineHeight(narrow() ? 18 : 22, 1.28),
               fontWeight: "600",
-              letterSpacing: textTracking(22),
+              letterSpacing: textTracking(narrow() ? 18 : 22),
               textAlign: "center",
             }}
           >
@@ -4106,16 +4140,22 @@ function WelcomeStudio(props: { loading: boolean; width: number }) {
         <View style={{ flexDirection: "row", alignItems: "center", alignSelf: narrow() ? "stretch" : "center",
           gap: narrow() ? space.md : space.lg, minWidth: 0, maxWidth: "100%", transform: [{ translateY: space.sm }] }}>
           <AssistantAvatar size={narrow() ? 40 : 56} />
-          <Text role="header" testID="assistant-welcome-greeting" style={{ ...textStyle("welcome"), flexShrink: 1, minWidth: 0 }}>
+          <Text role="header" testID={props.greetingTestID ?? "assistant-welcome-greeting"} style={{ ...textStyle("welcome"), flexShrink: 1, minWidth: 0 }}>
             {props.loading ? tr("common.loading") : greeting()}
           </Text>
         </View>
       </If>
-    </View>
+    </SessionEmptyFrame>
   );
 }
 
-function ConversationWelcome(props: { loading: boolean }) {
+function ConversationWelcome(props: {
+  loading: boolean;
+  sessionId?: () => string | null;
+  deviceId?: () => string;
+  testID?: string;
+  greetingTestID?: string;
+}) {
   const width = signal(0);
   return <Scroll
     smoothWheel
@@ -4124,7 +4164,14 @@ function ConversationWelcome(props: { loading: boolean }) {
     style={{ flex: 1, minHeight: 0 }}
     contentStyle={{ flexGrow: 1, paddingTop: space.xl, paddingBottom: space.x3l }}
   >
-    <WelcomeStudio loading={props.loading} width={width()} />
+    <WelcomeStudio
+      loading={props.loading}
+      width={width()}
+      sessionId={props.sessionId}
+      deviceId={props.deviceId}
+      testID={props.testID}
+      greetingTestID={props.greetingTestID}
+    />
   </Scroll>;
 }
 
@@ -7560,15 +7607,13 @@ function SessionComposer(props: SessionComposerProps) {
   const localComposing = signal(false);
   const localPlusOpen = props.plusOpen ?? signal(false);
   const localPlusAnchor = props.plusAnchor ?? signal<ViewRef | null>(null);
-  const isCompact = () => Boolean(props.compact?.());
-  const collapseInline = () => isCompact() || (paneWidth() > 0 && paneWidth() < 420);
-  const landing = () => props.pane === 0 && !isCompact() && !compactLayout() && showTranscriptWelcome();
-  const composerInset = () => {
-    if (!landing() || !paneWidth()) return props.padX?.() ?? sessionsPadX();
-    const metrics = designTokens.metrics.flowChat;
-    const railLane = metrics.turnRailWidth + metrics.turnRailOffset + space.sm;
-    return Math.max(railLane, (paneWidth() - contentWidth()) / 2) + metrics.columnInset;
-  };
+  // Single source of truth across Primary, Secondary Split, and BTW panes:
+  // touch sizing only follows compact/mobile viewports; inline tool collapsing follows
+  // this pane's own measured width so every session pane looks and behaves identically.
+  const isTouch = () => compactLayout();
+  const collapseInline = () =>
+    compactLayout() || (paneWidth() > 0 && paneWidth() <= 490);
+  const composerInset = () => props.padX?.() ?? sessionsPadX();
   const isDisabled = () => Boolean(props.disabled?.());
   const policyDevice = () => props.deviceId?.() || fleetDeviceContext();
   const placeholder = () => {
@@ -7582,8 +7627,7 @@ function SessionComposer(props: SessionComposerProps) {
     const device = policyDevice();
     return untracked(() => runAfterInitialHydration(() => ensureSendPolicy(device)));
   });
-  const touch = () => isCompact() || compactLayout();
-  const editorFontSize = () => touch() ? Math.max(16, textSize(chatComposerMetrics.textSize)) : textSize(chatComposerMetrics.textSize);
+  const editorFontSize = () => isTouch() ? Math.max(16, textSize(chatComposerMetrics.textSize)) : textSize(chatComposerMetrics.textSize);
   const editorLineHeight = () => Math.round(editorFontSize() * 1.5);
   const editorMaxHeight = () => editorLineHeight() * CHAT_COMPOSER_MAX_LINES;
   // Text, selections and undo history belong to this pane's draft owner.
@@ -7599,9 +7643,9 @@ function SessionComposer(props: SessionComposerProps) {
     const measured = wrappedDraft();
     return measured?.owner === editorOwner() && measured.width === paneWidth() && measured.text === props.draft();
   };
-  const compactSurface = () => !landing() && !touch() && !collapseInline() && !localDrag()
-    && !props.images().length && !props.files().length && !props.references?.().length && !props.attachmentNotice?.()
-    && !props.draft().includes("\n") && !wrappedAtCompactWidth();
+  // Always use the stable 2-row floating composer card (editor row above, toolbar below)
+  // so typing, prompt suggestions, and full model names never crowd or jump mid-input.
+  const compactSurface = () => false;
   let inputHandle: ComposerInputHandle | undefined;
   const slash = props.pane === 0 ? primarySlash : props.pane === 1 ? secondarySlash : btwSlash;
   const mentionPaneId = props.pane === "btw" ? "btw" : props.pane === 1 ? "secondary" : "primary";
@@ -7644,12 +7688,12 @@ function SessionComposer(props: SessionComposerProps) {
   };
   const sessionControls = () => <>
     <If when={Boolean(props.showPermissionShield)}>
-      <ComposerPermissionShield pane={props.pane} sessionId={props.sessionId} compact={isCompact}
-        showLabel={landing()} accessibilityLabel={props.permissionAccessibilityLabel ?? "permission-mode-pill"}
+      <ComposerPermissionShield pane={props.pane} sessionId={props.sessionId} compact={isTouch}
+        showLabel={false} accessibilityLabel={props.permissionAccessibilityLabel ?? "permission-mode-pill"}
         warningAccessibilityLabel={props.permissionWarningAccessibilityLabel ?? "permission-mode-warning"}
         onPress={anchor => props.onOpenPermissionPicker?.(anchor)} />
     </If>
-    <If when={Boolean(props.showContextRing) && !isCompact()}>
+    <If when={Boolean(props.showContextRing) && !collapseInline()}>
       <ContextUsageRing sessionId={props.sessionId} deviceId={props.deviceId} btw={props.pane === "btw"}
         accessibilityLabel={props.contextAccessibilityLabel} onFocusPane={props.onFocusPane} />
     </If>
@@ -7659,7 +7703,6 @@ function SessionComposer(props: SessionComposerProps) {
     <View>
       <ComposerDockLayout
         padX={composerInset}
-        bottomInset={landing() ? space.xxl : undefined}
         onLayoutWidth={w => {
           if (Math.abs(w - paneWidth()) > 1) paneWidth.set(w);
         }}
@@ -7681,10 +7724,6 @@ function SessionComposer(props: SessionComposerProps) {
           cardRef={props.cardRef}
           dragging={localDrag()}
           compact={compactSurface()}
-          contextBar={landing() ? <ChatComposerContext device={sessionDeviceLabel()?.name}
-            leading={sessionDeviceLabel() ? <Icon name="laptop" size={14} color={palette().textMuted} /> : undefined}>
-            {sessionControls()}
-          </ChatComposerContext> : undefined}
           attachmentStrip={
             <ComposerAttachmentStrip
               images={props.images}
@@ -7830,7 +7869,7 @@ function SessionComposer(props: SessionComposerProps) {
                 style={{ flexShrink: 0 }}
               >
                 <If
-                  when={isCompact()}
+                  when={isTouch()}
                   else={
                     <IconButton
                       icon="plus"
@@ -7863,7 +7902,7 @@ function SessionComposer(props: SessionComposerProps) {
                   }}
                 />
                 <AgentPickerTrigger
-                  compact={isCompact}
+                  compact={isTouch}
                   sessionId={props.pane === "btw" ? () => currentSideQuestionParent()?.sessionId ?? null : props.sessionId}
                   deviceId={props.deviceId}
                   locked={props.agentLocked}
@@ -7889,12 +7928,12 @@ function SessionComposer(props: SessionComposerProps) {
                   onFocusPane={props.onFocusPane}
                 />
               </If>
-              <If when={!landing()}>{sessionControls()}</If>
+              {sessionControls()}
               <ComposerSubmitAction
                 running={props.running}
                 canSend={props.canSend}
                 disabled={props.disabled}
-                compact={isCompact}
+                compact={isTouch}
                 sendLabel={props.sendAccessibilityLabel}
                 stopLabel={props.stopAccessibilityLabel}
                 onSend={props.onSubmit}
@@ -8858,13 +8897,13 @@ function ModelReasoningCapsule(props: {
           workspaceId: props.workspaceId ? props.workspaceId() : activeWorkspaceId(),
         };
   const modelNameMaxWidth = () =>
-    Math.round(chatComposerMetrics.modelNameWidth * (textSize(12) / 12));
+    Math.round((props.compact() ? 148 : 260) * (textSize(12) / 12));
   return (
     <View
       style={{
         flexShrink: 1,
         minWidth: 0,
-        maxWidth: props.compact() ? 196 : 292,
+        maxWidth: props.compact() ? 192 : 360,
         flexDirection: "row",
         alignItems: "center",
       }}
@@ -8898,13 +8937,14 @@ function ModelReasoningCapsule(props: {
             if (currentId) void ensureReasoningChoicesForModel(currentId, targetDevice);
           }
         }}
+        hitSlop={compactLayout() ? touchSlop(40) : undefined}
         style={{
-          height: compactLayout() ? 34 : chatComposerMetrics.controlHeight,
+          height: compactLayout() ? 40 : chatComposerMetrics.controlHeight,
           minWidth: 0,
           flexShrink: 1,
-          maxWidth: props.compact() ? 196 : 292,
-          paddingLeft: compactLayout() ? space.sm : space.chip,
-          paddingRight: compactLayout() ? space.sm : space.xs,
+          maxWidth: props.compact() ? 192 : 360,
+          paddingLeft: compactLayout() ? space.md : space.sm,
+          paddingRight: compactLayout() ? space.sm : space.chip,
           borderRadius: radii.pill,
           borderWidth: 1,
           borderColor: modelPickerOpen()
@@ -11947,6 +11987,16 @@ function SecondaryTranscript() {
     }
   });
 
+  const showSecondaryWelcome = computed(
+    () =>
+      Boolean(secondarySessionId()) &&
+      secondaryTurns().length === 0 &&
+      !secondaryTranscriptNotice() &&
+      !secondaryPendingTurnState() &&
+      !secondaryRunningTurnId() &&
+      !secondaryLiveTurn(),
+  );
+
   return (
     <SessionTranscriptList
       pane={1}
@@ -11970,6 +12020,16 @@ function SecondaryTranscript() {
       railTickPrefix="secondary-turn-jump-"
       onJumpLatest={() => secScroll.jumpToEnd({ animated: !motionReduced() })}
       latestAccessibilityLabel="secondary-jump-latest"
+      empty={showSecondaryWelcome}
+      emptyView={loading => (
+        <ConversationWelcome
+          loading={loading()}
+          sessionId={secondarySessionId}
+          deviceId={secondarySessionDevice}
+          testID="secondary-session-welcome"
+          greetingTestID="secondary-assistant-welcome-greeting"
+        />
+      )}
       notice={secondaryTranscriptNotice}
       loadEarlierAccessibilityLabel="secondary-load-earlier"
       turnError={secondaryTurnError}
@@ -12092,7 +12152,17 @@ function SecondaryComposerDock() {
       deviceId={secondarySessionDevice}
       workspaceId={secondaryWorkspaceId}
       draft={secondaryComposerText}
-      placeholder={() => tr(followed() ? "sessions.externalHistoryComposer" : "session.placeholder")}
+      placeholder={() => {
+        if (followed()) return tr("sessions.externalHistoryComposer");
+        const empty =
+          Boolean(secondarySessionId()) &&
+          secondaryTurns().length === 0 &&
+          !secondaryTranscriptNotice() &&
+          !secondaryPendingTurnState() &&
+          !secondaryRunningTurnId() &&
+          !secondaryLiveTurn();
+        return tr(!compactLayout() && empty ? "welcome.assistant.placeholder" : "session.placeholder");
+      }}
       disabled={creating}
       running={() => Boolean(secondaryRunningTurnId())}
       canSend={canSend}
@@ -12800,41 +12870,34 @@ function BtwSessionPane(props?: { compact?: boolean; auxPaneHosted?: boolean }) 
           empty={() => history().length === 0}
           emptyView={() => (
             <If when={!sideQuestionUnsupported()}>
-              <View
-                style={{
-                  flex: 1,
-                  justifyContent: "center",
-                  alignItems: "center",
-                  paddingHorizontal: btwColumnPadX(),
-                  paddingVertical: space.xxl,
-                  gap: space.md,
-                }}
-              >
-                <View
-                  style={{
-                    width: 40,
-                    height: 40,
-                    borderRadius: radii.lg,
-                    borderCurve: "continuous",
-                    backgroundColor: palette().surfaceTertiary,
-                    borderWidth: 1,
-                    borderColor: palette().borderSubtle,
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <Icon name="sparkles" size={18} color={palette().accent} />
+              <SessionEmptyFrame maxWidth={380}>
+                <View style={{ alignItems: "center", gap: space.md }}>
+                  <View
+                    style={{
+                      width: 44,
+                      height: 44,
+                      borderRadius: radii.lg,
+                      borderCurve: "continuous",
+                      backgroundColor: palette().surfaceTertiary,
+                      borderWidth: 1,
+                      borderColor: palette().borderSubtle,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <Icon name="sparkles" size={18} color={palette().accent} />
+                  </View>
+                  <Text
+                    style={{
+                      ...textStyle("label", { color: palette().textSecondary }),
+                      textAlign: "center",
+                      maxWidth: 320,
+                    }}
+                  >
+                    {tr("btw.body")}
+                  </Text>
                 </View>
-                <Text
-                  style={{
-                    ...textStyle("caption", { color: palette().textMuted }),
-                    textAlign: "center",
-                    maxWidth: 320,
-                  }}
-                >
-                  {tr("btw.body")}
-                </Text>
-              </View>
+              </SessionEmptyFrame>
             </If>
           )}
           notice={() => ""}

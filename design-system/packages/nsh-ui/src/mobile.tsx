@@ -456,7 +456,7 @@ export function SideDrawer(props: { label: string; panelLabel: string; dismissLa
       pointerEvents: interactive() ? "auto" : "none",
     }, props.style]}>{props.children}</View>
     <View role="button" accessibilityLabel={props.dismissLabel} onPress={interactive() ? props.onClose : undefined}
-      style={{ flex: 1, height: "100%", pointerEvents: interactive() ? "auto" : "none" }} />
+      style={{ flex: 1, height: "100%", backgroundColor: token("color.overlay.scrim"), pointerEvents: interactive() ? "auto" : "none" }} />
     {props.overlay}
   </Dialog>;
 }

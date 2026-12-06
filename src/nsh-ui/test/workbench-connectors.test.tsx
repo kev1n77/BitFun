@@ -1017,15 +1017,16 @@ test("a narrow settings scene lists the pages first, pushes one full width and g
   // The open page's description is not drawn while the list is shown.
   expect(app.texts()).not.toContain("Language, account, startup, updates and notifications.");
 
-  // A page row pushes that page with a pages switcher (no stacked duplicate back chevron).
+  // A page row pushes that page and uses the shell's top-bar back button (no duplicate in-page back button).
   await app.press("settings-compact-page-models");
   await app.waitFor("add-model");
-  await app.waitFor("settings-compact-pages");
+  await app.waitFor("phone-back");
+  expect(app.shows("settings-compact-pages")).toBe(false);
   expect(app.shows("settings-compact-back")).toBe(false);
   expect(app.shows("settings-compact-page-models")).toBe(false);
 
-  // Switcher returns to the list; the page is no longer drawn.
-  await app.press("settings-compact-pages");
+  // Shell back returns to the list; the page is no longer drawn.
+  await app.press("phone-back");
   await app.waitFor("settings-compact-page-general");
   expect(app.shows("add-model")).toBe(false);
 

@@ -99,12 +99,13 @@ test("dual 2-session split view streams concurrently, coexists with right AuxPan
   await app.waitFor("id:secondary-session-pane", { state: "gone" });
   expect(app.shows("id:session-header >> id:session-split-toggle")).toBe(true);
   expect(app.texts()).not.toContain("Secondary live stream OK");
-  await app.press("id:aux-tab-picker");
-  await app.press("role:listbox >> label:Changes");
+  await app.press("aux-tab-git");
+  expect(app.accessibility("aux-tab-git")?.selected).toBe(true);
   await app.press("id:session-tools-toggle");
   await app.waitFor("id:aux-pane-header", { state: "gone" });
   await app.press("id:session-tools-toggle");
-  await app.waitFor("id:aux-tab-picker >> text:Changes");
+  await app.waitFor("aux-tab-git");
+  expect(app.accessibility("aux-tab-git")?.selected).toBe(true);
 });
 
 test("a narrow inspector lists all tools and keeps its selection when resized", async () => {
@@ -119,17 +120,17 @@ test("a narrow inspector lists all tools and keeps its selection when resized", 
   });
   await openSession(app, "NSH skeleton");
   await app.press("id:session-tools-toggle");
-  await app.press("id:aux-tab-picker");
-  for (const label of ["更改", "文件", "终端", "浏览器", "白板", "空间"]) {
-    expect(app.shows(`role:listbox >> label:${label}`)).toBe(true);
+  for (const tab of ["git", "files", "terminal", "browser", "whiteboard", "space"]) {
+    expect(app.shows(`aux-tab-${tab}`)).toBe(true);
   }
-  await app.press("role:listbox >> label:终端");
-  await app.waitFor("id:aux-tab-picker >> text:终端");
+  await app.press("aux-tab-terminal");
+  expect(app.accessibility("aux-tab-terminal")?.selected).toBe(true);
   await app.drag("aux-split-handle-right", { x: -260 });
   await app.waitFor("aux-tab-terminal");
   expect(app.accessibility("aux-tab-terminal")?.selected).toBe(true);
   await app.drag("aux-split-handle-right", { x: 260 });
-  await app.waitFor("id:aux-tab-picker >> text:终端");
+  await app.waitFor("aux-tab-terminal");
+  expect(app.accessibility("aux-tab-terminal")?.selected).toBe(true);
 });
 
 test("session panel layout keeps overlay geometry separate from docking and the composer reachable", async () => {

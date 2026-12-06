@@ -27,9 +27,11 @@ function SearchEntry(): JSX.Element {
       style={{
         height: layout.touchTarget,
         paddingHorizontal: space.md,
-        borderRadius: radii.lg,
+        borderRadius: radii.pill,
         borderCurve: "continuous",
-        backgroundColor: palette().inputBg,
+        borderWidth: 1,
+        borderColor: palette().border,
+        backgroundColor: palette().panelRaised,
         flexDirection: "row",
         alignItems: "center",
         gap: space.sm,

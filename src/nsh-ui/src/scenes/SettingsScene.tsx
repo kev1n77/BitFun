@@ -497,6 +497,7 @@ import {
   appearanceMode,
   compactLayout,
   componentAppearance,
+  componentChromeAppearance,
   concentricRadius,
   controlHeight,
   designControlColors,
@@ -629,8 +630,11 @@ import {
   activeWorkspace,
   archiveSessionRow,
   auxPaneDisplayMode,
+  canGoBack,
   deviceContext,
+  goBackScene,
   isSessionArchived,
+  landingScene,
   loadSessions,
   navigateScene,
   openLibrary,
@@ -1561,7 +1565,7 @@ const SETTINGS_ROW_MIN = layout.settingsRowMinHeight;
 const SETTINGS_ROW_INSET = space.lg;
 const SETTINGS_LIST_WIDTH = layout.navMediumWidth;
 // ConfigPageLayout uses the content panel, not the application window, as its container.
-const SETTINGS_FORM_STACK_WIDTH = 520;
+const SETTINGS_FORM_STACK_WIDTH = 560;
 const SETTINGS_FIELD_WIDTH = designTokens.metrics.menu.width;
 const SETTINGS_SAVE_BUTTON_WIDTH = 64;
 const settingsNavigationMetrics = designTokens.metrics.navigationPanel;
@@ -1581,9 +1585,22 @@ export function settingsCompact(): boolean {
   return compactLayout() || horizontalSizeClass() === "compact";
 }
 
+/** Active page title while compact mobile Settings has drilled down into a subpage. */
+export function compactSubpageTitle(): string | null {
+  if (!settingsCompact() || !compactPageOpen()) return null;
+  return tr(settingsPageEntry(selectedSettingsPage()).labelKey);
+}
+
+/** Pops from a mobile Settings subpage back to the Settings index list. */
+export function popSettingsCompactPage(): boolean {
+  if (!settingsCompact() || !compactPageOpen()) return false;
+  requestSettingsTransition({ kind: "compact-list" });
+  return true;
+}
+
 function settingsListWidth(): number {
   const width = settingsSceneWidth();
-  if (width > 0 && width < 800) return 216;
+  if (width > 0 && width < 860) return 212;
   return SETTINGS_LIST_WIDTH;
 }
 
@@ -2419,7 +2436,7 @@ function FieldRow(props: { spec: FieldSpec; first?: boolean; disabled?: boolean;
   };
   return (
     <SettingsRow testID={`settings-row-${spec.id}`} label={fieldLabel(spec)} description={description()}
-      first={props.first} controlWidth={controlWidth()}>
+      first={props.first} wrap={spec.kind === "boolean" ? false : undefined} controlWidth={controlWidth()}>
       <If when={spec.kind === "boolean"}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
           <FieldStatus saving={saving()} saved={fieldJustSaved(spec.id)} />
@@ -5497,7 +5514,7 @@ function ModelSection() {
           <Button
             label={tr(providerUI() ? "settings.models.addProvider" : "settings.models.addModel")}
             leadingIcon="plus"
-            variant="primary"
+            variant="secondary"
             size="sm"
             disabled={!modelSettingsLoaded()}
             accessibilityLabel="add-model"
@@ -6208,8 +6225,8 @@ function AppearanceSwatchGallery() {
       <View
         style={{
           display: "grid",
-          gridTemplateColumns: settingsCompact() ? "repeat(2, minmax(0, 1fr))" : "repeat(3, minmax(0, 1fr))",
-          gap: space.md,
+          gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+          gap: settingsCompact() ? space.sm : space.md,
         }}
       >
         <Each of={APPEARANCE_PRESETS} key={preset => preset.id}>
@@ -6385,24 +6402,27 @@ function AppearanceSwatchGallery() {
                   </If>
                 </View>
 
-                <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs, paddingHorizontal: space.xs }}>
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: settingsCompact() ? "center" : "flex-start", gap: space.xs, paddingHorizontal: space.xs }}>
                   <Text
                     style={{
                       ...textStyle("caption", { color: palette().text }),
-                      flex: 1,
+                      flex: settingsCompact() ? undefined : 1,
                       minWidth: 0,
                       fontWeight: active() ? "600" : "500",
+                      textAlign: settingsCompact() ? "center" : "left",
                       numberOfLines: 1,
                       textOverflow: "ellipsis",
                     }}
                   >
                     {tr(APPEARANCE_PRESET_KEYS[preset().id])}
                   </Text>
-                  <Text style={{ ...textStyle("caption", { color: palette().textSecondary }), flexShrink: 0 }}>
-                    {preset().isLight
-                      ? tr("settings.appearance.schemeLight")
-                      : tr("settings.appearance.schemeDark")}
-                  </Text>
+                  <If when={!settingsCompact()}>
+                    <Text style={{ ...textStyle("caption", { color: palette().textSecondary }), flexShrink: 0 }}>
+                      {preset().isLight
+                        ? tr("settings.appearance.schemeLight")
+                        : tr("settings.appearance.schemeDark")}
+                    </Text>
+                  </If>
                 </View>
               </View>
             );
@@ -6426,6 +6446,7 @@ function AppearanceSection() {
               ? tr("settings.appearance.showingLight")
               : tr("settings.appearance.showingDark")
           }
+          wrap={false}
           divider={false}
         >
           <ToggleSwitch
@@ -6469,8 +6490,10 @@ function AppearanceSection() {
         </SettingsGroup>
       </If>
       <FontPreferencesSection />
-      <ContentWidthSection />
-      <SessionPanelLayoutSection />
+      <If when={!settingsCompact()}>
+        <ContentWidthSection />
+        <SessionPanelLayoutSection />
+      </If>
     </View>
   );
 }
@@ -6710,7 +6733,7 @@ function PoolRow(props: { pool: () => ModelPool; first: boolean }) {
 
 function LanguageRow() {
   return (
-    <SettingsRow label={tr("settings.language.title")} first={true} padding={settingsCompact() ? undefined : space.lg}
+    <SettingsRow label={tr("settings.language.title")} first={true}
       controlWidth={settingsCompact() ? undefined : SETTINGS_FIELD_WIDTH}>
       <SelectDropdown
         size="sm"
@@ -7034,6 +7057,7 @@ function LaunchAtLoginRow() {
             ? tr("settings.field.launchAtLoginUnavailable")
             : tr("settings.field.launchAtLoginDesc")
       }
+      wrap={false}
       first={true}
     >
       <FieldStatus saving={generalControlSaving() === "launch-at-login"} saved={fieldJustSaved("launch-at-login")} />
@@ -9022,8 +9046,10 @@ function SettingsPageBody(props: { pageId: SettingsPageId }) {
         <SettingsGroup id="general-language" title={tr("settings.section.language")}>
           <LanguageRow />
         </SettingsGroup>
-        <FieldSection sectionId="general" leading={<LaunchAtLoginRow />} />
-        <FieldSection sectionId="general-window" />
+        <If when={!settingsCompact()}>
+          <FieldSection sectionId="general" leading={<LaunchAtLoginRow />} />
+          <FieldSection sectionId="general-window" />
+        </If>
       </View>
     );
   }
@@ -9272,7 +9298,7 @@ const settingsPageOffsets = new Map<SettingsPageId, number>();
 let settingsScrollDevice: string | null = null;
 let lastSettingsLocale: AppLocale | null = null;
 
-function SettingsPageViewport(props: { pageId: SettingsPageId; deviceId: string }) {
+function SettingsPageViewport(props: { pageId: SettingsPageId; deviceId: string; shellBackButton?: boolean }) {
   // The parent keys this viewport by page and device. Save offsets only in the
   // active device context, and let an explicit section request win over an offset.
   const { pageId, deviceId } = props;
@@ -9323,19 +9349,23 @@ function SettingsPageViewport(props: { pageId: SettingsPageId; deviceId: string 
         paddingBottom: space.x5l, gap: pageId === "mcp" ? space.xl : settingsCompact() ? space.x3l : space.x3l + space.xs,
       }}>
         <View style={{ flexDirection: "row", flexWrap: pageId === "mcp" ? "wrap" : undefined, alignItems: "center", gap: space.sm }}>
-          <View selectable style={{ flex: 1, flexBasis: pageId === "mcp" ? space.x5l * 3 : undefined, minWidth: 0, gap: space.xs }}>
-            <UiTheme.Provider value={componentAppearance()}>
-              <PageHeader level={2} titleTestID="settings-page-title" title={tr(page().labelKey)} />
-            </UiTheme.Provider>
-            <If when={pageId === "mcp"}>
-              <Text style={textStyle("caption")}>{tr("settings.mcp.subtitle")}</Text>
-            </If>
-            <If when={settingsScopeOf(pageId) === "preferences" && accountSyncCaptionShown()}>
-              <Text accessibilityLabel="settings-synced" style={textStyle("caption", { color: palette().textMuted })}>
-                {tr("settings.synced")}
-              </Text>
-            </If>
-          </View>
+          <If when={!settingsCompact() || pageId === "mcp" || (settingsScopeOf(pageId) === "preferences" && accountSyncCaptionShown())}>
+            <View selectable style={{ flex: 1, flexBasis: pageId === "mcp" ? space.x5l * 3 : undefined, minWidth: 0, gap: space.xs }}>
+              <If when={!settingsCompact()}>
+                <UiTheme.Provider value={componentAppearance()}>
+                  <PageHeader level={2} titleTestID="settings-page-title" title={tr(page().labelKey)} />
+                </UiTheme.Provider>
+              </If>
+              <If when={pageId === "mcp"}>
+                <Text style={textStyle("caption")}>{tr("settings.mcp.subtitle")}</Text>
+              </If>
+              <If when={settingsScopeOf(pageId) === "preferences" && accountSyncCaptionShown()}>
+                <Text accessibilityLabel="settings-synced" style={textStyle("caption", { color: palette().textMuted })}>
+                  {tr("settings.synced")}
+                </Text>
+              </If>
+            </View>
+          </If>
           <If when={pageId === "usage"}>
             <IconButton
               icon="refresh"
@@ -9346,8 +9376,8 @@ function SettingsPageViewport(props: { pageId: SettingsPageId; deviceId: string 
               onPress={() => void loadUsage(true)}
             />
           </If>
-          <If when={settingsCompact()}>
-            <Button label={tr("common.all")} variant="secondary" size="md" leadingIcon="list"
+          <If when={settingsCompact() && !props.shellBackButton}>
+            <Button label={tr("nav.settings")} variant="ghost" size="sm" leadingIcon="chevron-left"
               accessibilityLabel="settings-compact-pages" style={{ minHeight: layout.touchTarget, flexShrink: 0 }}
               onPress={() => requestSettingsTransition({ kind: "compact-list" })} />
           </If>
@@ -9373,7 +9403,7 @@ function SettingsPageViewport(props: { pageId: SettingsPageId; deviceId: string 
   );
 }
 
-export function SettingsScene(props: { dockedNavigation?: boolean } = {}) {
+export function SettingsScene(props: { dockedNavigation?: boolean; shellBackButton?: boolean } = {}) {
   cleanup(registerSettingsExitGuard(proceed => requestSettingsTransition({ kind: "scene", proceed })));
   void loadAccountState();
   // Whether Preferences say "Synced with your account" is the backend's answer.
@@ -9441,6 +9471,8 @@ export function SettingsScene(props: { dockedNavigation?: boolean } = {}) {
             flexShrink: 0,
             minHeight: 0,
             backgroundColor: palette().canvasSubtle,
+            borderRightWidth: layout.chromeBorderWidth,
+            borderColor: palette().borderSubtle,
           }}
         >
           <SettingsNavigationPanel />
@@ -9451,7 +9483,7 @@ export function SettingsScene(props: { dockedNavigation?: boolean } = {}) {
         <CaptionDragStrip testID="settings-caption-drag-strip" />
         <If when={showList()} else={
           <Each of={[currentPage()]} key={entry => JSON.stringify([entry.deviceId, entry.pageId])}>
-            {entry => <SettingsPageViewport pageId={entry().pageId} deviceId={entry().deviceId} />}
+            {entry => <SettingsPageViewport pageId={entry().pageId} deviceId={entry().deviceId} shellBackButton={props.shellBackButton} />}
           </Each>
         }>
           <SettingsNavigationPanel compact />
@@ -9463,12 +9495,31 @@ export function SettingsScene(props: { dockedNavigation?: boolean } = {}) {
 }
 
 export function SettingsDockedNavigation() {
+  const exitSettings = () => {
+    if (canGoBack()) goBackScene();
+    else navigateScene(landingScene());
+  };
   return <View accessibilityLabel="settings-scope-list" style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
-    <SettingsNavigationPanel />
+    <View style={{ paddingHorizontal: settingsNavigationMetrics.padding, paddingBottom: space.xs, flexShrink: 0 }}>
+      <UiTheme.Provider value={componentChromeAppearance()}>
+        <NavigationItem
+          label={tr("common.back")}
+          testID="settings-exit-back"
+          height={settingsNavigationMetrics.itemHeight}
+          onPress={exitSettings}
+          leading={<Icon name="arrow-left" size={14} color={palette().chromeTextMuted} />}
+        >
+          <Text style={{ ...textStyle("label", { color: palette().chromeText }), fontWeight: "500" }}>
+            {tr("common.back")}
+          </Text>
+        </NavigationItem>
+      </UiTheme.Provider>
+    </View>
+    <SettingsNavigationPanel docked />
   </View>;
 }
 
-function SettingsNavText(props: { text: string; query?: string; primary: boolean; selected?: boolean }) {
+function SettingsNavText(props: { text: string; query?: string; primary: boolean; selected?: boolean; docked?: boolean }) {
   const match = computed(() => {
     const query = props.query?.trim() ?? "";
     const at = query ? props.text.toLowerCase().indexOf(query.toLowerCase()) : -1;
@@ -9477,7 +9528,9 @@ function SettingsNavText(props: { text: string; query?: string; primary: boolean
   });
   return (
     <Text style={{ ...textStyle(props.primary ? "label" : "caption",
-      { color: props.primary ? palette().text : palette().textMuted }),
+      { color: props.docked
+        ? (props.primary ? palette().chromeText : palette().chromeTextMuted)
+        : (props.primary ? palette().text : palette().textMuted) }),
       ...(props.selected && props.primary ? { fontWeight: settingsNavigationMetrics.selectedWeight } : {}),
       numberOfLines: 1, textOverflow: "ellipsis" }}>
       <If when={match()} else={props.text}>
@@ -9496,6 +9549,7 @@ function SettingsNavRow(props: {
   highlighted?: boolean;
   dirty?: boolean;
   compact?: boolean;
+  docked?: boolean;
   first?: boolean;
   secondary?: string;
   query?: string;
@@ -9507,19 +9561,22 @@ function SettingsNavRow(props: {
   const colors = designControlColors;
   const metrics = settingsNavigationMetrics;
   const hasDescription = () => Boolean(props.secondary);
+  const iconColor = () => props.docked
+    ? (props.active ? palette().chromeText : palette().chromeTextMuted)
+    : (props.active ? palette().text : palette().textSecondary);
   return (
-    <UiTheme.Provider value={componentAppearance()}>
+    <UiTheme.Provider value={props.docked ? componentChromeAppearance() : componentAppearance()}>
       <View style={{ position: "relative" }}>
         <If when={props.compact && !props.first}><RowSeparator edge="top" /></If>
         <NavigationItem label={props.accessibilityLabel} selected={props.active} pressRef={props.rowRef}
           onPress={props.onPress} onHover={props.onHighlight ? over => { if (over) props.onHighlight?.(); } : undefined}
-          height={props.compact || hasDescription() ? layout.touchTarget : metrics.itemHeight}
-          leading={<Icon name={props.icon} size={metrics.iconSize} color={props.active ? palette().text : palette().textSecondary} />}
+          height={props.compact || hasDescription() ? layout.touchTarget : metrics.itemHeight - 2}
+          leading={<Icon name={props.icon} size={metrics.iconSize} color={iconColor()} />}
           style={{
             paddingHorizontal: props.compact ? SETTINGS_ROW_INSET : metrics.itemPadding,
             ...(props.compact ? { borderRadius: 0 } : {}),
             ...(props.highlighted && !props.active
-              ? { backgroundColor: colors()?.navigationHover ?? palette().surfaceSubtle } : {}),
+              ? { backgroundColor: props.docked ? palette().chromeHover : (colors()?.navigationHover ?? palette().surfaceSubtle) } : {}),
           }}
           endContent={<>
             <If when={props.dirty}>
@@ -9533,9 +9590,9 @@ function SettingsNavRow(props: {
             </If>
           </>}>
           <View style={{ flex: 1, minWidth: 0, gap: space.hair }}>
-            <SettingsNavText text={props.label} query={props.query} primary selected={props.active} />
+            <SettingsNavText text={props.label} query={props.query} primary selected={props.active} docked={props.docked} />
             <If when={props.secondary ?? ""}>
-              {detail => <SettingsNavText text={detail()} query={props.query} primary={false} />}
+              {detail => <SettingsNavText text={detail()} query={props.query} primary={false} docked={props.docked} />}
             </If>
           </View>
         </NavigationItem>
@@ -9544,10 +9601,10 @@ function SettingsNavRow(props: {
   );
 }
 
-function SettingsNavGroupLabel(props: { label: string; extra?: JSX.Element }) {
-  return <UiTheme.Provider value={componentAppearance()}>
+function SettingsNavGroupLabel(props: { label: string; extra?: JSX.Element; docked?: boolean }) {
+  return <UiTheme.Provider value={props.docked ? componentChromeAppearance() : componentAppearance()}>
     <NavigationHeading label={props.label} actions={<If when={Boolean(props.extra)}>
-      <View style={{ maxWidth: "60%", minWidth: 0, flexShrink: 1 }}>{props.extra}</View>
+      <View style={{ maxWidth: "68%", minWidth: 0, flexShrink: 1 }}>{props.extra}</View>
     </If>} />
   </UiTheme.Provider>;
 }
@@ -9617,7 +9674,7 @@ function DeviceScopeChip() {
   );
 }
 
-function SettingsNavigationPanel(props: { compact?: boolean }) {
+function SettingsNavigationPanel(props: { compact?: boolean; docked?: boolean }) {
   const metrics = settingsNavigationMetrics;
   const highlighted = signal<string | null>(null);
   const activeNode = signal<ViewRef | null>(null);
@@ -9676,7 +9733,7 @@ function SettingsNavigationPanel(props: { compact?: boolean }) {
   });
 
   return (
-    <View style={{ flex: 1, minHeight: 0, minWidth: 0, gap: metrics.gap, paddingTop: inset() }}>
+    <View style={{ flex: 1, minHeight: 0, minWidth: 0, gap: props.docked ? space.sm : metrics.gap, paddingTop: props.docked ? space.xs : inset() }}>
       <View style={{ flexShrink: 0, paddingHorizontal: inset() }}>
         <SearchField value={settingsSearchQuery()} onChange={edit} onSubmit={submit} onClear={clear}
           inputRef={node => { input = node; }}
@@ -9693,22 +9750,22 @@ function SettingsNavigationPanel(props: { compact?: boolean }) {
       </View>
       <Scroll smoothWheel ref={node => { viewport = node; }} testID="settings-navigation-scroll"
         style={{ flex: 1, minHeight: 0 }} keyboardShouldPersistTaps="handled"
-        contentStyle={{ paddingHorizontal: inset(), paddingBottom: space.x3l }}>
+        contentStyle={{ paddingHorizontal: inset(), paddingBottom: space.xl }}>
         <If when={searchMode()} else={
-          <View style={{ gap: props.compact ? layout.sectionGap : metrics.sectionGap }}>
+          <View style={{ gap: props.compact ? layout.sectionGap : space.md }}>
             <Each of={SETTINGS_PAGE_GROUPS} key={group => group.id}>
               {group => {
                 const heading = () => tr(group().labelKey);
                 const extra = () => group().id === "device" ? <DeviceScopeChip /> : undefined;
                 return <View>
-                  <If when={props.compact} else={<SettingsNavGroupLabel label={heading()} extra={extra()} />}>
+                  <If when={props.compact} else={<SettingsNavGroupLabel label={heading()} extra={extra()} docked={props.docked} />}>
                     <SectionHeader title={heading()} extra={extra()} />
                   </If>
                   <View style={props.compact ? insetGroupStyle() : { gap: space.hair }}>
                     <Each of={visibleSettingsPages(group())} key={entry => entry.id}>
                       {(entry, index) => <SettingsNavRow
-                        label={tr(entry().labelKey)} icon={entry().icon} compact={props.compact} first={index() === 0}
-                        active={selectedSettingsPage() === entry().id} dirty={dirtyPages().has(entry().id)}
+                        label={tr(entry().labelKey)} icon={entry().icon} compact={props.compact} docked={props.docked} first={index() === 0}
+                        active={!props.compact && selectedSettingsPage() === entry().id} dirty={dirtyPages().has(entry().id)}
                         accessibilityLabel={(props.compact ? "settings-compact-page-" : "nav-settings-page-") + entry().id}
                         onPress={() => requestSettingsPage(entry().id)} /> }
                     </Each>
@@ -9728,8 +9785,8 @@ function SettingsNavigationPanel(props: { compact?: boolean }) {
                 {(hit, index) => <SettingsNavRow
                   label={hit().anchor ? hit().context + " › " + hit().label : hit().context}
                   secondary={hit().detail} icon={hit().icon} query={settingsSearchQuery()}
-                  compact={props.compact} first={index() === 0}
-                  active={selectedSettingsPage() === hit().pageId && (hit().anchor ?? null) === activeSettingsAnchor()}
+                  compact={props.compact} docked={props.docked} first={index() === 0}
+                  active={!props.compact && selectedSettingsPage() === hit().pageId && (hit().anchor ?? null) === activeSettingsAnchor()}
                   dirty={dirtyPages().has(hit().pageId)} highlighted={highlighted() === hit().key}
                   accessibilityLabel={(props.compact ? "settings-compact-hit-" : "settings-search-hit-") + hit().key.replace(/:/g, "-")}
                   onHighlight={() => highlight(hit())} onPress={() => openSettingsSearchHit(hit())}

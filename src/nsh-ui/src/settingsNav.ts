@@ -45,3 +45,13 @@ export function openDeviceSettings(pageId: SettingsPageId, deviceId?: string, an
   }
   void ensureSettingsModule().then(mod => mod?.openDeviceSettings(pageId, deviceId, anchor));
 }
+
+/** Active subpage title when mobile Settings has drilled down from its index list. */
+export function settingsCompactSubpageTitle(): string | null {
+  return settingsModule()?.compactSubpageTitle() ?? null;
+}
+
+/** Pops from a mobile Settings subpage back to the Settings index list; returns true if handled. */
+export function popSettingsCompactSubpage(): boolean {
+  return settingsModule()?.popSettingsCompactPage() ?? false;
+}

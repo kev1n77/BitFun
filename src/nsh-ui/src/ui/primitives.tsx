@@ -8,6 +8,7 @@ import {
   cleanup,
   computed,
   context,
+  effect,
   signal,
   type Align,
   type InputRef,
@@ -78,7 +79,18 @@ import {
 // Shared warm-window state: once a toolbar tooltip has opened, hovering an
 // adjacent tooltip within 380ms opens it immediately with zero entrance delay.
 const tooltipWarm = signal(false);
+const tooltipDismissEpoch = signal(0);
 let tooltipCoolTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Dismisses any open hover/focus tooltip immediately and resets warmup so newly mounted replacements under the pointer stay quiet. */
+export function dismissAllTooltips(): void {
+  if (tooltipCoolTimer) {
+    clearTimeout(tooltipCoolTimer);
+    tooltipCoolTimer = null;
+  }
+  tooltipWarm.set(false);
+  tooltipDismissEpoch.update(n => n + 1);
+}
 
 function markTooltipOpened(): void {
   if (tooltipCoolTimer) clearTimeout(tooltipCoolTimer);
@@ -114,8 +126,17 @@ export interface TooltipBubbleProps {
 export function TooltipBubble(props: TooltipBubbleProps) {
   const open = signal(false);
   const fade = createPopupFade(open, 120);
+  let lastEpoch = tooltipDismissEpoch();
+  effect(() => {
+    const epoch = tooltipDismissEpoch();
+    if (epoch !== lastEpoch) {
+      lastEpoch = epoch;
+      if (open()) open.set(false);
+    }
+  });
   return (
     <Tooltip
+      open={open()}
       placement={props.placement ?? "top"}
       align={props.align ?? "center"}
       offset={props.offset ?? 5}
@@ -275,7 +296,7 @@ export function Button(props: ButtonProps) {
       trailingIcon={props.trailingIcon ? workspaceIconName(props.trailingIcon) : undefined}
       tooltip={resolveTooltip(props.tooltip, props.label)} accessibilityLabel={props.accessibilityLabel}
       buttonRef={props.buttonRef} hitSlop={touchSlop(controlHeight[size()], size() === "xs" ? 3 : undefined)}
-      style={props.style} onPress={props.onPress} />
+      style={props.style} onPress={() => { dismissAllTooltips(); props.onPress(); }} />
   </UiTheme.Provider>;
 }
 
@@ -316,7 +337,7 @@ export function IconButton(props: IconButtonProps) {
       loading={props.loading} disabled={props.disabled} expanded={props.expanded} testID={props.testID}
       buttonRef={node => { if (node) props.buttonRef?.(node); }}
       tooltip={resolveTooltip(props.tooltip)} hitSlop={touchSlop(box(), size() === "xs" ? 3 : undefined)}
-      style={props.style} onPress={props.onPress} />
+      style={props.style} onPress={() => { dismissAllTooltips(); props.onPress(); }} />
   </UiTheme.Provider>;
 }
 

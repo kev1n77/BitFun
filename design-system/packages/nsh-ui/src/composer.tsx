@@ -57,12 +57,12 @@ export function ComposerSurface(props: {
   // Reading a JSX slot again creates another view and can replace the live button ref.
   const startActions = computed(() => props.startActions);
   const leading = () => startActions() != null;
-  const gap = () => sizeToken(props.compact ? "control.chatComposer.compactGap" : "control.composer.surfaceGap");
-  const paddingInline = () => sizeToken(props.compact ? "control.chatComposer.compactPaddingInline" : "control.composer.surfacePadding");
-  const paddingBlock = () => sizeToken(props.compact ? "control.chatComposer.compactPaddingBlock" : "control.composer.surfacePadding");
-  const minimumHeight = () => sizeToken(props.compact ? "control.chatComposer.compactHeight" : "control.composer.minBlockSize");
+  const gap = () => sizeToken(props.compact ? "control.chatComposer.compactGap" : "control.composer.toolbarGap");
+  const paddingInline = () => props.compact ? sizeToken("control.chatComposer.compactPaddingInline") : space(3);
+  const paddingBlock = () => props.compact ? sizeToken("control.chatComposer.compactPaddingBlock") : space(2) + 2;
+  const minimumHeight = () => props.compact ? sizeToken("control.chatComposer.compactHeight") : 88;
   const trackHeight = () => sizeToken("control.chatComposer.compactTrackHeight");
-  const editorHeight = () => sizeToken("space.12");
+  const editorHeight = () => 34;
   const border = (fallback: string) => token(props.dragging ? "color.accent.default"
     : props.invalid ? "color.status.danger.border" : fallback);
   return <View ref={view => props.surfaceRef?.(view)} testID={props.testID}
@@ -77,7 +77,10 @@ export function ComposerSurface(props: {
       backgroundColor: token(props.dragging ? "color.accent.surfaceSubtle" : "color.surface.raised"),
       boxShadow: token("shadow.composer"),
     }, props.style]}
-    focusWithinStyle={{ borderColor: border(props.variant === "chat" ? "color.border.default" : "color.field.borderActive") }}>
+    focusWithinStyle={{
+      borderColor: border("color.field.borderActive"),
+      boxShadow: token("shadow.lg"),
+    }}>
     {/* The editor stays mounted when the controls move to the second row. */}
     <View style={{ minWidth: 0, gridRow: 1, gridColumn: leading() ? props.compact ? 2 : "1 / 3" : 1,
       alignSelf: props.compact ? "center" : "stretch", justifyContent: props.compact ? "center" : "flex-start",

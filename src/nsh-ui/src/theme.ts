@@ -1356,8 +1356,8 @@ export const layout = {
   sectionHeaderGap: 8,
 } as const;
 
-/** Balance the visible clearance above and below the macOS window controls. */
-export const macToolbarBottomPadding = layout.canvasInset;
+/** Keep scene toolbars vertically symmetrical inside the floating canvas card while sharing the macOS window-control centerline. */
+export const macToolbarBottomPadding = 0;
 export const macWindowTitleBarHeight =
   layout.topBarHeight + 2 * layout.canvasInset + layout.chromeBorderWidth - macToolbarBottomPadding;
 const macWindowButtonSize = 14;

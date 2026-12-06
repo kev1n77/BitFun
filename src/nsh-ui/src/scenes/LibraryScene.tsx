@@ -90,7 +90,13 @@ function LibraryHeader() {
             horizontal
             scrollbar={false}
             accessibilityLabel="library-tabs-scroll"
-            style={{ width: "100%", minWidth: 0, flexShrink: 0 }}
+            style={{
+              width: "100%",
+              minWidth: 0,
+              flexShrink: 0,
+              borderBottomWidth: 1,
+              borderColor: palette().borderSubtle,
+            }}
             contentStyle={{ flexDirection: "row" }}
           >
             <LibraryTabs scrollable />
