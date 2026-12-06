@@ -629,6 +629,7 @@ pub(crate) async fn submit_user_answers(
                 error.into_message()
             )
         })?;
+    crate::fleet_host::refresh_local_now().await;
 
     Ok(json!({ "success": true }))
 }
@@ -1154,7 +1155,7 @@ pub(crate) async fn stop_dialog_turn(state: &PeerHostState, args: &Value) -> Res
             state
                 .compatibility
                 .dialog_scheduler()
-                .active_dialog_turn_id(&session_id)
+                .stoppable_dialog_turn_id(&session_id)
         })
         .or_else(|| {
             crate::get_acp_client_service()

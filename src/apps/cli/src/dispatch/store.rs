@@ -583,6 +583,8 @@ impl DispatchStore {
             &job_dir,
             &DispatchEvent::job_state(terminal_state, Some(message.to_string())),
         )?;
+        drop(_lock);
+        self.clear_pending_permissions(job_id);
         Ok(state)
     }
 
@@ -737,6 +739,18 @@ impl DispatchStore {
             Err(error) => return Err(error.into()),
         }
         write_json_if_absent_or_equal(&path, request)
+    }
+
+    pub(crate) fn remove_pending_permission(&self, job_id: &str, request_id: &str) -> Result<()> {
+        let job_dir = self.existing_job_dir(job_id)?;
+        let _lock = JobLock::exclusive(&job_dir.join(".lock"))?;
+        remove_file_if_present(&mailbox_path(
+            &job_dir,
+            PENDING_PERMISSIONS_DIR,
+            request_id,
+        )?);
+        remove_file_if_present(&mailbox_path(&job_dir, PERMISSION_ANSWERS_DIR, request_id)?);
+        Ok(())
     }
 
     pub(crate) fn list_pending_permissions(&self, job_id: &str) -> Result<Vec<PermissionRequest>> {

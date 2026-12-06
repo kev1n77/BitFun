@@ -411,26 +411,33 @@ async fn run_inner(store: &DispatchStore, job_id: &str) -> Result<()> {
                         );
                     }
                 };
-                let PermissionRequestEvent::Asked { request } = event else {
-                    continue;
-                };
-                if !event_scope.permission_targets_job(&request)
-                    || !handled_permissions.insert(request.request_id.clone())
-                {
-                    continue;
-                }
-                if let Some(reason) = handle_permission(
-                    store,
-                    job_id,
-                    &agent_runtime,
-                    &job.request.session_id,
-                    &turn_id,
-                    request,
-                    effective_policy,
-                )
-                .await?
-                {
-                    break (DispatchJobState::Failed, Some(reason));
+                match event {
+                    PermissionRequestEvent::Asked { request } => {
+                        if !event_scope.permission_targets_job(&request)
+                            || !handled_permissions.insert(request.request_id.clone())
+                        {
+                            continue;
+                        }
+                        if let Some(reason) = handle_permission(
+                            store,
+                            job_id,
+                            &agent_runtime,
+                            &job.request.session_id,
+                            &turn_id,
+                            request,
+                            effective_policy,
+                        )
+                        .await?
+                        {
+                            break (DispatchJobState::Failed, Some(reason));
+                        }
+                    }
+                    PermissionRequestEvent::Cancelled { request_id, .. }
+                    | PermissionRequestEvent::Replied { request_id, .. } => {
+                        if handled_permissions.contains(&request_id) {
+                            let _ = store.remove_pending_permission(job_id, &request_id);
+                        }
+                    }
                 }
             }
             changed = question_changes.changed(), if questions_enabled => {
@@ -541,25 +548,51 @@ async fn process_mailboxes(
     }
 
     for answer in store.list_permission_answers(job_id)? {
-        runtime
+        match runtime
             .respond_permission_with_source(
                 &answer.request_id,
                 answer.reply.clone(),
                 PermissionReplySource::User,
             )
             .await
-            .map_err(|error| anyhow!(error.into_message()))
-            .with_context(|| {
-                format!(
-                    "apply remote dispatch permission response {}",
+        {
+            Ok(_) => {
+                store.mark_permission_resolved(job_id, &answer)?;
+                store.append_event(
+                    job_id,
+                    &DispatchEvent::permission_resolved(&answer.request_id),
+                )?;
+            }
+            Err(openbitfun_agent_runtime::sdk::RuntimeError::Port(error))
+                if error.kind == openbitfun_runtime_ports::PortErrorKind::NotFound =>
+            {
+                tracing::warn!(
+                    "Ignoring dispatch permission answer for expired/cancelled request: job_id={} request_id={}",
+                    job_id,
                     answer.request_id
-                )
-            })?;
-        store.mark_permission_resolved(job_id, &answer)?;
-        store.append_event(
-            job_id,
-            &DispatchEvent::permission_resolved(&answer.request_id),
-        )?;
+                );
+                let _ = store.remove_pending_permission(job_id, &answer.request_id);
+            }
+            Err(openbitfun_agent_runtime::sdk::RuntimeError::PermissionRequest(message))
+                if message.contains("not found") =>
+            {
+                tracing::warn!(
+                    "Ignoring dispatch permission answer for expired/cancelled request: job_id={} request_id={} message={}",
+                    job_id,
+                    answer.request_id,
+                    message
+                );
+                let _ = store.remove_pending_permission(job_id, &answer.request_id);
+            }
+            Err(error) => {
+                return Err(anyhow!(error.into_message())).with_context(|| {
+                    format!(
+                        "apply remote dispatch permission response {}",
+                        answer.request_id
+                    )
+                });
+            }
+        }
     }
 
     for request in store.list_pending_append_messages(job_id)? {

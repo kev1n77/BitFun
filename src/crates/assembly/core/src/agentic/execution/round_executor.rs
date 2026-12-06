@@ -832,10 +832,12 @@ impl RoundExecutor {
 
         let round_id = lifecycle.round_id.clone();
 
-        // Create or reuse cancellation token
+        // Create or reuse cancellation token and bind it into the round context
+        // so downstream reconciliation and tool options observe the real turn token.
         let cancel_token = self
             .cancellation_tokens
             .get_or_insert_new(&context.dialog_turn_id);
+        context.cancellation_token = cancel_token.clone();
 
         // A calibrated text estimate belongs to the original model and prefix.
         // Replay projection can strip signed reasoning before the send.
@@ -2116,6 +2118,7 @@ impl RoundExecutor {
                     Vec::new()
                 },
                 permission_user_input_available,
+                parent_cancellation_token: Some(context.cancellation_token.clone()),
                 ..ToolExecutionOptions::default()
             };
 

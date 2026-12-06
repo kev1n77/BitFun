@@ -9,15 +9,18 @@
 // (`mark_session_seen`); nothing about it is kept in this surface's storage.
 
 import { tr } from "./i18n";
-import { computed, signal } from "nsh";
+import { lifecycle, signal } from "nsh";
 import { markSessionSeenOnHost, type SessionSummary } from "./api";
-import { fleetActive } from "./bridge";
+import { fleetActive, isWindowFocused } from "./bridge";
 import { fleetSessionOwners, fleetSessionRow } from "./fleetStore";
 import { pendingPermissions } from "./permissionStore";
+import { questionPrompts } from "./userQuestionStore";
 import {
+  activeScene,
   activeSessionDevice,
   activeSessionId,
   activeWorkspaceId,
+  auxPaneMaximized,
   deviceContext,
   runningTurns,
   secondarySessionDevice,
@@ -107,6 +110,55 @@ function resolveActivityOf(sessionId: string, device: string, explicitActivityMs
   return activity;
 }
 
+/**
+ * Whether `sessionId` on `device` is currently visible in the active Sessions
+ * scene (not hidden behind Settings, Files, Git, Terminal, Browser, Library,
+ * mobile's `all-sessions` list, a maximized AuxPane, or a backgrounded app).
+ */
+export function isSessionActivelyViewed(sessionId: string, device?: string): boolean {
+  if (lifecycle() !== "active") return false;
+  if (activeScene() !== "sessions") return false;
+  if (auxPaneMaximized()) return false;
+  const resolved = resolveDeviceOf(sessionId, device);
+  if (
+    activeSessionId() === sessionId &&
+    (!fleetActive() || !activeSessionDevice() || activeSessionDevice() === resolved)
+  ) {
+    return true;
+  }
+  if (
+    splitPaneOpen() &&
+    secondarySessionId() === sessionId &&
+    (!fleetActive() || !secondarySessionDevice() || secondarySessionDevice() === resolved)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Acknowledges a session ONLY when the user is actually looking at it in the
+ * focused foreground window. Background/unfocused completions and off-scene
+ * refreshes preserve the unread receipt on the host for every client.
+ */
+export function markSessionSeenIfViewing(
+  sessionId: string,
+  lastActivityMs?: number,
+  deviceId?: string,
+  workspaceId?: string,
+  options?: { observedUnread?: boolean },
+): void {
+  const device = resolveDeviceOf(sessionId, deviceId);
+  if (!isSessionActivelyViewed(sessionId, device)) return;
+  void isWindowFocused()
+    .then(focused => {
+      if (!focused) return;
+      if (!isSessionActivelyViewed(sessionId, device)) return;
+      markSessionSeen(sessionId, lastActivityMs, device, workspaceId, options);
+    })
+    .catch(() => undefined);
+}
+
 function reconcileOneVisibleRow(
   sessionId: string,
   device: string,
@@ -121,10 +173,20 @@ function reconcileOneVisibleRow(
     hostClearedActivity.delete(key);
     return;
   }
+  if (!isSessionActivelyViewed(sessionId, device)) return;
   if ((seenInFlight.get(key) ?? 0) > 0) return;
   if ((hostClearedActivity.get(key) ?? -1) >= activityMs && activityMs > 0) return;
   if (unreadAckAttemptedActivity.get(key) === activityMs) return;
-  markSessionSeen(sessionId, activityMs, device, workspaceId, { observedUnread: true });
+  markSessionSeenIfViewing(sessionId, activityMs, device, workspaceId, { observedUnread: true });
+}
+
+/**
+ * Reconciles read state for whichever session(s) are currently on screen once
+ * the user returns focus to the window or navigates back to the Sessions scene.
+ */
+export function reconcileActiveSessionsOnFocus(): void {
+  reconcileSessionReadState(sessions());
+  reconcileVisibleFleetReadState();
 }
 
 /**
@@ -225,9 +287,9 @@ export function markSessionSeen(
   const key = `${device}/${sessionId}`;
   const resolvedWorkspaceId = resolveWorkspaceOf(sessionId, device, workspaceId);
   const rowActivity = resolveActivityOf(sessionId, device, lastActivityMs);
-  // Cover remote host clock skew: acknowledging a row with `rowActivity`
-  // ahead of our local clock must still mark that activity as read.
-  const stamp = Math.max(Date.now(), rowActivity);
+  // Prefer the host-reported activity timestamp so a client clock ahead of a
+  // remote host never suppresses future completions from that host.
+  const stamp = rowActivity > 0 ? rowActivity : Date.now();
   const fleetRow = fleetActive() ? fleetSessionRow(device, sessionId) : null;
   const localRow = sessions().find(
     row => row.sessionId === sessionId && (!fleetActive() || !row.deviceId || row.deviceId === device),
@@ -274,7 +336,11 @@ export function markSessionSeen(
   const target = fleetActive() && device ? { target: device } : undefined;
   seenInFlight.set(key, (seenInFlight.get(key) ?? 0) + 1);
   void markSessionSeenOnHost(
-    { sessionId, ...(resolvedWorkspaceId ? { workspaceId: resolvedWorkspaceId } : {}) },
+    {
+      sessionId,
+      ...(resolvedWorkspaceId ? { workspaceId: resolvedWorkspaceId } : {}),
+      ...(rowActivity > 0 ? { seenThroughMs: rowActivity } : {}),
+    },
     target,
   )
     .then(result => {
@@ -300,15 +366,80 @@ export function markSessionFailed(sessionId: string, deviceId?: string): void {
   failedAt.update(current => ({ ...current, [key]: Date.now() }));
 }
 
-/** O(1) index of sessions waiting for approval (`"<deviceId>/<sessionId>"`). */
-const approvalSessionKeys = computed<Set<string>>(() => {
-  const keys = new Set<string>();
-  for (const request of pendingPermissions()) {
-    if (!request.sessionId) continue;
-    keys.add(`${fleetActive() ? request.deviceId : ""}/${request.sessionId}`);
+/** Clears a stale client-side failure mark when a subsequent turn starts or succeeds. */
+export function clearSessionFailed(sessionId: string, deviceId?: string): void {
+  const key = statusKeyOf(sessionId, deviceId);
+  failedAt.update(current => {
+    if (!(key in current) && !(sessionId in current)) return current;
+    const next = { ...current };
+    delete next[key];
+    if (!fleetActive()) delete next[sessionId];
+    return next;
+  });
+}
+
+/** Removes per-session status caches when a session is deleted. */
+export function forgetSessionStatus(sessionId: string, deviceId?: string): void {
+  const key = statusKeyOf(sessionId, deviceId);
+  seenInFlight.delete(key);
+  hostClearedActivity.delete(key);
+  unreadAckAttemptedActivity.delete(key);
+  acknowledgedAt.update(current => {
+    if (!(key in current) && !(sessionId in current)) return current;
+    const next = { ...current };
+    delete next[key];
+    delete next[sessionId];
+    return next;
+  });
+  failedAt.update(current => {
+    if (!(key in current) && !(sessionId in current)) return current;
+    const next = { ...current };
+    delete next[key];
+    delete next[sessionId];
+    return next;
+  });
+  queuedCounts.update(current => {
+    if (!(key in current) && !(sessionId in current)) return current;
+    const next = { ...current };
+    delete next[key];
+    delete next[sessionId];
+    return next;
+  });
+}
+
+/** O(1) index of sessions waiting for approval or user question (`"<deviceId>/<sessionId>"`), cached by array identity to avoid a module-init cycle with `state.ts` / `userQuestionStore.ts`. */
+let cachedApprovalPermsRef: ReturnType<typeof pendingPermissions> | null = null;
+let cachedApprovalQuestionsRef: ReturnType<typeof questionPrompts> | null = null;
+let cachedApprovalActive = false;
+let cachedApprovalKeys = new Set<string>();
+
+function getApprovalSessionKeys(
+  perms: ReturnType<typeof pendingPermissions>,
+  questions: ReturnType<typeof questionPrompts>,
+  active: boolean,
+): Set<string> {
+  if (
+    perms === cachedApprovalPermsRef &&
+    questions === cachedApprovalQuestionsRef &&
+    active === cachedApprovalActive
+  ) {
+    return cachedApprovalKeys;
   }
+  const keys = new Set<string>();
+  for (const request of perms) {
+    if (!request.sessionId) continue;
+    keys.add(`${active ? request.deviceId : ""}/${request.sessionId}`);
+  }
+  for (const prompt of questions) {
+    if (!prompt.sessionId) continue;
+    keys.add(`${active ? prompt.deviceId : ""}/${prompt.sessionId}`);
+  }
+  cachedApprovalPermsRef = perms;
+  cachedApprovalQuestionsRef = questions;
+  cachedApprovalActive = active;
+  cachedApprovalKeys = keys;
   return keys;
-});
+}
 
 /** O(1) index of the active workspace's session rows by `"<deviceId>/<sessionId>"`, cached by array identity to avoid a module-init cycle with `state.ts`. */
 let cachedRowsRef: ReadonlyArray<SessionSummary> | null = null;
@@ -356,12 +487,12 @@ type StatusOfSessionFn = (
 export function statusOfSession(): StatusOfSessionFn {
   // Reading these subscribes the caller's reactive scope to any status change.
   const running = runningTurns();
-  const approvals = approvalSessionKeys();
+  const active = fleetActive();
+  const approvals = getApprovalSessionKeys(pendingPermissions(), questionPrompts(), active);
   const queued = queuedCounts();
   const failed = failedAt();
   const acknowledged = acknowledgedAt();
   const owners = fleetOwnerBySession();
-  const active = fleetActive();
   const ctx = active ? deviceContext() : "";
   const rowsByKey = getSessionRowsByKey(sessions(), active, ctx);
   const openId = activeSessionId();

@@ -180,12 +180,27 @@ pub struct AcpClientService {
 struct AcpRemoteSessionContext {
     openbitfun_session_id: String,
     client_id: String,
+    connection_id: String,
     cwd: PathBuf,
 }
 
 struct PendingPermission {
     sender: oneshot::Sender<RequestPermissionResponse>,
     options: Vec<PermissionOption>,
+    openbitfun_session_id: String,
+    remote_session_id: String,
+    connection_id: Option<String>,
+}
+
+struct AcpPendingPermissionGuard {
+    service: Arc<AcpClientService>,
+    permission_id: String,
+}
+
+impl Drop for AcpPendingPermissionGuard {
+    fn drop(&mut self) {
+        self.service.pending_permissions.remove(&self.permission_id);
+    }
 }
 
 struct AcpClientConnection {
@@ -606,6 +621,10 @@ impl AcpClientService {
         payload: &mut serde_json::Value,
     ) -> Result<(), String> {
         self.executions.record(name, payload)
+    }
+
+    pub fn running_turn_id(&self, session: &str) -> Option<String> {
+        self.executions.running_turn_id(session)
     }
 
     pub fn execution_snapshot(&self, session: &str) -> Option<AcpExecutionSnapshot> {
@@ -1218,6 +1237,7 @@ impl AcpClientService {
         *connection.shutdown_tx.lock().await = Some(shutdown_tx);
         drop(status);
 
+        let service_for_task = service.clone();
         let connect_task = tokio::spawn(async move {
             let result = Client
                 .builder()
@@ -1267,6 +1287,7 @@ impl AcpClientService {
             *connection_for_task.connection.write().await = None;
             *connection_for_task.agent_capabilities.write().await = None;
             connection_for_task.sessions.clear();
+            service_for_task.cancel_pending_permissions_for_connection(&connection_for_task.id);
         });
 
         let initialize_started_at = Instant::now();
@@ -1360,8 +1381,10 @@ impl AcpClientService {
         for handle in client.cancel_handles.iter() {
             self.session_permission_modes.remove(&handle.session_id);
             self.remote_session_contexts.remove(&handle.session_id);
+            self.cancel_pending_permissions_for_remote_session(&handle.session_id);
         }
         client.cancel_handles.clear();
+        self.cancel_pending_permissions_for_connection(&client.id);
         *status = AcpClientStatus::Stopped;
         self.clients
             .remove_if(&client.id, |_, current| Arc::ptr_eq(current, client));
@@ -1375,6 +1398,7 @@ impl AcpClientService {
         // Session setup holds the protocol lock and may hand it straight to the
         // prompt. Retire its pending send before waiting for that lock.
         self.executions.cancel_pending(openbitfun_session_id, None);
+        self.cancel_pending_permissions_for_openbitfun_session(openbitfun_session_id);
         let session_key_prefix = format!("{}:", openbitfun_session_id);
         let clients = self
             .clients
@@ -2221,6 +2245,7 @@ impl AcpClientService {
             )
             .await?;
         }
+        self.cancel_pending_permissions_for_openbitfun_session(&openbitfun_session_id);
         result
     }
 
@@ -2231,6 +2256,8 @@ impl AcpClientService {
         session_storage_path: Option<&Path>,
         remote_session_id: &str,
     ) -> OpenBitFunResult<()> {
+        self.cancel_pending_permissions_for_remote_session(remote_session_id);
+        self.cancel_pending_permissions_for_openbitfun_session(openbitfun_session_id);
         self.required_restores
             .insert(resolved.session_key.clone(), remote_session_id.to_string());
         let saved = if let Some(path) = session_storage_path {
@@ -2289,6 +2316,7 @@ impl AcpClientService {
             ))
         })?;
 
+        self.cancel_pending_permissions_for_openbitfun_session(&openbitfun_session_id);
         self.executions
             .cancel(&openbitfun_session_id, expected_turn_id, || {
                 handle.cancel().map_err(|error| error.to_string())
@@ -2300,6 +2328,7 @@ impl AcpClientService {
         self: &Arc<Self>,
         openbitfun_session_id: &str,
     ) -> OpenBitFunResult<bool> {
+        self.cancel_pending_permissions_for_openbitfun_session(openbitfun_session_id);
         if self.executions.cancel_pending(openbitfun_session_id, None) {
             return Ok(true);
         }
@@ -2312,12 +2341,54 @@ impl AcpClientService {
                 .map(|entry| entry.value().clone());
 
             if let Some(handle) = handle {
-                handle.cancel()?;
+                if self.executions.snapshot(openbitfun_session_id).is_some() {
+                    self.executions
+                        .cancel(openbitfun_session_id, None, || {
+                            handle.cancel().map_err(|error| error.to_string())
+                        })
+                        .map_err(OpenBitFunError::service)?;
+                } else {
+                    handle.cancel()?;
+                }
                 return Ok(true);
             }
         }
 
         Ok(false)
+    }
+
+    fn cancel_pending_permissions_matching(&self, predicate: impl Fn(&PendingPermission) -> bool) {
+        let matching_ids = self
+            .pending_permissions
+            .iter()
+            .filter(|entry| predicate(entry.value()))
+            .map(|entry| entry.key().clone())
+            .collect::<Vec<_>>();
+        for permission_id in matching_ids {
+            if let Some((_, pending)) = self.pending_permissions.remove(&permission_id) {
+                let _ = pending.sender.send(RequestPermissionResponse::new(
+                    RequestPermissionOutcome::Cancelled,
+                ));
+            }
+        }
+    }
+
+    fn cancel_pending_permissions_for_remote_session(&self, remote_session_id: &str) {
+        self.cancel_pending_permissions_matching(|pending| {
+            pending.remote_session_id == remote_session_id
+        });
+    }
+
+    fn cancel_pending_permissions_for_openbitfun_session(&self, openbitfun_session_id: &str) {
+        self.cancel_pending_permissions_matching(|pending| {
+            pending.openbitfun_session_id == openbitfun_session_id
+        });
+    }
+
+    fn cancel_pending_permissions_for_connection(&self, connection_id: &str) {
+        self.cancel_pending_permissions_matching(|pending| {
+            pending.connection_id.as_deref() == Some(connection_id)
+        });
     }
 
     async fn resolve_client_session(
@@ -2686,6 +2757,7 @@ impl AcpClientService {
                 AcpRemoteSessionContext {
                     openbitfun_session_id: openbitfun_session_id.to_string(),
                     client_id: client.client_id.clone(),
+                    connection_id: client.id.clone(),
                     cwd: PathBuf::from(
                         session_key
                             .split_once(':')
@@ -2778,16 +2850,6 @@ impl AcpClientService {
             AcpClientPermissionMode::Ask => {}
         }
 
-        let permission_id = format!("acp_permission_{}", uuid::Uuid::new_v4());
-        let (tx, rx) = oneshot::channel();
-        self.pending_permissions.insert(
-            permission_id.clone(),
-            PendingPermission {
-                sender: tx,
-                options: request.options.clone(),
-            },
-        );
-
         let context = self
             .remote_session_contexts
             .get(&session_id)
@@ -2796,6 +2858,27 @@ impl AcpClientService {
             .as_ref()
             .map(|ctx| ctx.openbitfun_session_id.clone())
             .unwrap_or_else(|| session_id.clone());
+        let connection_id = context.as_ref().map(|ctx| ctx.connection_id.clone());
+        let dialog_turn_id = self
+            .executions
+            .snapshot(&openbitfun_session_id)
+            .and_then(|snapshot| snapshot.projection.active_turn_id);
+        let permission_id = format!("acp_permission_{}", uuid::Uuid::new_v4());
+        let (tx, rx) = oneshot::channel();
+        self.pending_permissions.insert(
+            permission_id.clone(),
+            PendingPermission {
+                sender: tx,
+                options: request.options.clone(),
+                openbitfun_session_id: openbitfun_session_id.clone(),
+                remote_session_id: session_id.clone(),
+                connection_id,
+            },
+        );
+        let _pending_guard = AcpPendingPermissionGuard {
+            service: self.clone(),
+            permission_id: permission_id.clone(),
+        };
         let agent_id = context
             .as_ref()
             .map(|ctx| format!("acp:{}", ctx.client_id))
@@ -2832,6 +2915,7 @@ impl AcpClientService {
                     project_id: project_path
                         .unwrap_or_else(|| format!("acp:{openbitfun_session_id}")),
                     session_id: openbitfun_session_id.clone(),
+                    dialog_turn_id,
                     agent_id,
                     action,
                     resources,
@@ -2893,9 +2977,19 @@ impl AcpClientService {
                         }
                     }
                     legacy = rx => {
-                        registration
-                            .cancel("Answered via legacy ACP permission endpoint")
-                            .await;
+                        let cancel_reason = match &legacy {
+                            Ok(response)
+                                if matches!(
+                                    response.outcome,
+                                    RequestPermissionOutcome::Cancelled
+                                ) =>
+                            {
+                                "ACP permission request cancelled"
+                            }
+                            Ok(_) => "Answered via legacy ACP permission endpoint",
+                            Err(_) => "ACP permission request cancelled",
+                        };
+                        registration.cancel(cancel_reason).await;
                         match legacy {
                             Ok(response) => response,
                             Err(_) => RequestPermissionResponse::new(
@@ -4620,6 +4714,7 @@ mod tests {
             AcpRemoteSessionContext {
                 openbitfun_session_id: local_session_id.clone(),
                 client_id: "claude-code".to_string(),
+                connection_id: "claude-code".to_string(),
                 cwd: PathBuf::from("/repo"),
             },
         );
@@ -4688,6 +4783,139 @@ mod tests {
             service.permission_mode_for_session(&remote_id),
             AcpClientPermissionMode::AllowOnce
         );
+    }
+
+    #[tokio::test]
+    async fn acp_permission_request_clears_on_session_cancel_and_task_abort() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let path_manager = Arc::new(
+            openbitfun_core::infrastructure::PathManager::with_user_root_for_tests(
+                temp.path().to_path_buf(),
+            ),
+        );
+        let config_service = Arc::new(
+            openbitfun_core::service::config::ConfigService::new()
+                .await
+                .expect("config service"),
+        );
+        let service = AcpClientService::new(config_service, path_manager).expect("acp service");
+
+        // 1. Session cancellation immediately cancels both ACP and unified permission state.
+        let remote_id_1 = format!("remote-cancel-{}", uuid::Uuid::new_v4());
+        let local_session_1 = format!("sess-cancel-{}", uuid::Uuid::new_v4());
+        service.remote_session_contexts.insert(
+            remote_id_1.clone(),
+            AcpRemoteSessionContext {
+                openbitfun_session_id: local_session_1.clone(),
+                client_id: "antigravity".to_string(),
+                connection_id: "antigravity-conn-1".to_string(),
+                cwd: PathBuf::from("/repo"),
+            },
+        );
+        let request_1 = RequestPermissionRequest::new(
+            agent_client_protocol::schema::SessionId::new(remote_id_1.clone()),
+            agent_client_protocol::schema::ToolCallUpdate::new(
+                agent_client_protocol::schema::ToolCallId::new("tool-cancel-1"),
+                agent_client_protocol::schema::ToolCallUpdateFields::new()
+                    .title("echo FINAL_OK")
+                    .kind(agent_client_protocol::schema::ToolKind::Execute),
+            ),
+            vec![PermissionOption::new(
+                "opt-once",
+                "Allow once",
+                PermissionOptionKind::AllowOnce,
+            )],
+        );
+        let svc = service.clone();
+        let handle = tokio::spawn(async move { svc.handle_permission_request(request_1).await });
+
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                if openbitfun_core::product_runtime::list_pending_external_permissions(
+                    &local_session_1,
+                )
+                .map(|pending| !pending.is_empty())
+                .unwrap_or(false)
+                {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("registered first ACP permission");
+
+        service
+            .cancel_openbitfun_session(&local_session_1)
+            .await
+            .expect("cancel session");
+
+        let response = tokio::time::timeout(Duration::from_secs(5), handle)
+            .await
+            .expect("permission task resolved")
+            .expect("task joined")
+            .expect("permission response");
+        assert_eq!(response.outcome, RequestPermissionOutcome::Cancelled);
+        assert!(
+            openbitfun_core::product_runtime::list_pending_external_permissions(&local_session_1)
+                .expect("list pending")
+                .is_empty()
+        );
+
+        // 2. Aborting the handler task (dropped connection) retires unified permission via RAII Drop.
+        let remote_id_2 = format!("remote-abort-{}", uuid::Uuid::new_v4());
+        let local_session_2 = format!("sess-abort-{}", uuid::Uuid::new_v4());
+        service.remote_session_contexts.insert(
+            remote_id_2.clone(),
+            AcpRemoteSessionContext {
+                openbitfun_session_id: local_session_2.clone(),
+                client_id: "antigravity".to_string(),
+                connection_id: "antigravity-conn-2".to_string(),
+                cwd: PathBuf::from("/repo"),
+            },
+        );
+        let request_2 = RequestPermissionRequest::new(
+            agent_client_protocol::schema::SessionId::new(remote_id_2.clone()),
+            agent_client_protocol::schema::ToolCallUpdate::new(
+                agent_client_protocol::schema::ToolCallId::new("tool-abort-2"),
+                agent_client_protocol::schema::ToolCallUpdateFields::new()
+                    .title("echo ABORT_TEST")
+                    .kind(agent_client_protocol::schema::ToolKind::Execute),
+            ),
+            vec![PermissionOption::new(
+                "opt-once",
+                "Allow once",
+                PermissionOptionKind::AllowOnce,
+            )],
+        );
+        let svc2 = service.clone();
+        let handle2 = tokio::spawn(async move { svc2.handle_permission_request(request_2).await });
+
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                if openbitfun_core::product_runtime::list_pending_external_permissions(
+                    &local_session_2,
+                )
+                .map(|pending| !pending.is_empty())
+                .unwrap_or(false)
+                {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("registered second ACP permission");
+
+        handle2.abort();
+        let _ = handle2.await;
+
+        assert!(
+            openbitfun_core::product_runtime::list_pending_external_permissions(&local_session_2)
+                .expect("list pending after abort")
+                .is_empty()
+        );
+        assert!(service.pending_permissions.is_empty());
     }
 
     #[tokio::test]

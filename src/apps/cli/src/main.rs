@@ -182,6 +182,14 @@ pub(crate) fn ensure_cli_acp_service(
     if ACP_CLIENT_SERVICE.set(service.clone()).is_err() {
         return get_acp_client_service();
     }
+    let weak_acp = Arc::downgrade(&service);
+    openbitfun_core::product_runtime::register_external_session_execution_probe(Arc::new(
+        move |session_id| {
+            weak_acp
+                .upgrade()
+                .and_then(|service| service.running_turn_id(session_id))
+        },
+    ));
 
     let initializing = service.clone();
     tokio::spawn(async move {

@@ -201,7 +201,12 @@ pub(crate) fn pending_dispatch_questions() -> Result<
         Vec<protocol::DispatchPendingQuestion>,
     )>,
 > {
-    DispatchStore::open_default()?.list_pending_dispatch_questions()
+    let store = DispatchStore::open_default()?;
+    Ok(store
+        .list_pending_dispatch_questions()?
+        .into_iter()
+        .filter(|(job, _)| dispatch_worker_is_live_or_unclaimed(&store, &job.job_id))
+        .collect())
 }
 
 /// The live jobs of this host's dispatch store with their pending permission
@@ -212,7 +217,19 @@ pub(crate) fn pending_dispatch_prompts() -> Result<
         Vec<openbitfun_agent_runtime::sdk::PermissionRequest>,
     )>,
 > {
-    DispatchStore::open_default()?.list_pending_dispatch_prompts()
+    let store = DispatchStore::open_default()?;
+    Ok(store
+        .list_pending_dispatch_prompts()?
+        .into_iter()
+        .filter(|(job, _)| dispatch_worker_is_live_or_unclaimed(&store, &job.job_id))
+        .collect())
+}
+
+fn dispatch_worker_is_live_or_unclaimed(store: &DispatchStore, job_id: &str) -> bool {
+    match store.read_pid(job_id) {
+        Ok(Some(pid)) => runner::worker_process_alive(pid, job_id),
+        _ => true,
+    }
 }
 
 pub(crate) async fn run_worker(job_id: String) -> Result<()> {

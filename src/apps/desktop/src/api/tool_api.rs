@@ -429,7 +429,9 @@ pub async fn submit_user_answers(
                 tool_id, error
             );
             error
-        })
+        })?;
+    crate::fleet::refresh_local_now().await;
+    Ok(())
 }
 
 fn desktop_user_answers_error_message(message: String) -> String {

@@ -4000,21 +4000,15 @@ impl SessionManager {
         }
     }
 
-    /// Update session state
-    /// Clears a recoverable in-memory `SessionState::Error` back to `Idle`
-    /// without bumping activity timestamps or rewriting disk metadata (used
-    /// when a user acknowledges a session's unread failed turn).
+    /// Clears an in-memory `SessionState::Error` back to `Idle` without bumping
+    /// activity timestamps or rewriting disk metadata (used when a user
+    /// acknowledges a session's failed turn; the failure remains durably
+    /// recorded in the persisted turn transcript and `last_turn`).
     pub fn clear_recoverable_error_state(&self, session_id: &str) -> bool {
         let Some(mut session) = self.sessions.get_mut(session_id) else {
             return false;
         };
-        if matches!(
-            session.state,
-            SessionState::Error {
-                recoverable: true,
-                ..
-            }
-        ) {
+        if matches!(session.state, SessionState::Error { .. }) {
             session.state = SessionState::Idle;
             true
         } else {
@@ -7771,6 +7765,15 @@ impl SessionManager {
         } else {
             session.config.tool_presentation_mode
         };
+        let previous_session_snapshot = self.sessions.get(session_id).map(|session| {
+            (
+                session.config.tool_presentation_mode,
+                session.last_user_dialog_agent_type.clone(),
+                session.state.clone(),
+                session.updated_at,
+                session.last_activity_at,
+            )
+        });
         if let Some(mut session) = self.sessions.get_mut(session_id) {
             session.config.tool_presentation_mode = presentation;
             session.dialog_turn_ids.push(turn_id.clone());
@@ -7783,11 +7786,6 @@ impl SessionManager {
             };
             session.updated_at = SystemTime::now();
             session.last_activity_at = SystemTime::now();
-        }
-
-        for message in context_messages {
-            self.context_store
-                .add_message(session_id, message.with_turn_id(turn_id.clone()));
         }
 
         let turn_data = DialogTurnData::new_with_kind(
@@ -7814,18 +7812,46 @@ impl SessionManager {
             // Clone the session data out of the DashMap guard before awaiting I/O.
             let session_snapshot = self.sessions.get(session_id).map(|s| s.clone());
             // Ref guard released -- DashMap shard lock is free.
-            if let Some(session) = session_snapshot {
-                self.records.save_session(&workspace_path, &session).await?;
+            let persist_result: OpenBitFunResult<()> = async {
+                if let Some(session) = session_snapshot {
+                    self.records.save_session(&workspace_path, &session).await?;
+                }
+                self.records
+                    .save_dialog_turn(&workspace_path, &turn_data)
+                    .await?;
+                Ok(())
             }
-            self.records
-                .save_dialog_turn(&workspace_path, &turn_data)
-                .await?;
+            .await;
+            if let Err(error) = persist_result {
+                if let Some((prev_mode, prev_agent, prev_state, prev_updated, prev_active)) =
+                    previous_session_snapshot
+                {
+                    if let Some(mut session) = self.sessions.get_mut(session_id) {
+                        session.config.tool_presentation_mode = prev_mode;
+                        if session.dialog_turn_ids.last().map(String::as_str)
+                            == Some(turn_id.as_str())
+                        {
+                            session.dialog_turn_ids.pop();
+                        }
+                        session.last_user_dialog_agent_type = prev_agent;
+                        session.state = prev_state;
+                        session.updated_at = prev_updated;
+                        session.last_activity_at = prev_active;
+                    }
+                }
+                return Err(error);
+            }
         } else {
             self.transient_turns
                 .entry(session_id.to_string())
                 .or_default()
                 .turns
                 .push(turn_data);
+        }
+
+        for message in context_messages {
+            self.context_store
+                .add_message(session_id, message.with_turn_id(turn_id.clone()));
         }
 
         self.persist_context_snapshot_for_turn_best_effort(session_id, turn_index, "turn_started")

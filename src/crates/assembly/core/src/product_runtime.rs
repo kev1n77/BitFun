@@ -363,6 +363,7 @@ pub struct ExternalPermissionRequest {
     pub project_path: Option<String>,
     pub project_id: String,
     pub session_id: String,
+    pub dialog_turn_id: Option<String>,
     pub agent_id: String,
     pub action: String,
     pub resources: Vec<String>,
@@ -411,7 +412,7 @@ pub async fn register_external_permission_request(
 ) -> Result<ExternalPermissionRegistration, String> {
     let manager = core_permission_request_manager()?;
     let request_id = request.request_id.clone();
-    let dialog_turn_id = request.session_id.clone();
+    let dialog_turn_id = request.dialog_turn_id;
     let port_request = openbitfun_runtime_ports::PermissionRequest {
         request_id: request_id.clone(),
         round_id: format!("ext-perm-{request_id}"),
@@ -431,10 +432,16 @@ pub async fn register_external_permission_request(
         delegation: None,
         display_metadata: request.display_metadata,
     };
-    let mut pending_list = manager
-        .register_batch_for_turn(vec![port_request], dialog_turn_id)
-        .await
-        .map_err(|error| error.to_string())?;
+    let mut pending_list = match dialog_turn_id {
+        Some(turn_id) => manager
+            .register_batch_for_turn(vec![port_request], turn_id)
+            .await
+            .map_err(|error| error.to_string())?,
+        None => manager
+            .register_batch(vec![port_request])
+            .await
+            .map_err(|error| error.to_string())?,
+    };
     let pending = pending_list
         .pop()
         .ok_or_else(|| "Permission manager returned no receiver".to_string())?;
@@ -443,6 +450,28 @@ pub async fn register_external_permission_request(
         request_id,
         pending: Some(pending),
     })
+}
+
+type ExternalSessionExecutionProbe = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
+
+static EXTERNAL_SESSION_EXECUTION_PROBE: std::sync::RwLock<Option<ExternalSessionExecutionProbe>> =
+    std::sync::RwLock::new(None);
+
+/// Registers an observational probe for external session runtimes (such as ACP)
+/// so session activity and fleet digests project live running turns instead of
+/// reporting them as idle.
+pub fn register_external_session_execution_probe(probe: ExternalSessionExecutionProbe) {
+    *EXTERNAL_SESSION_EXECUTION_PROBE
+        .write()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(probe);
+}
+
+fn external_session_running_turn_id(session_id: &str) -> Option<String> {
+    let probe = EXTERNAL_SESSION_EXECUTION_PROBE
+        .read()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()?;
+    probe(session_id)
 }
 
 /// Lists pending permission requests for `session_id` as `(request_id, agent_id, action, resources)`.
@@ -2095,6 +2124,7 @@ impl CoreAgentRuntimeCompatibility {
                     let live = matches!(manager.get_session_state(&metadata.session_id),
                         Some(SessionState::Processing { .. } | SessionState::Error { .. }))
                         || self.scheduler.is_session_busy_or_queued(&metadata.session_id)
+                        || external_session_running_turn_id(&metadata.session_id).is_some()
                         || approvals.contains_key(&metadata.session_id)
                         || questions.contains_key(&metadata.session_id);
                     if native && !live && metadata.needs_last_turn_backfill() {
@@ -2128,10 +2158,12 @@ impl CoreAgentRuntimeCompatibility {
                 .into_iter()
                 .map(|metadata| {
                     let state = manager.get_session_state(&metadata.session_id);
+                    let external_turn_id = external_session_running_turn_id(&metadata.session_id);
                     let (execution, active_turn_id) = match state {
                         Some(SessionState::Processing {
                             current_turn_id, ..
                         }) => ("running", Some(current_turn_id)),
+                        _ if external_turn_id.is_some() => ("running", external_turn_id),
                         _ if self.scheduler.queue_depth(&metadata.session_id) > 0 => {
                             ("queued", None)
                         }
@@ -2354,15 +2386,27 @@ impl CoreAgentRuntimeCompatibility {
     ) -> OpenBitFunResult<bool> {
         validate_persisted_session_id(session_id)?;
         let mut metadata_changed = false;
+        let mut seen_covers_latest = seen_through_ms.is_none();
         self.persistence
             .update_session_metadata(workspace_path, session_id, |current| {
                 metadata_changed = crate::agentic::session_policy::acknowledge_session_unread(
                     current,
                     seen_through_ms,
                 );
+                if let Some(seen) = seen_through_ms {
+                    let latest_ms = current
+                        .last_turn
+                        .as_ref()
+                        .and_then(|turn| turn.end_time)
+                        .or(current.last_finished_at)
+                        .unwrap_or(0);
+                    if seen >= latest_ms {
+                        seen_covers_latest = true;
+                    }
+                }
             })
             .await?;
-        let state_cleared = if metadata_changed || seen_through_ms.is_none() {
+        let state_cleared = if metadata_changed || seen_covers_latest {
             self.coordinator
                 .get_session_manager()
                 .clear_recoverable_error_state(session_id)

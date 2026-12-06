@@ -58,13 +58,19 @@ import {
   queueForSession,
 } from "./queueStore";
 import type { SessionReferenceDraft } from "./sessionReferences";
-import { markSessionFailed, markSessionSeen } from "./sessionStatusStore";
+import {
+  clearSessionFailed,
+  forgetSessionStatus,
+  markSessionFailed,
+  markSessionSeenIfViewing,
+} from "./sessionStatusStore";
 import { clearPermissionsForSession } from "./permissionStore";
 import { clearPromptSuggestion, setPromptSuggestion } from "./promptSuggestionStore";
 import { clearQuestionsForSession, dropQuestionByToolId } from "./userQuestionStore";
 import {
   activeSessionDevice,
   activeSessionId,
+  activeSessionKey,
   activeWorkspaceId,
   bindPendingTurnId,
   clearPendingTurn,
@@ -75,6 +81,7 @@ import {
   onRunningTurnSnapshot,
   onSecondaryRunningTurnSnapshot,
   onSecondarySessionSwitch,
+  onSecondaryStreamCleared,
   onSessionSwitch,
   onSplitPaneTransfer,
   onSplitPaneTransferSettled,
@@ -87,6 +94,7 @@ import {
   runningTurns,
   secondarySessionDevice,
   secondarySessionId,
+  secondarySessionKey,
   secondaryWorkspaceId,
   sessionKey,
   sessionTurns,
@@ -993,13 +1001,27 @@ export function resetParkedTurns(): void {
   parkedTurns.clear();
 }
 
-export function resetLiveTurn(): void {
+export function resetLiveTurn(sessionKeyToClear?: string): void {
   batch(() => {
     clearSlotStreams(primarySlot);
     primarySlot.liveTurn.set(null);
   });
-  supersededAttempts.clear();
-  settlingTurns.clear();
+  if (sessionKeyToClear) {
+    settlingTurns.delete(sessionKeyToClear);
+  } else {
+    supersededAttempts.clear();
+    settlingTurns.clear();
+  }
+}
+
+export function resetSecondaryLiveTurn(sessionKeyToClear?: string): void {
+  batch(() => {
+    clearSlotStreams(secondarySlot);
+    secondarySlot.liveTurn.set(null);
+  });
+  if (sessionKeyToClear) {
+    settlingTurns.delete(sessionKeyToClear);
+  }
 }
 
 function parkedTurnFor(sessionId: string, turnId: string | null): ParkedTurn {
@@ -1429,7 +1451,7 @@ async function settleSlotCompletedTurn(
   });
 
   if (!slot.stillViewing(sessionId, origin) || loaded === null || !settled) return;
-  markSessionSeen(sessionId, Date.now(), origin, slot.getWorkspaceId() ?? undefined);
+  markSessionSeenIfViewing(sessionId, undefined, origin, slot.getWorkspaceId() ?? undefined);
   void refreshSessionsSilently();
 }
 
@@ -1445,11 +1467,17 @@ function settleSlotFromView(slot: LivePaneSlot, sessionId: string): void {
   batch(() => {
     clearReviewQueue(key, live.turnId ?? undefined);
     if (slot.pane === 0 && runningTurnId() === live.turnId) runningTurnId.set(null);
+    runningTurns.update(current => {
+      if (current[key] !== live.turnId) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
     clearSlotStreams(slot);
     slot.liveTurn.set(null);
     slot.clearPendingTurn(sessionId, key, live.turnId ?? undefined);
   });
-  markSessionSeen(sessionId, Date.now(), device, slot.getWorkspaceId() ?? undefined);
+  markSessionSeenIfViewing(sessionId, undefined, device, slot.getWorkspaceId() ?? undefined);
 }
 
 export function settleLiveTurnFromView(sessionId: string): void {
@@ -1535,7 +1563,12 @@ function hydrateSlotSnapshot(
       const handler = agentEventHandlers.get(event.eventName);
       if (handler) (handler as (payload: unknown) => void)(event.payload);
     }
-    // Guarantee userText survives even if snapshot omitted DialogTurnStarted.
+    // Guarantee running turn identity and userText survive even if snapshot omitted DialogTurnStarted.
+    const hydratedKey = keyOf(sessionId, device);
+    if (runningTurns()[hydratedKey] !== turnId) {
+      runningTurns.update(current => ({ ...current, [hydratedKey]: turnId }));
+    }
+    slot.setRunningTurnId?.(turnId);
     const hydrated = slot.liveTurn();
     if (hydrated && !hydrated.userText && preservedUserText) {
       batch(() => {
@@ -1866,7 +1899,11 @@ export function subscribeAgentEvents(): void {
   subscribed = true;
 
   onStreamCleared(() => {
-    resetLiveTurn();
+    resetLiveTurn(activeSessionKey() ?? undefined);
+  });
+
+  onSecondaryStreamCleared(() => {
+    resetSecondaryLiveTurn(secondarySessionKey() ?? undefined);
   });
 
   onSessionSwitch((phase, sessionId, key) => {
@@ -2031,6 +2068,7 @@ export function subscribeAgentEvents(): void {
     if (sessionId) {
       turnStarts.set(key, Date.now());
       clearReviewQueue(key);
+      clearSessionFailed(sessionId, eventOrigin);
       runningTurns.update(current => {
         const next = { ...current };
         if (running) next[key] = running;
@@ -2079,7 +2117,7 @@ export function subscribeAgentEvents(): void {
     const rawSession = sessionOf(payload);
     const sessionId = rawSession || activeSessionId() || "";
     const eventTurnId = turnOf(payload);
-    const drainQueue = kind !== "interrupted";
+    const drainQueue = true;
 
     if (rawSession && eventTurnId) {
       recordPlanBuildTurn(
@@ -2098,6 +2136,7 @@ export function subscribeAgentEvents(): void {
     if (sessionId) {
       clearQuestionsForSession(sessionId, eventOrigin);
       clearPermissionsForSession(sessionId, eventOrigin);
+      if (kind === "completed") clearSessionFailed(sessionId, eventOrigin);
     }
 
     const slot = rawSession ? slotForSession(rawSession) : primarySlot;
@@ -2122,11 +2161,9 @@ export function subscribeAgentEvents(): void {
 
     batch(() => {
       slot.setRunningTurnId?.(null);
-      if (kind === "completed") {
-        const currentLive = slot.liveTurn();
-        if (currentLive && (!effectiveTurnId || !currentLive.turnId || currentLive.turnId === effectiveTurnId)) {
-          slot.liveTurn.set({ ...currentLive, settling: true });
-        }
+      const currentLive = slot.liveTurn();
+      if (currentLive && (!effectiveTurnId || !currentLive.turnId || currentLive.turnId === effectiveTurnId)) {
+        slot.liveTurn.set({ ...currentLive, settling: true });
       }
       if (typeof message === "string" && message.trim()) {
         slot.setTurnError(message.trim());
@@ -2183,7 +2220,7 @@ export function subscribeAgentEvents(): void {
       } else if (!slot.getRunningTurnId(key)) {
         void slot.loadTurns(sessionId, { silent: true }).then(loaded => {
           if (loaded !== null && settledTurnId && slot.stillViewing(sessionId, origin)) {
-            markSessionSeen(sessionId, Date.now(), origin, slot.getWorkspaceId() ?? undefined);
+            markSessionSeenIfViewing(sessionId, undefined, origin, slot.getWorkspaceId() ?? undefined);
           }
         });
       }
@@ -2261,6 +2298,13 @@ export function subscribeAgentEvents(): void {
     settlingTurns.delete(key);
     replayFloors.delete(key);
     turnStarts.delete(sessionKey(sessionId, eventOrigin));
+    runningTurns.update(current => {
+      if (!(key in current)) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+    forgetSessionStatus(sessionId, eventOrigin);
     clearPromptSuggestion(sessionId, eventOrigin);
     forgetComposerDraft(sessionKey(sessionId, eventOrigin));
     forgetQueueForSession(sessionId);

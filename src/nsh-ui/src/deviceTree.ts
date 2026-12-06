@@ -281,8 +281,8 @@ function fleetPreviewMark(
   if (live?.kind === "running" || row.status === "running") return "working";
   if (live?.kind === "queued") return "queued";
   const acked = isSessionAcknowledged(row.sessionId, row.lastActivityMs, deviceId);
-  if (live?.kind === "failed") return "failed";
   if (acked) return "idle";
+  if (live?.kind === "failed") return "failed";
   return sessionMarkState(row);
 }
 

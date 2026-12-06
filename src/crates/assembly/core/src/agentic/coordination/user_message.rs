@@ -209,6 +209,19 @@ impl DialogScheduler {
             _ => None,
         }
     }
+
+    /// Any turn currently running on the session that can be stopped, including
+    /// maintenance turns (such as manual compaction) or a turn whose scheduler
+    /// reservation outlived an in-memory `SessionState` transition.
+    pub fn stoppable_dialog_turn_id(&self, session_id: &str) -> Option<String> {
+        if let Some(SessionState::Processing {
+            current_turn_id, ..
+        }) = self.session_manager.get_session_state(session_id)
+        {
+            return Some(current_turn_id);
+        }
+        self.execution.active_turns.turn_id(session_id)
+    }
 }
 
 /// The production target: live facts and the host queue from the scheduler,

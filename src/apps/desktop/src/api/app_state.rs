@@ -151,6 +151,16 @@ impl AppState {
                     ))
                 })?,
         );
+        if let Some(acp_service) = acp_client_service.as_ref() {
+            let weak_acp = Arc::downgrade(acp_service);
+            openbitfun_core::product_runtime::register_external_session_execution_probe(Arc::new(
+                move |session_id| {
+                    weak_acp
+                        .upgrade()
+                        .and_then(|service| service.running_turn_id(session_id))
+                },
+            ));
+        }
 
         let miniapp_manager = Arc::new(MiniAppManager::new(path_manager.clone()));
         initialize_global_miniapp_manager(miniapp_manager.clone());

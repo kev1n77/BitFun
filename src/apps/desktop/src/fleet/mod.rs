@@ -445,6 +445,11 @@ fn digest_producer(
     let host = service.host();
     let app = host.try_state::<crate::api::app_state::AppState>()?;
     let runtime = host.try_state::<crate::runtime::DesktopRuntimeContext>()?;
+    if let Err(error) =
+        runtime.start_permission_event_forwarding(crate::host::HostHandle::new(Arc::clone(host)))
+    {
+        log::debug!("Permission event forwarding unavailable during fleet start: {error}");
+    }
     // The Detached Dispatch mailbox is owned by the CLI runner; the desktop
     // reads it out of process and pokes the digest when it changes.
     let dispatch_prompts = Arc::new(crate::api::dispatch_host::DesktopDispatchPrompts::default());

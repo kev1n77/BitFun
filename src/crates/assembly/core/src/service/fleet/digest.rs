@@ -383,7 +383,7 @@ impl FleetDigestProducer {
         emitter: Option<Arc<dyn EventEmitter>>,
         coalesce: Duration,
     ) -> Arc<Self> {
-        Arc::new(Self {
+        let producer = Arc::new(Self {
             source,
             emitter,
             journal: tokio::sync::Mutex::new(FleetDigestJournal::new(device_id, instance_id)),
@@ -391,7 +391,22 @@ impl FleetDigestProducer {
             wake: Arc::new(Notify::new()),
             worker: Mutex::new(None),
             coalesce,
-        })
+        });
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            let weak = Arc::downgrade(&producer);
+            let mut question_changes =
+                openbitfun_agent_runtime::user_questions::get_user_input_manager()
+                    .subscribe_changes();
+            runtime.spawn(async move {
+                while question_changes.changed().await.is_ok() {
+                    let Some(producer) = weak.upgrade() else {
+                        break;
+                    };
+                    producer.notify_changed();
+                }
+            });
+        }
+        producer
     }
 
     /// The current digest revision.
@@ -545,6 +560,7 @@ pub fn is_digest_relevant_event(event: &str) -> bool {
         "user-question",
         "user_question",
         "dispatch",
+        "backend-event-toolawaitinguserinput",
     ];
     if event.starts_with(FLEET_EVENT_PREFIX) {
         return false;
@@ -1005,10 +1021,12 @@ impl CoreFleetDigestSource {
                 ));
             }
         }
+        let mut waiting_dispatch_sessions = std::collections::HashSet::<String>::new();
         if let Some(dispatch) = self.dispatch.as_ref() {
             match dispatch.pending_dispatch_prompts() {
                 Ok(prompts) => {
                     for prompt in &prompts {
+                        waiting_dispatch_sessions.insert(prompt.session_id.clone());
                         let path = prompt.workspace_path.replace('\\', "/");
                         let workspace_id = snapshot
                             .workspaces
@@ -1024,6 +1042,7 @@ impl CoreFleetDigestSource {
             match dispatch.pending_dispatch_questions() {
                 Ok(questions) => {
                     for question in &questions {
+                        waiting_dispatch_sessions.insert(question.session_id.clone());
                         let path = question.workspace_path.replace('\\', "/");
                         let workspace_id = snapshot
                             .workspaces
@@ -1037,6 +1056,14 @@ impl CoreFleetDigestSource {
                     }
                 }
                 Err(error) => log::debug!("Fleet digest without dispatch questions: {error}"),
+            }
+        }
+        if !waiting_dispatch_sessions.is_empty() {
+            for session in &mut snapshot.sessions {
+                if waiting_dispatch_sessions.contains(&session.session_id) {
+                    session.status = FleetSessionStatus::Waiting;
+                    session.needs_attention = true;
+                }
             }
         }
         Ok(snapshot)

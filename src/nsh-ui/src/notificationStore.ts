@@ -126,7 +126,13 @@ function onTurnEnded(payload: TurnEndPayload | null | undefined, failed: boolean
       })
     : tr(failed ? "shell.notify.turnFailedFallback" : "shell.notify.turnDoneFallback");
   addNotification({ kind: failed ? "turn-failed" : "turn-completed", title, body, sessionId });
-  if (watching) markSessionNotificationsRead(sessionId);
+  if (watching) {
+    void isWindowFocused()
+      .then(focused => {
+        if (focused) markSessionNotificationsRead(sessionId);
+      })
+      .catch(() => undefined);
+  }
   void sendSystemNotification("app.notifications.dialog_completion_notify", title, body);
 }
 

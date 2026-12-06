@@ -93,6 +93,13 @@ impl Tool for AcpAgentTool {
         false
     }
 
+    /// `prompt_agent` applies its own optional `timeout_seconds` contract and
+    /// detaches/cancels pending permissions on timeout, so `ToolPipeline` must
+    /// not drop the future with a generic fixed deadline.
+    fn manages_own_execution_timeout(&self) -> bool {
+        true
+    }
+
     /// ACP clients are spawned on the host that runs this process and
     /// `call_impl` never forwards a remote connection id, so the tool cannot
     /// serve a remote workspace session.
@@ -152,9 +159,16 @@ impl Tool for AcpAgentTool {
             .get("timeout_seconds")
             .and_then(|value| value.as_u64());
 
-        let response = self
-            .service
-            .prompt_agent(
+        let cancel_workspace_path = workspace_path.clone();
+        let cancel_session_id = openbitfun_session_id.clone();
+        let wait_cancelled = async {
+            match context.cancellation_token() {
+                Some(token) => token.cancelled().await,
+                None => std::future::pending::<()>().await,
+            }
+        };
+        let response = tokio::select! {
+            result = self.service.prompt_agent(
                 &self.client_id,
                 prompt,
                 workspace_path,
@@ -162,8 +176,26 @@ impl Tool for AcpAgentTool {
                 openbitfun_session_id,
                 None,
                 timeout_seconds,
-            )
-            .await?;
+            ) => result?,
+            _ = wait_cancelled => {
+                let _ = self
+                    .service
+                    .cancel_agent_session(
+                        &self.client_id,
+                        cancel_workspace_path,
+                        cancel_session_id.clone(),
+                        None,
+                    )
+                    .await;
+                let _ = self
+                    .service
+                    .cancel_openbitfun_session(&cancel_session_id)
+                    .await;
+                return Err(OpenBitFunError::Cancelled(
+                    "ACP tool execution cancelled".to_string(),
+                ));
+            }
+        };
 
         Ok(vec![build_acp_external_agent_tool_result(
             &self.client_id,

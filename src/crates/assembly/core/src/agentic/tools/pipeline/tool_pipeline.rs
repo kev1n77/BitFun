@@ -2909,6 +2909,38 @@ impl ToolPipeline {
             .as_ref()
             .map(CancellationToken::child_token)
             .unwrap_or_default();
+        if cancellation_token.is_cancelled() || tool_task_state_kind(&task.state).is_terminal() {
+            if let Some(PermissionExecutionPlan::Awaiting(receivers)) =
+                self.permission_plans.lock().await.remove(&tool_id)
+            {
+                self.cancel_permission_request_ids(
+                    receivers
+                        .into_iter()
+                        .map(|pending| pending.request_id().to_string())
+                        .collect(),
+                    "Tool was cancelled before execution".to_string(),
+                )
+                .await;
+            }
+            if !tool_task_state_kind(&task.state).is_terminal() {
+                self.state_manager
+                    .update_state(
+                        &tool_id,
+                        ToolExecutionState::Cancelled {
+                            reason: "Tool was cancelled before execution".to_string(),
+                            duration_ms: Some(elapsed_ms_u64(start_time)),
+                            queue_wait_ms: Some(queue_wait_ms),
+                            preflight_ms: Some(0),
+                            confirmation_wait_ms: Some(0),
+                            execution_ms: None,
+                        },
+                    )
+                    .await;
+            }
+            return Err(OpenBitFunError::Cancelled(
+                "Tool was cancelled before execution".to_string(),
+            ));
+        }
         let tool_context = self.build_tool_use_context(&task, cancellation_token.clone());
         let tool = match self.admitted_tool(&task, &tool_context).await {
             Ok(tool) => tool,
@@ -3830,7 +3862,7 @@ impl ToolPipeline {
             return Ok(());
         }
 
-        // 1. Trigger cancellation token
+        // 1. Trigger cancellation token and retire any pre-registered permission plan
         if self.cancellation_tokens.cancel(tool_id) {
             debug!("Cancellation token triggered: tool_id={}", tool_id);
         } else {
@@ -3838,6 +3870,18 @@ impl ToolPipeline {
                 "Cancellation token not found (tool may have completed): tool_id={}",
                 tool_id
             );
+        }
+        if let Some(PermissionExecutionPlan::Awaiting(receivers)) =
+            self.permission_plans.lock().await.remove(tool_id)
+        {
+            self.cancel_permission_request_ids(
+                receivers
+                    .into_iter()
+                    .map(|pending| pending.request_id().to_string())
+                    .collect(),
+                reason.clone(),
+            )
+            .await;
         }
 
         // 2. Update state to cancelled
@@ -3860,6 +3904,38 @@ impl ToolPipeline {
             tool_id, reason
         );
         Ok(())
+    }
+
+    pub async fn cancel_turn_permissions(
+        &self,
+        session_id: &str,
+        dialog_turn_id: &str,
+        reason: &str,
+    ) {
+        let Some(manager) = &self.permission_request_manager else {
+            return;
+        };
+        if let Err(error) = manager
+            .cancel_turn(session_id, dialog_turn_id, reason)
+            .await
+        {
+            warn!(
+                "Failed to cancel pending turn permissions: session_id={}, dialog_turn_id={}, error={}",
+                session_id, dialog_turn_id, error
+            );
+        }
+    }
+
+    pub async fn cancel_session_permissions(&self, session_id: &str, reason: &str) {
+        let Some(manager) = &self.permission_request_manager else {
+            return;
+        };
+        if let Err(error) = manager.cancel_session(session_id, reason).await {
+            warn!(
+                "Failed to cancel pending session permissions: session_id={}, error={}",
+                session_id, error
+            );
+        }
     }
 
     /// User approval edits reuse the tool's validation and policy owner before execution.

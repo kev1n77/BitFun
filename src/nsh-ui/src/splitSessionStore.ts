@@ -41,7 +41,7 @@ import { noteTranscriptSource } from "./toolDetailStore";
 import { reconcilePlanBuildTurns } from "./planBuildStore";
 import { clearPermissionsForSession } from "./permissionStore";
 import { clearPromptSuggestion, hydratePromptSuggestionFromTranscript } from "./promptSuggestionStore";
-import { markSessionSeen } from "./sessionStatusStore";
+import { markSessionSeen, markSessionSeenIfViewing } from "./sessionStatusStore";
 import { mergeSessionReferences, sessionReferenceKey, type SessionReferenceCandidate, type SessionReferenceDraft } from "./sessionReferences";
 import { ensureRemoteConnected } from "./sshRemoteStore";
 import {
@@ -54,6 +54,7 @@ import {
   auxPaneOpen,
   agentTypeOf,
   chosenAgentType,
+  clearSecondaryStreamedText,
   createClientTurnId,
   deviceContext,
   deviceOfSession,
@@ -61,6 +62,7 @@ import {
   focusedPane,
   isSessionArchived,
   refreshCreatedSessionRow,
+  refreshSessionsSilently,
   notifySecondaryRunningTurn,
   notifySecondarySessionSwitch,
   notifySessionCreated,
@@ -361,7 +363,7 @@ export function selectSecondarySession(
   sessionId: string,
   deviceId?: string,
   workspaceId?: string | null,
-  options?: { freshlyCreated?: boolean },
+  options?: { freshlyCreated?: boolean; autoSelected?: boolean },
 ): void {
   const device = fleetActive() ? (deviceId ?? deviceOfSession(sessionId)) : "";
   const nextKey = `${device}/${sessionId}`;
@@ -408,12 +410,12 @@ export function selectSecondarySession(
   const secondaryWs = secondaryWorkspaceRecord();
   if (secondaryWs) void ensureRemoteConnected(secondaryWs);
   if (freshlyCreated) return;
-  markSessionSeen(
-    sessionId,
-    sessionLastActivityMs(row) ?? fleetRow?.lastActivityMs,
-    device,
-    resolvedWs ?? undefined,
-  );
+  const seenActivity = sessionLastActivityMs(row) ?? fleetRow?.lastActivityMs;
+  if (options?.autoSelected) {
+    markSessionSeenIfViewing(sessionId, seenActivity, device, resolvedWs ?? undefined);
+  } else {
+    markSessionSeen(sessionId, seenActivity, device, resolvedWs ?? undefined);
+  }
   const sameSessionWithHistory =
     prevKey === nextKey &&
     Boolean(secondaryTranscriptCursor && secondaryTranscriptCursor.sessionKey === nextKey) &&
@@ -453,7 +455,7 @@ export function openSplitPane(target?: {
   }
   const candidate = pickDefaultSecondarySession();
   if (candidate) {
-    selectSecondarySession(candidate.sessionId, candidate.deviceId, candidate.workspaceId);
+    selectSecondarySession(candidate.sessionId, candidate.deviceId, candidate.workspaceId, { autoSelected: true });
     return;
   }
   if (sideQuestionOpen()) {
@@ -819,6 +821,22 @@ export async function loadSecondaryTurns(
       });
       if (view.runningTurn?.activeTurnId) {
         notifySecondaryRunningTurn(sessionId, device, view.runningTurn);
+      } else {
+        const staleTurn = runningTurns()[key];
+        const pending = secondaryPendingTurnState();
+        const optimisticStart =
+          pending &&
+          pending.sessionId === sessionId &&
+          (!pending.sessionKey || pending.sessionKey === key) &&
+          (!pending.turnId || pending.turnId === staleTurn);
+        if (staleTurn && !optimisticStart) {
+          runningTurns.update(current => {
+            if (current[key] !== staleTurn) return current;
+            const next = { ...current };
+            delete next[key];
+            return next;
+          });
+        }
       }
       if (
         ((view.mode === "full" && view.hasEarlier) || (view.mode === "after" && secondaryTranscriptHasEarlier())) &&
@@ -975,33 +993,53 @@ export async function sendSecondaryTurn(
   return outcome;
 }
 
-export async function stopSecondaryTurn(): Promise<void> {
-  const sessionId = secondarySessionId();
-  const turnId = secondaryRunningTurnId();
-  const key = secondarySessionKey();
-  if (!sessionId || !turnId || !key) return;
-  const device = secondarySessionDevice();
+export const stoppingSecondaryTurn = signal<boolean>(false);
 
-  await runStep(async () => {
-    await invokeCommand<{ turnId: string; method: string }>(
-      "stop_dialog_turn",
-      { sessionId, dialogTurnId: turnId },
-      secondaryRouteOptions(device),
-    );
-    if (runningTurns()[key] && runningTurns()[key] !== turnId) return;
-    clearQuestionsForSession(sessionId, device);
-    clearPermissionsForSession(sessionId, device);
-    runningTurns.update(current => {
-      if (current[key] !== turnId) return current;
-      const next = { ...current };
-      delete next[key];
-      return next;
+export async function stopSecondaryTurn(): Promise<void> {
+  if (stoppingSecondaryTurn()) return;
+  const sessionId = secondarySessionId();
+  const key = secondarySessionKey();
+  if (!sessionId || !key) return;
+  const device = secondarySessionDevice();
+  const fleetRunning = fleetActive() && fleetSessionRow(device, sessionId)?.status === "running";
+  const turnId = secondaryRunningTurnId() ?? runningTurns()[key] ?? null;
+  if (!turnId && !fleetRunning) return;
+
+  stoppingSecondaryTurn.set(true);
+  try {
+    await runStep(async () => {
+      try {
+        await invokeCommand<{ turnId: string; method: string }>(
+          "stop_dialog_turn",
+          { sessionId, ...(turnId ? { dialogTurnId: turnId } : {}) },
+          secondaryRouteOptions(device),
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error ?? "");
+        if (!/no running turn to stop/i.test(message)) throw error;
+      }
+      if (turnId && runningTurns()[key] && runningTurns()[key] !== turnId) return;
+      clearQuestionsForSession(sessionId, device);
+      clearPermissionsForSession(sessionId, device);
+      runningTurns.update(current => {
+        if (turnId && current[key] !== turnId) return current;
+        if (!(key in current)) return current;
+        const next = { ...current };
+        delete next[key];
+        return next;
+      });
+      void refreshSessionsSilently();
+      if (secondarySessionKey() !== key) return;
+      void loadSecondaryTurns(sessionId, { silent: true }).then(loaded => {
+        if (loaded && secondarySessionKey() === key) {
+          clearSecondaryStreamedText();
+          clearSecondaryPendingTurn(sessionId, key, turnId ?? undefined);
+        }
+      });
     });
-    if (secondarySessionKey() !== key) return;
-    void loadSecondaryTurns(sessionId, { silent: true }).then(loaded => {
-      if (loaded && secondarySessionKey() === key) clearSecondaryPendingTurn(sessionId, key, turnId);
-    });
-  });
+  } finally {
+    stoppingSecondaryTurn.set(false);
+  }
 }
 
 export async function createSecondarySession(

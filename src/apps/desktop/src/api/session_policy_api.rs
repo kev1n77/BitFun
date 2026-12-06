@@ -672,7 +672,14 @@ pub async fn stop_dialog_turn(
         return Err("session_id is required".to_string());
     }
     let turn_id = trimmed(request.dialog_turn_id)
-        .or_else(|| scheduler.active_dialog_turn_id(&session_id))
+        .or_else(|| scheduler.stoppable_dialog_turn_id(&session_id))
+        .or_else(|| {
+            app_state
+                .acp_client_service
+                .as_ref()
+                .and_then(|service| service.execution_snapshot(&session_id))
+                .and_then(|snapshot| snapshot.projection.active_turn_id)
+        })
         .ok_or_else(|| format!("No running turn to stop for session: {session_id}"))?;
 
     if let Some(acp_client_service) = app_state.acp_client_service.as_ref() {

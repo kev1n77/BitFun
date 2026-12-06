@@ -506,6 +506,12 @@ impl AcpExecutions {
         }
     }
 
+    pub(super) fn running_turn_id(&self, session: &str) -> Option<String> {
+        let state = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let execution = state.sessions.get(session)?;
+        execution.running.then(|| execution.turn_id.clone())
+    }
+
     pub(super) fn snapshot(&self, session: &str) -> Option<AcpExecutionSnapshot> {
         let state = self.0.lock().unwrap_or_else(|e| e.into_inner());
         let execution = state.sessions.get(session)?;

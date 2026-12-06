@@ -433,6 +433,15 @@ impl CancellationEffects<QueuedTurn> for DialogScheduler {
             .map_err(|error| error.to_string())
     }
 
+    fn session_matches_active_turn(&self, session_id: &str, turn_id: &str) -> bool {
+        matches!(
+            self.session_manager.get_session_state(session_id),
+            Some(SessionState::Processing {
+                current_turn_id, ..
+            }) if current_turn_id == turn_id
+        )
+    }
+
     async fn abandon_interrupted(&self, session_id: &str, turn_id: &str) -> Result<(), String> {
         if self
             .session_manager
