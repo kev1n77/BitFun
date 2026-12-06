@@ -82,10 +82,10 @@ export const MOTION_SPRING_SNAPPY = {
   mass: 1,
 } as const;
 
-/** Critically damped spring for accordion / thinking / tool-card height disclosures (~200ms settle, zero overshoot). */
+/** Critically damped spring for accordion / thinking / tool-card height disclosures (~250ms settle, zero overshoot). */
 export const MOTION_SPRING_DISCLOSURE = {
-  stiffness: 460,
-  damping: 42,
+  stiffness: 360,
+  damping: 34,
   mass: 1,
 } as const;
 
@@ -172,14 +172,14 @@ export const MOTION_DURATION = {
   instant: 80,
   fast: 140,
   reducedFade: REDUCED_MOTION_FADE_MS,
-  popover: 160,
+  popover: 200,
   menuIn: 240,
   menuInMobile: 360,
-  menuOut: 150,
-  drawerOut: 180,
+  menuOut: 170,
+  drawerOut: 220,
   base: 200,
   contentSwap: 200,
-  drawerIn: 220,
+  drawerIn: 280,
   sheetInDesktop: 240,
   sheetOutDesktop: 160,
   sheetInMobile: 420,
@@ -409,27 +409,27 @@ export function popupMenuTransform(
   placement: Placement = "bottom",
 ): ViewStyle["transform"] | undefined {
   if (!progress || motionReduced()) return undefined;
-  const scale = progress.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] });
+  const scale = progress.interpolate({ inputRange: [0, 1], outputRange: [0.90, 1] });
   if (placement === "top") {
     return [
-      { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) },
+      { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
       { scale },
     ];
   }
   if (placement === "left") {
     return [
-      { translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) },
+      { translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
       { scale },
     ];
   }
   if (placement === "right") {
     return [
-      { translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-6, 0] }) },
+      { translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) },
       { scale },
     ];
   }
   return [
-    { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [-6, 0] }) },
+    { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) },
     { scale },
   ];
 }
@@ -605,8 +605,8 @@ export function SelectionCapsule(props: {
   mode?: "pill" | "underline";
 }) {
   const mode = () => props.mode ?? "pill";
-  const capsuleRef = signal<ViewRef | null>(null);
   const displayedBox = signal<CapsuleFrame | null>(null);
+  const scaleX = createAnimatedValue(1);
   const scaleY = createAnimatedValue(1);
   const slideX = createAnimatedValue(0);
   const opacity = createAnimatedValue(1);
@@ -614,16 +614,11 @@ export function SelectionCapsule(props: {
   let committedValue: string | null = null;
   let runSeq = 0;
   let inPhase1 = false;
-  let phase2Timer: ReturnType<typeof setTimeout> | null = null;
   let activeAnim: CompositeAnimation | null = null;
 
   const stopFlight = () => {
     runSeq += 1;
     inPhase1 = false;
-    if (phase2Timer !== null) {
-      clearTimeout(phase2Timer);
-      phase2Timer = null;
-    }
     activeAnim?.stop();
     activeAnim = null;
   };
@@ -632,6 +627,12 @@ export function SelectionCapsule(props: {
 
   effect(() => {
     const nextValue = props.value();
+    if (!nextValue) {
+      stopFlight();
+      committedValue = null;
+      displayedBox.set(null);
+      return;
+    }
     const allFrames = props.frames();
     const target = allFrames[nextValue] ?? null;
 
@@ -643,9 +644,8 @@ export function SelectionCapsule(props: {
     const sameSelection = committedValue === nextValue;
     committedValue = nextValue;
 
-    // A newly selected tab often bolds its label 1 frame after selection,
-    // shifting its measured frame by 1-3 px while Phase 1 is still stretching.
-    // Let Phase 1 complete; Phase 2 already reads the updated target frame.
+    // A newly selected tab may shift its measured frame by 1-3 px while Phase 1
+    // is stretching. Let Phase 1 finish; Phase 2 reads the updated target frame.
     if (sameSelection && inPhase1) {
       return;
     }
@@ -653,6 +653,7 @@ export function SelectionCapsule(props: {
     // Initial mount, window resize, or locale width change -> static snap (Spec §4).
     if (!currentBox || sameSelection || motionReduced() || isHeadlessMotionSync()) {
       stopFlight();
+      scaleX.set(1);
       scaleY.set(1);
       slideX.set(0);
       opacity.set(1);
@@ -674,50 +675,65 @@ export function SelectionCapsule(props: {
 
     if (sameRow) {
       inPhase1 = true;
-      slideX.set(0);
+      const fromCenter = from.x + from.width / 2;
+      const targetCenter = target.x + target.width / 2;
+      const startTx = fromCenter - targetCenter;
+      const startSx = Math.max(0.2, from.width / target.width);
+
+      // Anchor resting DOM box at target, then match `from` pixel-for-pixel via GPU transform.
+      displayedBox.set(target);
+      slideX.set(startTx);
+      scaleX.set(startSx);
+      scaleY.set(1);
       opacity.set(1);
+
       const totalMs = motionDuration(MOTION_DURATION.capsuleMobile, {
         desktopMs: MOTION_DURATION.capsuleDesktop,
       });
-      const stretchMs = Math.max(70, Math.round(totalMs * 0.36));
-      const bridgeLeft = Math.min(from.x, target.x);
-      const bridgeRight = Math.max(from.x + from.width, target.x + target.width);
+      const stretchMs = Math.max(85, Math.round(totalMs * 0.34));
+      const midTx = startTx * 0.42;
+      const stretchSx = Math.min(1.26, Math.max(startSx, 1) * 1.14);
 
-      capsuleRef()?.animateLayout({ type: "easeOut", duration: stretchMs });
-      displayedBox.set({
-        x: bridgeLeft,
-        y: target.y,
-        width: bridgeRight - bridgeLeft,
-        height: target.height,
-      });
-
-      if (mode() === "pill") {
-        activeAnim = Animated.timing(scaleY, {
-          toValue: 0.85,
+      const phase1Tracks: CompositeAnimation[] = [
+        Animated.timing(slideX, {
+          toValue: midTx,
           duration: stretchMs,
           easing: MOTION_EASE_DRAWER_BEZIER,
-        });
-        void activeAnim.start();
+        }),
+        Animated.timing(scaleX, {
+          toValue: stretchSx,
+          duration: stretchMs,
+          easing: MOTION_EASE_DRAWER_BEZIER,
+        }),
+      ];
+      if (mode() === "pill") {
+        phase1Tracks.push(
+          Animated.timing(scaleY, {
+            toValue: 0.85,
+            duration: stretchMs,
+            easing: MOTION_EASE_DRAWER_BEZIER,
+          }),
+        );
       }
 
-      phase2Timer = setTimeout(() => {
-        phase2Timer = null;
+      activeAnim = Animated.parallel(phase1Tracks);
+      void activeAnim.start(({ finished }) => {
         inPhase1 = false;
-        if (runSeq !== mySeq) return;
+        if (!finished || runSeq !== mySeq) return;
         const latestTarget = untracked(() => props.frames()[nextValue]) ?? target;
-        capsuleRef()?.animateLayout({ type: "spring", stiffness: 480, damping: 42 });
-        displayedBox.set(latestTarget);
+        if (latestTarget !== target) displayedBox.set(latestTarget);
+        const phase2Tracks: CompositeAnimation[] = [
+          Animated.spring(slideX, { toValue: 0, stiffness: 380, damping: 34, mass: 1 }),
+          Animated.spring(scaleX, { toValue: 1, stiffness: 380, damping: 34, mass: 1 }),
+        ];
         if (mode() === "pill") {
-          activeAnim?.stop();
-          activeAnim = Animated.spring(scaleY, {
-            toValue: 1,
-            stiffness: 460,
-            damping: 38,
-            mass: 1,
-          });
-          void activeAnim.start();
+          phase2Tracks.push(
+            Animated.spring(scaleY, { toValue: 1, stiffness: 380, damping: 34, mass: 1 }),
+          );
         }
-      }, stretchMs);
+        activeAnim = Animated.parallel(phase2Tracks);
+        void activeAnim.start();
+      });
       return;
     }
 
@@ -726,6 +742,7 @@ export function SelectionCapsule(props: {
     const movingDown = target.y > from.y;
     const exitOffset = movingDown ? 18 : -18;
     const enterOffset = movingDown ? -18 : 18;
+    scaleX.set(1);
     scaleY.set(1);
     activeAnim = Animated.parallel([
       Animated.timing(slideX, {
@@ -765,7 +782,6 @@ export function SelectionCapsule(props: {
     <If when={displayedBox()}>
       {box => (
         <View
-          ref={el => capsuleRef.set(el)}
           focusable={false}
           accessibilityElementsHidden
           style={[
@@ -778,7 +794,7 @@ export function SelectionCapsule(props: {
                   width: box().width,
                   height: 2,
                   opacity,
-                  transform: [{ translateX: slideX }],
+                  transform: [{ translateX: slideX }, { scaleX }],
                 }
               : {
                   pointerEvents: "none",
@@ -788,7 +804,7 @@ export function SelectionCapsule(props: {
                   width: box().width,
                   height: box().height,
                   opacity,
-                  transform: [{ translateX: slideX }, { scaleY }],
+                  transform: [{ translateX: slideX }, { scaleX }, { scaleY }],
                 },
             props.style(),
           ]}
@@ -874,7 +890,12 @@ export function createSheetMotion(options: SheetMotionOptions) {
   effect(() => {
     const isOpen = options.open();
     if (isOpen) {
-      if (!untracked(present)) present.set(true);
+      const wasPresent = untracked(present);
+      if (!wasPresent) {
+        stopAnim();
+        progress.set(0);
+        present.set(true);
+      }
       if (dragging) return;
       const edge = untracked(options.edge);
       const enterMs = motionReduced()
@@ -1029,28 +1050,30 @@ export function createSheetMotion(options: SheetMotionOptions) {
   };
 }
 
+export function dockedPaneEnterSpec(edge: "left" | "right" | "bottom"): MotionSpec {
+  if (motionReduced()) {
+    return reducedOpacitySpec(0, 1, REDUCED_MOTION_FADE_MS);
+  }
+  const keyframes: MotionSpec["keyframes"] =
+    edge === "bottom"
+      ? { opacity: [0, 1], translateY: [44, 0] }
+      : edge === "left"
+        ? { opacity: [0, 1], translateX: [-44, 0] }
+        : { opacity: [0, 1], translateX: [44, 0] };
+  return {
+    keyframes,
+    duration: motionDuration(340, { desktopMs: 260 }),
+    easing: MOTION_EASE_DRAWER_BEZIER,
+  };
+}
+
 /**
  * In-panel glide for docked inspector panes (`AuxPane`) so the docked width
  * slot settles immediately without layout-width reflow while content glides in
  * cleanly from its docked edge (`left`, `right`, or `bottom`).
  */
 export function dockedPaneEnterMotion(edge: "left" | "right" | "bottom"): Motion {
-  if (motionReduced()) {
-    return createMotion({ enter: reducedOpacitySpec(0, 1, REDUCED_MOTION_FADE_MS) });
-  }
-  const keyframes: MotionSpec["keyframes"] =
-    edge === "bottom"
-      ? { opacity: [0, 1], translateY: [18, 0] }
-      : edge === "left"
-        ? { opacity: [0, 1], translateX: [-20, 0] }
-        : { opacity: [0, 1], translateX: [20, 0] };
-  return createMotion({
-    enter: {
-      keyframes,
-      duration: motionDuration(320, { desktopMs: MOTION_DURATION.drawerIn }),
-      easing: MOTION_EASE_DRAWER_BEZIER,
-    },
-  });
+  return createMotion({ enter: dockedPaneEnterSpec(edge) });
 }
 
 /** The card settles into place while the native dialog layer fades. */
@@ -1711,17 +1734,17 @@ export function SmoothDisclosure(props: {
           void contentMotion.play(reducedOpacitySpec(isOpen ? 0 : 1, isOpen ? 1 : 0, REDUCED_MOTION_FADE_MS));
         } else if (isOpen) {
           void contentMotion.play({
-            keyframes: { opacity: [0, 1], translateY: [-3, 0] },
-            delay: 65,
-            duration: 150,
-            easing: MOTION_EASE_STANDARD_BEZIER,
+            keyframes: { opacity: [0, 1], translateY: [-8, 0] },
+            delay: 30,
+            duration: 200,
+            easing: MOTION_EASE_DRAWER_BEZIER,
           });
         } else {
           // Dissolve inner content & rail slightly faster than the height spring
           // settles so no stray vertical border peeks out at the end of collapse.
           void contentMotion.play({
             keyframes: { opacity: [1, 0] },
-            duration: 100,
+            duration: 130,
             easing: MOTION_EASE_STANDARD_BEZIER,
           });
         }
@@ -1810,16 +1833,17 @@ export function SmoothSwap(props: {
         const shouldAnimate = !(props.skipInitial && mountCount === 0);
         mountCount += 1;
         const dir = shouldAnimate ? untracked(() => props.direction?.() ?? 0) : 0;
+        const travel = untracked(compactLayout) ? 64 : 18;
         const motion = !shouldAnimate
           ? null
           : dir !== 0 && !motionReduced()
             ? createMotion({
                 enter: {
                   keyframes: {
-                    opacity: [0, 1],
-                    translateX: [dir * 12, 0],
+                    opacity: [0.35, 1],
+                    translateX: [dir * travel, 0],
                   },
-                  duration: motionDuration(230, { desktopMs: 165 }),
+                  duration: motionDuration(360, { desktopMs: 185 }),
                   easing: MOTION_EASE_DRAWER_BEZIER,
                 },
               })

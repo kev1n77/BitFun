@@ -542,6 +542,8 @@ import { openAccountAuthModal } from "../ui/AccountAuthModal";
 import { Icon, type IconName } from "../ui/icons";
 import {
   MOTION_DURATION,
+  SmoothDisclosure,
+  SmoothSwap,
   paintTransition,
   pressTransition,
   rotatingChevronStyle,
@@ -730,7 +732,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         labelKey: "settings.page.general",
         descriptionKey: "settings.page.generalDesc",
         icon: "settings-2",
-        keywords: ["startup", "launch", "update", "sleep", "window", "notification", "language", "locale"],
+        keywords: ["startup", "launch", "update", "sleep", "window", "notification", "language", "locale", "启动", "更新", "休眠", "窗口", "通知", "语言", "中文", "英文", "常规"],
         anchors: [
           { id: "general-language", labelKey: "settings.section.language" },
           { id: "general", labelKey: "settings.section.startup" },
@@ -742,7 +744,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         labelKey: "settings.page.appearance",
         descriptionKey: "settings.page.appearanceDesc",
         icon: "palette",
-        keywords: ["theme", "font", "size", "dark", "light", "content", "width"],
+        keywords: ["theme", "font", "size", "dark", "light", "content", "width", "外观", "主题", "配色", "字体", "字号", "深色", "暗黑", "浅色", "亮色", "内容宽度", "宽度"],
         anchors: [],
       },
       {
@@ -750,7 +752,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         labelKey: "settings.page.input",
         descriptionKey: "settings.page.inputDesc",
         icon: "keyboard",
-        keywords: ["selection", "send", "queue", "btw"],
+        keywords: ["selection", "send", "queue", "btw", "输入", "选区", "发送", "队列", "顺便问"],
         anchors: [
           { id: "input", labelKey: "settings.section.input" },
           { id: "send-policy", labelKey: "settings.sendPolicy.title" },
@@ -762,7 +764,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         labelKey: "settings.page.shortcuts",
         descriptionKey: "settings.page.shortcutsDesc",
         icon: "command",
-        keywords: ["keyboard", "shortcut", "keybinding", "hotkey"],
+        keywords: ["keyboard", "shortcut", "keybinding", "hotkey", "快捷键", "热键", "键盘", "按键"],
         anchors: [{ id: "shortcuts", labelKey: "settings.shortcuts.title" }],
       },
       {
@@ -770,7 +772,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         labelKey: "settings.page.pet",
         descriptionKey: "settings.page.petDesc",
         icon: "paw-print",
-        keywords: ["pet", "companion", "desktop", "cards"],
+        keywords: ["pet", "companion", "desktop", "cards", "桌宠", "宠物", "桌面", "卡片"],
         // Listed everywhere; phones and browsers say "Desktop only" (wave22-p3).
         anchors: [],
       },
@@ -785,7 +787,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         labelKey: "settings.page.profile",
         descriptionKey: "settings.page.profileDesc",
         icon: "user",
-        keywords: ["account", "sign in", "email", "profile"],
+        keywords: ["account", "sign in", "email", "profile", "账号", "账户", "登录", "邮箱", "个人资料"],
         anchors: [],
       },
       {
@@ -793,7 +795,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         labelKey: "settings.page.devices",
         descriptionKey: "settings.page.devicesDesc",
         icon: "smartphone",
-        keywords: ["devices", "phone", "browser", "telegram", "feishu", "wechat", "bot", "chat"],
+        keywords: ["devices", "phone", "browser", "telegram", "feishu", "wechat", "bot", "chat", "设备", "手机", "浏览器", "远程", "飞书", "微信", "机器人"],
         anchors: [],
       },
       {
@@ -801,7 +803,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         labelKey: "settings.page.openbitfun",
         descriptionKey: "settings.page.openbitfunDesc",
         icon: "sparkles",
-        keywords: ["openbitfun", "super agent", "cloud", "agent", "conversation"],
+        keywords: ["openbitfun", "super agent", "cloud", "agent", "conversation", "超级代理", "云端"],
         anchors: [],
       },
       {
@@ -809,7 +811,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         labelKey: "settings.page.activity",
         descriptionKey: "settings.page.activityDesc",
         icon: "activity",
-        keywords: ["activity", "heatmap", "tokens", "insights"],
+        keywords: ["activity", "heatmap", "tokens", "insights", "活跃", "热力图", "洞察", "统计"],
         anchors: [],
       },
     ],
@@ -823,7 +825,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         labelKey: "settings.page.models",
         descriptionKey: "settings.page.modelsDesc",
         icon: "cpu",
-        keywords: ["model", "provider", "api key", "base url", "proxy", "pool", "default", "primary", "fast"],
+        keywords: ["model", "provider", "api key", "base url", "proxy", "pool", "default", "primary", "fast", "模型", "供应商", "提供商", "密钥", "代理", "网络", "默认模型", "模型池"],
         anchors: [
           { id: "default-models", labelKey: "settings.defaultModels.title" },
           { id: "models", labelKey: "settings.models.title" },
@@ -836,7 +838,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         labelKey: "settings.page.permissions",
         descriptionKey: "settings.page.permissionsDesc",
         icon: "shield-check",
-        keywords: ["permission", "approval", "rules", "allow", "deny", "full access", "openbitfun"],
+        keywords: ["permission", "approval", "rules", "allow", "deny", "full access", "openbitfun", "权限", "审批", "规则", "允许", "拒绝", "完全访问"],
         anchors: [],
       },
       {
@@ -844,7 +846,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         labelKey: "settings.page.execution",
         descriptionKey: "settings.page.executionDesc",
         icon: "play",
-        keywords: ["tool", "presentation", "ptc", "timeout", "parallel", "subagent", "swarm", "quick actions", "hooks", "automation"],
+        keywords: ["tool", "presentation", "ptc", "timeout", "parallel", "subagent", "swarm", "quick actions", "hooks", "automation", "执行", "工具", "超时", "并发", "子代理", "快捷操作", "钩子", "自动化"],
         anchors: [
           { id: "quick-actions", labelKey: "settings.quickActions.title" },
           { id: "agent-hooks", labelKey: "settings.section.agentHooks" },
@@ -855,7 +857,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         labelKey: "settings.page.sessionMemory",
         descriptionKey: "settings.page.sessionMemoryDesc",
         icon: "brain",
-        keywords: ["session", "memory", "title", "remember", "recall", "task model", "commit message"],
+        keywords: ["session", "memory", "title", "remember", "recall", "task model", "commit message", "会话", "记忆", "标题", "任务模型", "提交信息"],
         anchors: [
           { id: "session", labelKey: "settings.section.session" },
           { id: "task-models", labelKey: "settings.taskModels.title" },
@@ -870,7 +872,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         labelKey: "settings.page.editor",
         descriptionKey: "settings.page.editorDesc",
         icon: "code",
-        keywords: ["editor", "font", "indent", "minimap", "word wrap"],
+        keywords: ["editor", "font", "indent", "minimap", "word wrap", "编辑器", "字体", "字号", "缩进", "小地图", "自动换行"],
         anchors: [
           { id: "editor", labelKey: "settings.editor.appearance" },
           { id: "editor-behavior", labelKey: "settings.editor.behavior" },
@@ -882,7 +884,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         labelKey: "settings.page.terminal",
         descriptionKey: "settings.page.terminalDesc",
         icon: "terminal-square",
-        keywords: ["terminal", "shell", "pwsh", "powershell", "zsh", "bash", "cursor"],
+        keywords: ["terminal", "shell", "pwsh", "powershell", "zsh", "bash", "cursor", "终端", "命令行", "光标"],
         anchors: [],
       },
       {
@@ -890,7 +892,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         labelKey: "settings.page.workspace",
         descriptionKey: "settings.page.workspaceDesc",
         icon: "folder-git-2",
-        keywords: ["workspace", "git", "worktree", "isolation", "branch", "search", "commit"],
+        keywords: ["workspace", "git", "worktree", "isolation", "branch", "search", "commit", "工作区", "分支", "隔离", "搜索", "提交"],
         anchors: [
           { id: "workspace", labelKey: "settings.section.workspace" },
           { id: "workspace-search", labelKey: "settings.section.workspaceSearch" },
@@ -902,7 +904,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         labelKey: "settings.page.mcp",
         descriptionKey: "settings.page.mcpDesc",
         icon: "plug",
-        keywords: ["mcp", "server", "tools", "oauth", "acp", "external agent", "claude code", "codex", "gemini"],
+        keywords: ["mcp", "server", "tools", "oauth", "acp", "external agent", "claude code", "codex", "gemini", "外部代理", "服务器", "工具"],
         anchors: [
           { id: "mcp", labelKey: "settings.page.mcp" },
           { id: "acp", labelKey: "settings.page.externalAgents" },
@@ -913,7 +915,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         labelKey: "settings.page.webSearch",
         descriptionKey: "settings.page.webSearchDesc",
         icon: "globe",
-        keywords: ["web search", "exa", "tavily", "deepseek", "keenable", "provider", "api key"],
+        keywords: ["web search", "exa", "tavily", "deepseek", "keenable", "provider", "api key", "网页搜索", "联网", "搜索引擎"],
         anchors: [],
       },
       {
@@ -921,7 +923,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         labelKey: "settings.page.desktopControl",
         descriptionKey: "settings.page.desktopControlDesc",
         icon: "mouse-pointer-click",
-        keywords: ["computer use", "browser", "desktop", "chrome", "HTTP", "token"],
+        keywords: ["computer use", "browser", "desktop", "chrome", "HTTP", "token", "桌面控制", "浏览器", "接管"],
         anchors: [{ id: "external-control", labelKey: "externalControl.title" }],
       },
       {
@@ -929,7 +931,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         labelKey: "settings.page.externalImport",
         descriptionKey: "settings.page.externalImportDesc",
         icon: "file-input",
-        keywords: ["external import", "opencode", "claude code", "codex"],
+        keywords: ["external import", "opencode", "claude code", "codex", "外部导入", "导入", "迁移"],
         anchors: [],
       },
       {
@@ -937,7 +939,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         labelKey: "settings.page.usage",
         descriptionKey: "settings.page.usageDesc",
         icon: "chart-no-axes-combined",
-        keywords: ["usage", "tokens", "cost", "statistics"],
+        keywords: ["usage", "tokens", "cost", "statistics", "用量", "统计", "费用", "消耗"],
         anchors: [],
       },
       {
@@ -945,7 +947,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         labelKey: "settings.page.storage",
         descriptionKey: "settings.page.storageDesc",
         icon: "hard-drive",
-        keywords: ["storage", "disk", "snapshot", "cleanup", "space"],
+        keywords: ["storage", "disk", "snapshot", "cleanup", "space", "存储", "磁盘", "快照", "清理", "空间"],
         anchors: [
           { id: "snapshot-cleanup", labelKey: "storage.cleanup" },
         ],
@@ -955,7 +957,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         labelKey: "settings.page.archived",
         descriptionKey: "settings.page.archivedDesc",
         icon: "archive",
-        keywords: ["archived", "archive", "restore", "session"],
+        keywords: ["archived", "archive", "restore", "session", "归档", "恢复", "历史会话"],
         anchors: [],
       },
       {
@@ -963,7 +965,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         labelKey: "settings.page.diagnostics",
         descriptionKey: "settings.page.diagnosticsDesc",
         icon: "stethoscope",
-        keywords: ["log", "diagnostics", "debug", "export"],
+        keywords: ["log", "diagnostics", "debug", "export", "日志", "诊断", "调试", "导出"],
         anchors: [],
       },
     ],
@@ -5602,119 +5604,123 @@ function ModelSection() {
                 <If when={groupIndex() !== 0}>
                   <RowSeparator edge="top" />
                 </If>
-                <View
-                  style={{
-                    ...configInlineRowStyle,
-                    gap: space.sm,
-                    paddingHorizontal: SETTINGS_ROW_INSET,
-                    paddingVertical: space.sm,
-                    minHeight: SETTINGS_ROW_MIN,
-                    backgroundColor: palette().surfaceTertiary,
-                  }}
+                <SmoothDisclosure
+                  open={expanded}
+                  content={() => (
+                    <View style={{ position: "relative" }}>
+                      <RowSeparator edge="top" />
+                      <Each of={group().models} key={model => model.id}>
+                        {(model, index) => <ModelRow model={model} index={index} lastInProvider={group().total === 1} providerLabel={group().sourceId ? group().label : undefined} />}
+                      </Each>
+                    </View>
+                  )}
                 >
                   <View
-                    role="button"
-                    accessibilityLabel={`provider-group-toggle-${group().key}`}
-                    accessibilityState={{ expanded: expanded() }}
-                    onPress={() => {
-                      const current = expanded();
-                      providerGroupExpanded.update(prev => ({ ...prev, [group().key]: !current }));
-                    }}
                     style={{
-                      flex: 1,
-                      minWidth: 0,
-                      flexDirection: "row",
-                      alignItems: "center",
+                      ...configInlineRowStyle,
                       gap: space.sm,
-                      paddingVertical: 2,
-                      cursor: "pointer",
-                      userSelect: "none",
-                      ...pressTransition(MOTION_DURATION.fast),
+                      paddingHorizontal: SETTINGS_ROW_INSET,
+                      paddingVertical: space.sm,
+                      minHeight: SETTINGS_ROW_MIN,
+                      backgroundColor: palette().surfaceTertiary,
                     }}
-                    activeStyle={tactileActiveStyle(0.99)}
-                    focusVisibleStyle={focusRingStyle()}
                   >
-                    <View style={{ flexShrink: 0, ...rotatingChevronStyle(expanded()) }}>
-                      <Icon name="chevron-right" size={13} color={palette().textMuted} />
-                    </View>
-                    <Text
-                      style={{
-                        ...textStyle("label"),
-                        fontWeight: "600",
-                        flexShrink: 1,
-                        minWidth: 0,
-                        numberOfLines: 1,
-                        textOverflow: "ellipsis",
-                      }}
-                    >
-                      {group().label}
-                    </Text>
                     <View
-                      accessibilityLabel={`provider-model-count-${group().key}`}
-                      tooltip={<TooltipBubble text={groupCountText(group())} />}
-                      style={{
-                        flexShrink: 0,
-                        minWidth: 18,
-                        height: 18,
-                        paddingHorizontal: 5,
-                        borderRadius: radii.pill,
-                        alignItems: "center",
-                        justifyContent: "center",
-                        backgroundColor: palette().surfaceSubtle,
-                        borderWidth: 1,
-                        borderColor: palette().borderSubtle,
+                      role="button"
+                      accessibilityLabel={`provider-group-toggle-${group().key}`}
+                      accessibilityState={{ expanded: expanded() }}
+                      onPress={() => {
+                        const current = expanded();
+                        providerGroupExpanded.update(prev => ({ ...prev, [group().key]: !current }));
                       }}
+                      style={{
+                        flex: 1,
+                        minWidth: 0,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: space.sm,
+                        paddingVertical: 2,
+                        cursor: "pointer",
+                        userSelect: "none",
+                        ...pressTransition(MOTION_DURATION.fast),
+                      }}
+                      activeStyle={tactileActiveStyle(0.99)}
+                      focusVisibleStyle={focusRingStyle()}
                     >
+                      <View style={{ flexShrink: 0, ...rotatingChevronStyle(expanded()) }}>
+                        <Icon name="chevron-right" size={13} color={palette().textMuted} />
+                      </View>
                       <Text
                         style={{
-                          color: palette().textMuted,
-                          fontSize: textSize(11),
-                          lineHeight: textLineHeight(11, 1),
-                          fontWeight: "500",
-                          fontVariant: ["tabular-nums"],
-                          numberOfLines: 1,
-                        }}
-                      >
-                        {String(group().total ?? group().models.length)}
-                      </Text>
-                    </View>
-                    <If when={Boolean(group().host) && (Boolean(group().sourceId) || group().host !== group().label)}>
-                      <Text
-                        style={{
-                          ...textStyle("caption", { color: palette().textMuted }),
-                          flexShrink: 2,
+                          ...textStyle("label"),
+                          fontWeight: "600",
+                          flexShrink: 1,
                           minWidth: 0,
                           numberOfLines: 1,
                           textOverflow: "ellipsis",
                         }}
                       >
-                        {group().sourceId ? [group().host !== group().label ? group().host : "", FORMAT_DISPLAY_LABELS[group().format] ?? group().format].filter(Boolean).join(" · ") : group().host}
+                        {group().label}
                       </Text>
+                      <View
+                        accessibilityLabel={`provider-model-count-${group().key}`}
+                        tooltip={<TooltipBubble text={groupCountText(group())} />}
+                        style={{
+                          flexShrink: 0,
+                          minWidth: 18,
+                          height: 18,
+                          paddingHorizontal: 5,
+                          borderRadius: radii.pill,
+                          alignItems: "center",
+                          justifyContent: "center",
+                          backgroundColor: palette().surfaceSubtle,
+                          borderWidth: 1,
+                          borderColor: palette().borderSubtle,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            color: palette().textMuted,
+                            fontSize: textSize(11),
+                            lineHeight: textLineHeight(11, 1),
+                            fontWeight: "500",
+                            fontVariant: ["tabular-nums"],
+                            numberOfLines: 1,
+                          }}
+                        >
+                          {String(group().total ?? group().models.length)}
+                        </Text>
+                      </View>
+                      <If when={Boolean(group().host) && (Boolean(group().sourceId) || group().host !== group().label)}>
+                        <Text
+                          style={{
+                            ...textStyle("caption", { color: palette().textMuted }),
+                            flexShrink: 2,
+                            minWidth: 0,
+                            numberOfLines: 1,
+                            textOverflow: "ellipsis",
+                          }}
+                        >
+                          {group().sourceId ? [group().host !== group().label ? group().host : "", FORMAT_DISPLAY_LABELS[group().format] ?? group().format].filter(Boolean).join(" · ") : group().host}
+                        </Text>
+                      </If>
+                    </View>
+                    <If when={group().sourceId}>
+                      <IconButton icon="settings" size="sm" tooltip={tr("settings.models.providerSettings")}
+                        disabled={unavailable()}
+                        accessibilityLabel={`provider-settings-${group().key}`}
+                        onPress={() => openGroupEditor("update")} />
                     </If>
-                  </View>
-                  <If when={group().sourceId}>
-                    <IconButton icon="settings" size="sm" tooltip={tr("settings.models.providerSettings")}
+                    <IconButton
+                      icon="plus"
+                      size="sm"
+                      tooltip={tr("settings.models.addInProvider", { provider: group().label })}
                       disabled={unavailable()}
-                      accessibilityLabel={`provider-settings-${group().key}`}
-                      onPress={() => openGroupEditor("update")} />
-                  </If>
-                  <IconButton
-                    icon="plus"
-                    size="sm"
-                    tooltip={tr("settings.models.addInProvider", { provider: group().label })}
-                    disabled={unavailable()}
-                    accessibilityLabel={`provider-add-model-${group().key}`}
-                    onPress={() => openGroupEditor("addModels")}
-                  />
-                </View>
-                <If when={expanded()}>
-                  <View style={{ position: "relative" }}>
-                    <RowSeparator edge="top" />
-                    <Each of={group().models} key={model => model.id}>
-                      {(model, index) => <ModelRow model={model} index={index} lastInProvider={group().total === 1} providerLabel={group().sourceId ? group().label : undefined} />}
-                    </Each>
+                      accessibilityLabel={`provider-add-model-${group().key}`}
+                      onPress={() => openGroupEditor("addModels")}
+                    />
                   </View>
-                </If>
+                </SmoothDisclosure>
               </View>
             );
           }}
@@ -6977,64 +6983,68 @@ function DefaultModelsSection() {
       </View>
       <View style={{ position: "relative" }}>
         <RowSeparator edge="top" />
-        <View
-          role="button"
-          accessibilityLabel="default-models-more-slots"
-          accessibilityState={{ expanded: defaultModelMoreSlotsOpen() }}
-          onPress={() => defaultModelMoreSlotsOpen.update(v => !v)}
-          style={{
-            ...configInlineRowStyle,
-            justifyContent: "space-between",
-            gap: space.sm,
-            paddingHorizontal: SETTINGS_ROW_INSET,
-            paddingVertical: space.sm,
-            minHeight: SETTINGS_ROW_MIN,
-            cursor: "pointer",
-            userSelect: "none",
-            ...pressTransition(MOTION_DURATION.fast),
-          }}
-          hoverStyle={{ backgroundColor: palette().surfaceSubtle }}
-          activeStyle={tactileActiveStyle(0.99)}
-          focusVisibleStyle={focusRingStyle()}
-        >
-          <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
-            <View style={{ flexShrink: 0, ...rotatingChevronStyle(defaultModelMoreSlotsOpen()) }}>
-              <Icon name="chevron-right" size={12} color={palette().textMuted} />
-            </View>
-            <Text style={textStyle("caption", { color: palette().textSecondary })}>
-              {tr("settings.defaultModels.moreSlots", { count: SECONDARY_DEFAULT_SLOTS.length })}
-            </Text>
-          </View>
-          <If when={configuredSecondaryCount() > 0}>
-            <Text style={textStyle("caption", { color: palette().textMuted, tabular: true })}>
-              {tr("settings.defaultModels.moreSlotsConfigured", { count: configuredSecondaryCount() })}
-            </Text>
-          </If>
-        </View>
-        <If when={defaultModelMoreSlotsOpen()}>
-          <View
-            style={{
-              position: "relative",
-              paddingHorizontal: SETTINGS_ROW_INSET,
-              paddingBottom: space.md,
-              paddingTop: space.sm,
-            }}
-          >
-            <RowSeparator edge="top" />
+        <SmoothDisclosure
+          open={defaultModelMoreSlotsOpen}
+          content={() => (
             <View
               style={{
-                display: "grid",
-                gridTemplateColumns: settingsCompact() ? "minmax(0, 1fr)" : "repeat(2, minmax(0, 1fr))",
-                gap: space.md,
+                position: "relative",
+                paddingHorizontal: SETTINGS_ROW_INSET,
+                paddingBottom: space.md,
                 paddingTop: space.sm,
               }}
             >
-              <Each of={[...SECONDARY_DEFAULT_SLOTS]} key={slot => slot}>
-                {slot => renderSlotCell(slot)}
-              </Each>
+              <RowSeparator edge="top" />
+              <View
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: settingsCompact() ? "minmax(0, 1fr)" : "repeat(2, minmax(0, 1fr))",
+                  gap: space.md,
+                  paddingTop: space.sm,
+                }}
+              >
+                <Each of={[...SECONDARY_DEFAULT_SLOTS]} key={slot => slot}>
+                  {slot => renderSlotCell(slot)}
+                </Each>
+              </View>
             </View>
+          )}
+        >
+          <View
+            role="button"
+            accessibilityLabel="default-models-more-slots"
+            accessibilityState={{ expanded: defaultModelMoreSlotsOpen() }}
+            onPress={() => defaultModelMoreSlotsOpen.update(v => !v)}
+            style={{
+              ...configInlineRowStyle,
+              justifyContent: "space-between",
+              gap: space.sm,
+              paddingHorizontal: SETTINGS_ROW_INSET,
+              paddingVertical: space.sm,
+              minHeight: SETTINGS_ROW_MIN,
+              cursor: "pointer",
+              userSelect: "none",
+              ...pressTransition(MOTION_DURATION.fast),
+            }}
+            hoverStyle={{ backgroundColor: palette().surfaceSubtle }}
+            activeStyle={tactileActiveStyle(0.99)}
+            focusVisibleStyle={focusRingStyle()}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
+              <View style={{ flexShrink: 0, ...rotatingChevronStyle(defaultModelMoreSlotsOpen()) }}>
+                <Icon name="chevron-right" size={12} color={palette().textMuted} />
+              </View>
+              <Text style={textStyle("caption", { color: palette().textSecondary })}>
+                {tr("settings.defaultModels.moreSlots", { count: SECONDARY_DEFAULT_SLOTS.length })}
+              </Text>
+            </View>
+            <If when={configuredSecondaryCount() > 0}>
+              <Text style={textStyle("caption", { color: palette().textMuted, tabular: true })}>
+                {tr("settings.defaultModels.moreSlotsConfigured", { count: configuredSecondaryCount() })}
+              </Text>
+            </If>
           </View>
-        </If>
+        </SmoothDisclosure>
       </View>
     </SettingsGroup>
   );
@@ -9458,6 +9468,25 @@ export function SettingsScene(props: { dockedNavigation?: boolean; shellBackButt
   });
   const currentPage = () => ({ pageId: selectedSettingsPage(), deviceId: deviceContext() });
   const showList = (): boolean => settingsCompact() && !compactPageOpen();
+  const swapKey = () => (showList() ? "compact-list" : JSON.stringify([currentPage().deviceId, currentPage().pageId]));
+  let lastSwapKey = untracked(swapKey);
+  let settingsSwapDir: -1 | 0 | 1 = 0;
+  const resolveSettingsSwapDir = (): -1 | 0 | 1 => {
+    const next = swapKey();
+    if (next === lastSwapKey) return settingsSwapDir;
+    const prev = lastSwapKey;
+    lastSwapKey = next;
+    if (prev === "compact-list" && next !== "compact-list") {
+      settingsSwapDir = 1;
+      return 1;
+    }
+    if (prev !== "compact-list" && next === "compact-list") {
+      settingsSwapDir = -1;
+      return -1;
+    }
+    settingsSwapDir = 0;
+    return 0;
+  };
   return (
     <View
       onLayout={trackSettingsWidth}
@@ -9481,13 +9510,13 @@ export function SettingsScene(props: { dockedNavigation?: boolean; shellBackButt
       {/* The page clips to its own column so a long unbroken value never draws over the list. */}
       <View style={{ flex: 1, minWidth: 0, minHeight: 0, flexDirection: "column", overflow: "hidden" }}>
         <CaptionDragStrip testID="settings-caption-drag-strip" />
-        <If when={showList()} else={
-          <Each of={[currentPage()]} key={entry => JSON.stringify([entry.deviceId, entry.pageId])}>
-            {entry => <SettingsPageViewport pageId={entry().pageId} deviceId={entry().deviceId} shellBackButton={props.shellBackButton} />}
-          </Each>
-        }>
-          <SettingsNavigationPanel compact />
-        </If>
+        <SmoothSwap swapKey={swapKey} direction={resolveSettingsSwapDir} skipInitial>
+          {key => {
+            if (key === "compact-list") return <SettingsNavigationPanel compact />;
+            const [deviceId, pageId] = JSON.parse(key) as [string, SettingsPageId];
+            return <SettingsPageViewport pageId={pageId} deviceId={deviceId} shellBackButton={props.shellBackButton} />;
+          }}
+        </SmoothSwap>
       </View>
       <UnsavedChangesDialog />
     </View>

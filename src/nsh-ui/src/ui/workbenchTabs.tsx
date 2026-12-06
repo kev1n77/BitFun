@@ -7,8 +7,9 @@ import {
   activeScene, activeSession, activeSessionDevice, activeSessionId, activeWorkspaceId, closeSessionView,
   libraryTab, navigateScene, selectSession, type LibraryTab, type SceneId,
 } from "../state";
-import { componentAppearance, palette, radii, space } from "../theme";
+import { componentAppearance, designControlColors, palette, radii, space } from "../theme";
 import { Icon, type IconName } from "./icons";
+import { SelectionCapsule, type CapsuleFrame } from "./motion";
 import { ContextMenuOverlay, type DropdownMenuItem } from "./overlays";
 import { IconButton } from "./primitives";
 
@@ -87,9 +88,15 @@ export function trackWorkbenchTabs(
       previousAccount = account;
       if (!current) return;
       const open = tabs();
-      const existing = open.find(tab => tab.id === current.id);
+      const existing = open.find(tab =>
+        tab.id === current.id || (current.scene === "library" && tab.scene === "library"),
+      );
       if (!existing) {
         tabs.set([...open, current]);
+      } else if (current.scene === "library" && existing.scene === "library") {
+        if (current.section !== existing.section || current.id !== existing.id) {
+          tabs.set(open.map(tab => tab.id === existing.id ? { ...current, pinned: tab.pinned } : tab));
+        }
       } else if (current.scene === "sessions" && existing.scene === "sessions"
         && (current.title && current.title !== existing.title || current.workspaceId !== existing.workspaceId)) {
         tabs.set(open.map(tab => tab.id === current.id
@@ -184,6 +191,13 @@ export function moveWorkbenchSelection(delta: number): void {
 export function WorkbenchTabs(props: { onNewSession?: () => void } = {}) {
   const menu = signal<{ id: string; position: Point } | null>(null);
   const menuTab = computed(() => tabs().find(tab => tab.id === menu()?.id));
+  const frames = signal<Record<string, CapsuleFrame>>({});
+  const recordFrame = (id: string, frame: CapsuleFrame) => {
+    const old = frames()[id];
+    if (old && old.x === frame.x && old.y === frame.y && old.width === frame.width && old.height === frame.height) return;
+    frames.update(current => ({ ...current, [id]: frame }));
+  };
+  const activeTabId = () => currentTarget()?.id ?? "";
   return <UiTheme.Provider value={componentAppearance()}>
     <View
       testID="workbench-tabs"
@@ -196,7 +210,7 @@ export function WorkbenchTabs(props: { onNewSession?: () => void } = {}) {
         gap: space.xs,
       }}
     >
-      <Scroll horizontal scrollbar={false}
+      <Scroll horizontal smoothWheel scrollbar={false}
         style={{ minWidth: 0, flexShrink: 1, alignSelf: "stretch" }}
         contentStyle={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space.xs }}>
         <DocumentTabs label={tr("workbench.tabs")}
@@ -212,6 +226,15 @@ export function WorkbenchTabs(props: { onNewSession?: () => void } = {}) {
             };
           })}
           activeId={currentTarget()?.id ?? null}
+          selectionIndicator={{
+            ready: () => Boolean(activeTabId() && frames()[activeTabId()]),
+            recordFrame,
+            view: <SelectionCapsule value={activeTabId} frames={frames} style={() => ({
+              borderRadius: radii.pill,
+              borderCurve: "continuous",
+              backgroundColor: designControlColors()?.rowSelection ?? palette().chromeActive,
+            })} />,
+          }}
           onSelect={id => {
             const target = tabs().find(tab => tab.id === id);
             if (target && currentTarget()?.id !== id) activate(target);

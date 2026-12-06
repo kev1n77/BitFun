@@ -1,7 +1,7 @@
 // Keep the anchored surface in place for its exit while interaction follows
 // the requested open state immediately, including in nested submenus.
 import { Overlay, cleanup, computed, context, split, type AnimatedNode, type Easing, type JSX, type OverlayProps } from "nsh";
-import { createPopupFade, MOTION_DURATION, MOTION_EASE_STANDARD_BEZIER, motionReduced } from "./motion";
+import { createPopupFade, MOTION_DURATION, MOTION_EASE_DRAWER_BEZIER, motionDuration, motionReduced } from "./motion";
 
 type PopupState = { fade: ReturnType<typeof createPopupFade>; open: () => boolean };
 const PopupContext = context<PopupState | null>(null);
@@ -28,9 +28,9 @@ export function PopupPresence<T>(props: {
   const open = computed(() => parentOpen() && Boolean(props.when));
   const fade = createPopupFade(
     open,
-    props.enterDuration ?? MOTION_DURATION.popover,
-    props.exitDuration ?? MOTION_DURATION.fast,
-    props.easing ?? MOTION_EASE_STANDARD_BEZIER,
+    props.enterDuration ?? (() => motionDuration(280, { desktopMs: MOTION_DURATION.popover })),
+    props.exitDuration ?? (() => motionDuration(220, { desktopMs: MOTION_DURATION.menuOut })),
+    props.easing ?? MOTION_EASE_DRAWER_BEZIER,
   );
   const state = { fade, open };
   const value = computed<T | undefined>(previous => open() ? props.when : fade.present() ? previous : undefined);
@@ -55,9 +55,12 @@ export function PopupOverlay(props: OverlayProps & { opaqueSurface?: boolean }) 
   const overlayOpacity = () => {
     const raw = popup.fade.opacity;
     if (surface.opaqueSurface === false || motionReduced()) return raw;
-    // Ramp to full opacity within the first ~30% (~70ms) so expanding panels stay
+    // On open, ramp to full opacity within the first ~28% so expanding panels stay
     // solid and never bleed underlying text while scaling from their trigger.
-    return raw.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, 1, 1] });
+    // On close, dissolve smoothly across the full retract path.
+    return popup.open()
+      ? raw.interpolate({ inputRange: [0, 0.28, 1], outputRange: [0, 1, 1] })
+      : raw;
   };
   return (
     <Overlay {...rest} anchor={anchor()}

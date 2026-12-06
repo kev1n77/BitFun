@@ -5,7 +5,7 @@
  * Navigation across workspaces and sessions is owned by `App.tsx`'s `NavPanel`.
  */
 
-import { PopupOverlay, PopupPresence, usePopupOpen } from "../ui/popupPresence";
+import { PopupOverlay, PopupPresence, usePopupOpen, usePopupProgress } from "../ui/popupPresence";
 import { Buffer } from "buffer";
 import { Animated, batch, Canvas, cleanup, Clipboard, computed, createAnimatedValue, effect, Image, keymap, List, openUrl, Scroll, signal, Text, untracked, View, windowSize } from "nsh";
 import type {
@@ -530,6 +530,7 @@ import {
   MOTION_EASE_DRAWER_BEZIER,
   MOTION_EASE_STANDARD_BEZIER,
   MorphSlot,
+  SlidingRowHighlight,
   SmoothDisclosure,
   enterMotion,
   inlineStateEnterMotion,
@@ -540,6 +541,7 @@ import {
   paintTransition,
   popoverEnterMotion,
   popoverOrigin,
+  popupMenuTransform,
   pressTransition,
   subtleCrossfadeMotion,
   tactileActiveStyle,
@@ -853,36 +855,24 @@ function focusRingStyle(offset = 2): ViewStyle {
 }
 
 /**
- * Anchored popover entrance that reacts cleanly when `<Overlay>` flips its
- * placement after measurement, and registers Escape dismissal on the shared
- * LIFO stack while mounted.
+ * Anchored popover motion driven by `<PopupPresence>`'s bidirectional `0 -> 1 -> 0`
+ * native progress node so opening and closing trace the exact same trigger-corner
+ * path and stay 100% interruptible mid-flight. Registers Escape dismissal on the
+ * shared LIFO stack while open.
  */
-function usePopoverMotion(placement: () => Placement, align: Align, onClose?: () => void): Motion {
+function usePopoverMotion(placement: () => Placement, align: Align, onClose?: () => void): { style: ViewStyle } {
   const open = usePopupOpen();
+  const progress = usePopupProgress();
   if (onClose) effect(() => open() ? registerEscapeDismiss(onClose) : undefined);
-  const initial = placement();
-  const motion = popoverEnterMotion(initial, align, MOTION_DURATION.popover);
-  let settled = initial;
-  effect(() => {
-    const next = placement();
-    if (!open() || next === settled) return;
-    settled = next;
-    if (motionReduced()) return;
-    const keyframes =
-      next === "top"
-        ? { scale: [0.97, 1], translateY: [4, 0] }
-        : next === "left"
-          ? { scale: [0.97, 1], translateX: [4, 0] }
-          : next === "right"
-            ? { scale: [0.97, 1], translateX: [-4, 0] }
-            : { scale: [0.97, 1], translateY: [-4, 0] };
-    void motion.play({
-      keyframes,
-      duration: MOTION_DURATION.fast,
-      easing: MOTION_EASE_STANDARD_BEZIER,
-    });
-  });
-  return motion;
+  if (progress) {
+    return {
+      get style(): ViewStyle {
+        const transform = popupMenuTransform(progress, placement());
+        return transform ? { transform } : {};
+      },
+    };
+  }
+  return popoverEnterMotion(placement(), align, MOTION_DURATION.popover);
 }
 
 function toggleThreadMenu(): void {
@@ -2166,7 +2156,7 @@ function ConversationHeader(props: { paneToRight: () => boolean; auxPaneHosted?:
             tone="ghost"
             glass={glass}
             accessibilityLabel="session-back"
-            onPress={() => (canGoBack() ? goBackScene() : navigateScene("all-sessions"))}
+            onPress={() => navigateScene("all-sessions")}
           />
           <View style={{ flex: 1, minWidth: 0, gap: space.hair }}>
             <ConversationTitle testID="session-title" lineHeight={textLineHeight(15, 20 / 15)}>{headerTitle()}</ConversationTitle>
@@ -4069,6 +4059,10 @@ function jumpToTranscriptEnd(): void {
   primaryScroll.jumpToEnd({ animated: false });
 }
 
+function jumpToTranscriptEndSmooth(): void {
+  primaryScroll.jumpToEnd({ animated: !motionReduced() });
+}
+
 function SessionEmptyFrame(props: {
   testID?: string;
   width?: number;
@@ -4202,7 +4196,7 @@ function LatestPill(props?: { onPress?: () => void; accessibilityLabel?: string 
       role="button"
       accessibilityLabel={props?.accessibilityLabel ?? "Latest"}
       tooltip={resolveTooltip(tr("sessions.latest"))}
-      onPress={props?.onPress ?? jumpToTranscriptEnd}
+      onPress={props?.onPress ?? jumpToTranscriptEndSmooth}
       style={[
         {
           position: "absolute",
@@ -5556,7 +5550,7 @@ function Transcript() {
       onJumpTurn={jumpToTurn}
       railAccessibilityLabel="turn-jump-rail"
       railTickPrefix="turn-jump-"
-      onJumpLatest={jumpToTranscriptEnd}
+      onJumpLatest={jumpToTranscriptEndSmooth}
       empty={showTranscriptWelcome}
       emptyView={loading => (
         <If when={desktopWelcome()} else={<ConversationWelcome loading={loading()} />}>
@@ -6662,6 +6656,13 @@ function PermissionModeSurface(props: { placement: Placement; align: "start" | "
     permissionModeTarget.set(null);
     permissionModePlacement.set("top");
   });
+  const hoveredKey = signal<string | null>(null);
+  const rowRects = signal<Record<string, { y: number; height: number }>>({});
+  const recordRowRect = (key: string, y: number, height: number) => {
+    const old = rowRects()[key];
+    if (old && old.y === y && old.height === height) return;
+    rowRects.update(current => ({ ...current, [key]: { y, height } }));
+  };
   const targetSessionId = () => permissionModeTarget()?.sessionId ?? activeSessionId();
   const isPreCreatedBtw = () => Boolean(permissionModeTarget()?.btw) && !sideQuestionChildId();
   const permissionRowCurrent = (mode: (typeof PERMISSION_MODE_ROWS)[number]["mode"]) => {
@@ -6688,47 +6689,64 @@ function PermissionModeSurface(props: { placement: Placement; align: "start" | "
         motion.style,
       ]}
     >
-      <Each of={PERMISSION_MODE_ROWS} key={row => String(row.mode)}>
-        {row => (
-          <View
-            role="button"
-            accessibilityLabel={`permission-mode-${row().mode ?? "default"}`}
-            onPress={() => {
-              const target = permissionModeTarget();
-              permissionModeTarget.set(null);
-              if (target?.btw && !sideQuestionChildId()) {
-                sideQuestionPermissionOverride.set(row().mode);
-                permissionModePickerOpen.set(false);
-                permissionModePlacement.set("top");
-                return;
-              }
-              void chooseSessionPermissionMode(row().mode, target ?? undefined);
-            }}
-            style={popoverRowStyle()}
-            hoverStyle={popoverRowHoverStyle()}
-            activeStyle={popoverRowActiveStyle()}
-            focusVisibleStyle={focusRingStyle(-1)}
-          >
-            <ListRowContent
-              icon={row().icon}
-              iconColor={
-                row().mode === null
-                  ? palette().textSecondary
-                  : permissionModeTint(row().mode!, palette().textSecondary)
-              }
-              title={
-                row().mode === null
-                  ? tr("chat.permissionMode.defaultWith", { mode: permissionModeLabel(permissionMode() ?? "ask") })
-                  : tr(row().labelKey)
-              }
-              titleWeight={permissionRowCurrent(row().mode) ? "500" : "400"}
-              subtitle={tr(row().detailKey)}
-              subtitleLines={2}
-              trailing={permissionRowCurrent(row().mode) ? <PopoverCheck /> : undefined}
-            />
-          </View>
-        )}
-      </Each>
+      <View
+        onMouseLeave={() => hoveredKey.set(null)}
+        style={{ position: "relative", gap: POPOVER_ROW_GAP }}
+      >
+        <SlidingRowHighlight
+          activeRect={() => {
+            const key = hoveredKey();
+            return key ? (rowRects()[key] ?? null) : null;
+          }}
+          backgroundColor={listRowHoverBg}
+          radius={POPOVER_ROW_RADIUS}
+        />
+        <Each of={PERMISSION_MODE_ROWS} key={row => String(row.mode)}>
+          {row => {
+            const key = String(row().mode);
+            return (
+              <View
+                role="button"
+                accessibilityLabel={`permission-mode-${row().mode ?? "default"}`}
+                onMouseEnter={() => hoveredKey.set(key)}
+                onLayout={event => recordRowRect(key, event.bounds.origin.y, event.bounds.size.height)}
+                onPress={() => {
+                  const target = permissionModeTarget();
+                  permissionModeTarget.set(null);
+                  if (target?.btw && !sideQuestionChildId()) {
+                    sideQuestionPermissionOverride.set(row().mode);
+                    permissionModePickerOpen.set(false);
+                    permissionModePlacement.set("top");
+                    return;
+                  }
+                  void chooseSessionPermissionMode(row().mode, target ?? undefined);
+                }}
+                style={popoverRowStyle()}
+                activeStyle={popoverRowActiveStyle()}
+                focusVisibleStyle={focusRingStyle(-1)}
+              >
+                <ListRowContent
+                  icon={row().icon}
+                  iconColor={
+                    row().mode === null
+                      ? palette().textSecondary
+                      : permissionModeTint(row().mode!, palette().textSecondary)
+                  }
+                  title={
+                    row().mode === null
+                      ? tr("chat.permissionMode.defaultWith", { mode: permissionModeLabel(permissionMode() ?? "ask") })
+                      : tr(row().labelKey)
+                  }
+                  titleWeight={permissionRowCurrent(row().mode) ? "500" : "400"}
+                  subtitle={tr(row().detailKey)}
+                  subtitleLines={2}
+                  trailing={permissionRowCurrent(row().mode) ? <PopoverCheck /> : undefined}
+                />
+              </View>
+            );
+          }}
+        </Each>
+      </View>
       <If when={permissionModeNotice()}>
         {notice => (
           <FloatingNotice tone="info" message={notice()} />
@@ -9020,7 +9038,7 @@ function MentionPopoverSurface(props: { placement: Placement }) {
   const inline = computed<boolean>(previous => open() ? mentionInline() : previous ?? false);
   const queryFocused = signal(false);
   const queryComposing = signal(false);
-  let motion: Motion | null = null;
+  let motion: { style: ViewStyle } | null = null;
   if (inline()) {
     effect(() => open() ? registerEscapeDismiss(closeMentionPopover) : undefined);
   } else {
@@ -9059,7 +9077,7 @@ function MentionPopoverSurface(props: { placement: Placement }) {
   return (
     <View
       style={[
-        overlayPopoverStyle(460),
+        overlayPopoverStyle(524),
         {
           gap: space.sm,
           padding: space.sm,
@@ -9087,17 +9105,22 @@ function MentionPopoverSurface(props: { placement: Placement }) {
           }}
         />
       </If>
-      <If when={inline()}><TabGroup<MentionSource> size="sm" wrap={true} value={mentionSource()} items={[
-        ...(inline() && mentionQuery().trim()
-          ? [{ value: "all" as const, label: tr("common.all"), testID: "mention-source-all" }] : []),
-        ...mentionSourceRows.filter(row => row.id !== "images").map(row => ({
-          value: row.id, label: tr(row.label), testID: `mention-source-${row.id}`,
-        })),
-      ]} onChange={source => {
-        selectMentionSource(source);
-        mentionSelectedIndex.set(0);
-        if (inline()) mentionInputRef()?.focus();
-      }} /></If>
+      <If when={inline()}>
+        <Scroll horizontal smoothWheel scrollbar={false} style={{ width: "100%", minWidth: 0, flexShrink: 0 }}
+          contentStyle={{ flexDirection: "row", alignItems: "center" }}>
+          <TabGroup<MentionSource> size="sm" wrap={false} value={mentionSource()} items={[
+            ...(inline() && mentionQuery().trim()
+              ? [{ value: "all" as const, label: tr("common.all"), testID: "mention-source-all" }] : []),
+            ...mentionSourceRows.filter(row => row.id !== "images").map(row => ({
+              value: row.id, label: tr(row.label), testID: `mention-source-${row.id}`,
+            })),
+          ]} onChange={source => {
+            selectMentionSource(source);
+            mentionSelectedIndex.set(0);
+            if (inline()) mentionInputRef()?.focus();
+          }} />
+        </Scroll>
+      </If>
       <If when={source() === "sources"}>
         <Scroll smoothWheel style={{ maxHeight: 300, minHeight: 0 }} scrollbar={true}>
           <View style={{ gap: POPOVER_ROW_GAP }}>
@@ -9290,7 +9313,7 @@ function MentionPopoverSurface(props: { placement: Placement }) {
                   <If when={hit().directory}>
                     <View
                       style={{
-                        paddingTop: Math.max(0, 7 + listRowTitleLineHeight() / 2 - controlHeight.xs / 2),
+                        alignSelf: "center",
                         paddingRight: space.xs,
                       }}
                     >
@@ -9366,7 +9389,7 @@ function QuickActionsSurface(props: { placement: Placement }) {
   );
 }
 
-function AgentRow(props: { choice: AgentChoice }) {
+function AgentRow(props: { choice: AgentChoice; onHover?: () => void; onRowLayout?: (y: number, height: number) => void; slidingHighlight?: boolean }) {
   const current = () => agentIdsMatch(agentTypeOf(activeSessionId()), props.choice.id);
   const label = () => agentLabel(props.choice.id, props.choice.label);
   const needsSetup = () =>
@@ -9381,6 +9404,8 @@ function AgentRow(props: { choice: AgentChoice }) {
       role="button"
       accessibilityLabel={`agent-option-${props.choice.id}`}
       accessibilityState={{ selected: current() }}
+      onMouseEnter={props.onHover}
+      onLayout={props.onRowLayout ? event => props.onRowLayout?.(event.bounds.origin.y, event.bounds.size.height) : undefined}
       onPress={() => {
         if (needsSetup()) {
           closePickers();
@@ -9390,7 +9415,7 @@ function AgentRow(props: { choice: AgentChoice }) {
         void chooseAgentMode(props.choice.id);
       }}
       style={popoverRowStyle()}
-      hoverStyle={popoverRowHoverStyle()}
+      hoverStyle={props.slidingHighlight ? undefined : popoverRowHoverStyle()}
       activeStyle={popoverRowActiveStyle()}
       focusVisibleStyle={focusRingStyle(-1)}
     >
@@ -9421,6 +9446,13 @@ function AgentRow(props: { choice: AgentChoice }) {
 
 function AgentPickerSurface(props: { placement: Placement }) {
   const motion = usePopoverMotion(() => props.placement, "start", () => closePickers());
+  const hoveredKey = signal<string | null>(null);
+  const rowRects = signal<Record<string, { y: number; height: number }>>({});
+  const recordRowRect = (key: string, y: number, height: number) => {
+    const old = rowRects()[key];
+    if (old && old.y === y && old.height === height) return;
+    rowRects.update(current => ({ ...current, [key]: { y, height } }));
+  };
   const hasNotices = () => agentCatalogNotice().length > 0 || agentNotice().length > 0;
   const hasBuiltin = () => agentProfiles().length > 0;
   const hasExternal = () => agentExternalChoices().length > 0;
@@ -9440,19 +9472,44 @@ function AgentPickerSurface(props: { placement: Placement }) {
     >
       <If when={hasBuiltin() || hasExternal()}>
         <Scroll smoothWheel style={{ maxHeight: 360, minHeight: 0 }} scrollbar={true}>
-          <View style={{ gap: POPOVER_ROW_GAP }}>
+          <View
+            onMouseLeave={() => hoveredKey.set(null)}
+            style={{ position: "relative", gap: POPOVER_ROW_GAP }}
+          >
+            <SlidingRowHighlight
+              activeRect={() => {
+                const key = hoveredKey();
+                return key ? (rowRects()[key] ?? null) : null;
+              }}
+              backgroundColor={listRowHoverBg}
+              radius={POPOVER_ROW_RADIUS}
+            />
             <If when={hasBuiltin()}>
               <If when={hasExternal()}>
                 <PopoverSectionHeader label={tr("sessions.agentGroupBuiltin")} first={true} />
               </If>
               <Each of={agentProfiles()} key={choice => choice.id}>
-                {choice => <AgentRow choice={choice()} />}
+                {choice => (
+                  <AgentRow
+                    choice={choice()}
+                    slidingHighlight
+                    onRowLayout={(y, height) => recordRowRect(choice().id, y, height)}
+                    onHover={() => hoveredKey.set(choice().id)}
+                  />
+                )}
               </Each>
             </If>
             <If when={hasExternal()}>
               <PopoverSectionHeader label={tr("sessions.agentGroupExternal")} first={!hasBuiltin()} />
               <Each of={agentExternalChoices()} key={choice => choice.id}>
-                {choice => <AgentRow choice={choice()} />}
+                {choice => (
+                  <AgentRow
+                    choice={choice()}
+                    slidingHighlight
+                    onRowLayout={(y, height) => recordRowRect(choice().id, y, height)}
+                    onHover={() => hoveredKey.set(choice().id)}
+                  />
+                )}
               </Each>
             </If>
           </View>

@@ -444,19 +444,22 @@ export function MobilePageHeader(props: { title: string; subtitle?: string; cent
 }
 
 export function SideDrawer(props: { label: string; panelLabel: string; dismissLabel: string; width: number; onClose: () => void;
-  safeTop?: number; safeBottom?: number; style?: MobileStyle; overlay?: JSX.Element; children?: JSX.Element;
+  safeTop?: number; safeBottom?: number; style?: MobileStyle; backdropStyle?: MobileStyle; dialogAnimation?: "fade" | "none";
+  overlay?: JSX.Element; children?: JSX.Element;
   interactive?: boolean; panHandlers?: ReturnType<typeof PanResponder.create>["panHandlers"] }) {
   const interactive = () => props.interactive !== false;
-  return <Dialog open={true} animation="fade" accessibilityLabel={props.label} onCancel={props.onClose}
+  return <Dialog open={true} animation={props.dialogAnimation ?? "fade"} accessibilityLabel={props.label} onCancel={props.onClose}
     style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, flexDirection: "row",
       pointerEvents: interactive() ? "box-none" : "none" }}>
+    <View role="button" accessibilityLabel={props.dismissLabel} onPress={interactive() ? props.onClose : undefined}
+      style={[{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, backgroundColor: token("color.overlay.scrim"),
+        pointerEvents: interactive() ? "auto" : "none" }, props.backdropStyle]} />
     <View {...props.panHandlers} role="dialog" accessibilityLabel={props.panelLabel} accessibilityElementsHidden={!interactive()} style={[{
+      position: "relative", zIndex: 1,
       width: props.width, height: "100%", minHeight: 0, flexDirection: "column", paddingTop: props.safeTop,
       paddingBottom: props.safeBottom, backgroundColor: token("color.surface.chrome"), boxShadow: token("shadow.overlay"),
       pointerEvents: interactive() ? "auto" : "none",
     }, props.style]}>{props.children}</View>
-    <View role="button" accessibilityLabel={props.dismissLabel} onPress={interactive() ? props.onClose : undefined}
-      style={{ flex: 1, height: "100%", backgroundColor: token("color.overlay.scrim"), pointerEvents: interactive() ? "auto" : "none" }} />
     {props.overlay}
   </Dialog>;
 }

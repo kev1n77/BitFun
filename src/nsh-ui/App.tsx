@@ -182,6 +182,7 @@ import {
   componentAppearance,
   componentChromeAppearance,
   controlHeight,
+  designControlColors,
   elevationShadow,
   fontMono,
   fontSans,
@@ -269,6 +270,7 @@ import {
   createDirectionTracker,
   createSheetMotion,
   dockedPaneEnterMotion,
+  dockedPaneEnterSpec,
   paintTransition,
   pressTransition,
   tactileActiveStyle,
@@ -2171,6 +2173,12 @@ function AuxPane(props: { captionInset?: () => number } = {}) {
     () => AUX_TABS.map(tab => tab.id),
     () => auxPaneTab(),
   );
+  const auxTabFrames = signal<Record<string, CapsuleFrame>>({});
+  const recordAuxTabFrame = (id: string, frame: CapsuleFrame) => {
+    const old = auxTabFrames()[id];
+    if (old && old.x === frame.x && old.y === frame.y && old.width === frame.width && old.height === frame.height) return;
+    auxTabFrames.update(current => ({ ...current, [id]: frame }));
+  };
   const auxTabItems = () => (
     <UiTheme.Provider value={componentAppearance()}>
       <PillTabs
@@ -2179,6 +2187,15 @@ function AuxPane(props: { captionInset?: () => number } = {}) {
         compactInactive={!compactShell() && useCompactTabPills()}
         activeId={auxPaneTab()}
         onSelect={id => auxPaneTab.set(id as AuxPaneTab)}
+        selectionIndicator={{
+          ready: () => Boolean(auxTabFrames()[auxPaneTab()]),
+          recordFrame: recordAuxTabFrame,
+          view: <SelectionCapsule value={() => auxPaneTab()} frames={auxTabFrames} style={() => ({
+            borderRadius: radii.pill,
+            borderCurve: "continuous",
+            backgroundColor: designControlColors()?.rowSelection ?? palette().chromeActive,
+          })} />,
+        }}
         style={{ height: "100%" }}
         items={AUX_TABS.map(tab => ({
           id: tab.id,
@@ -3118,6 +3135,8 @@ function NavigationDrawer(props: {
         <SideDrawer label={props.label} panelLabel={props.panelLabel} dismissLabel={props.dismissLabel}
           width={props.width()} safeTop={safeArea().top} safeBottom={safeArea().bottom}
           interactive={props.open()} onClose={close} panHandlers={sheet.panHandlers}
+          dialogAnimation="none"
+          backdropStyle={{ opacity: sheet.backdropOpacity }}
           style={{ opacity: sheet.surfaceOpacity(), transform: sheet.surfaceTransform() }}
           overlay={<ToastHost inOverlay />}>
           {props.children}
@@ -3280,7 +3299,15 @@ function AuxPaneSheet() {
 /** The same side panel stays mounted when the workspace changes its presentation. */
 function SideAuxPane() {
   const left = () => auxPaneSide() === "left";
-  const enter = dockedPaneEnterMotion(left() ? "left" : "right");
+  const enter = dockedPaneEnterMotion(untracked(left) ? "left" : "right");
+  let lastSide = untracked(auxPaneSide);
+  effect(() => {
+    const side = auxPaneSide();
+    if (side !== lastSide && side !== "bottom") {
+      lastSide = side;
+      void enter.play(dockedPaneEnterSpec(side));
+    }
+  });
   const width = () => auxAsOverlay() ? overlayAuxWidth() : dockedAuxWidth();
   const limit = () => auxAsOverlay() ? overlayAuxMaxWidth() : dockedAuxMaxWidth();
   const resize = (next: number) => {
@@ -3634,6 +3661,43 @@ function StudioApp() {
     wasOverlay = overlay;
   });
   let lastScene = activeScene();
+  let lastGroup = sceneGroupKey();
+  let swapDir: -1 | 0 | 1 = 0;
+  const resolveSceneSwapDirection = (): -1 | 0 | 1 => {
+    const current = sceneGroupKey();
+    if (current === lastGroup) return swapDir;
+    const prev = lastGroup;
+    lastGroup = current;
+    if (!untracked(compactShell)) {
+      swapDir = 0;
+      return 0;
+    }
+    if (prev === "all-sessions" && current === "sessions") {
+      swapDir = 1;
+      return 1;
+    }
+    if (prev === "sessions" && current === "all-sessions") {
+      swapDir = -1;
+      return -1;
+    }
+    if (current === "settings" && prev !== "settings") {
+      swapDir = 1;
+      return 1;
+    }
+    if (prev === "settings" && current !== "settings") {
+      swapDir = -1;
+      return -1;
+    }
+    const tabs = untracked(phoneTabScenes);
+    const prevIdx = tabs.indexOf(prev as SceneId);
+    const nextIdx = tabs.indexOf(current as SceneId);
+    if (prevIdx >= 0 && nextIdx >= 0 && prevIdx !== nextIdx) {
+      swapDir = nextIdx > prevIdx ? 1 : -1;
+      return swapDir;
+    }
+    swapDir = 0;
+    return 0;
+  };
   effect(() => {
     const scene = activeScene();
     activeSessionId();
@@ -3801,7 +3865,7 @@ function StudioApp() {
                         <SceneLeadingNavigation.Provider value={sceneLeadingNavigation}>
                           <SceneWorkbenchTabs.Provider value={{ visible: () => showWorkbenchTabStrip() && !showSceneTopBar(),
                             render: () => <WorkbenchTabs onNewSession={() => void startNewSession()} /> }}>
-                            <SmoothSwap swapKey={sceneGroupKey} skipInitial>
+                            <SmoothSwap swapKey={sceneGroupKey} direction={resolveSceneSwapDirection} skipInitial>
                               {group => sceneElementForGroup(group)}
                             </SmoothSwap>
                           </SceneWorkbenchTabs.Provider>
