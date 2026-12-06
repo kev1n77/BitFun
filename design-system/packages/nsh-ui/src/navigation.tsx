@@ -146,11 +146,18 @@ export interface DocumentTab {
   trailing?: JSX.Element;
 }
 
-export function DocumentTabTrigger(props: Pick<ViewProps, "onPress" | "onLongPress" | "tooltip" | "style" | "activeStyle" | "focusVisibleStyle"> & {
+/** Returns an `onMouseUp` handler that invokes `action` on middle mouse button release. */
+export function onMiddleClick(action: () => void): NonNullable<ViewProps["onMouseUp"]> {
+  return event => {
+    if (event.button === "middle") action();
+  };
+}
+
+export function DocumentTabTrigger(props: Pick<ViewProps, "onPress" | "onLongPress" | "onMouseUp" | "tooltip" | "style" | "activeStyle" | "focusVisibleStyle"> & {
   label: string; selected: boolean; children?: JSX.Element;
 }) {
   return <View role="tab" accessibilityLabel={props.label} accessibilityState={{ selected: props.selected }}
-    onPress={props.onPress} onLongPress={props.onLongPress} tooltip={props.tooltip} activeStyle={props.activeStyle}
+    onPress={props.onPress} onLongPress={props.onLongPress} onMouseUp={props.onMouseUp} tooltip={props.tooltip} activeStyle={props.activeStyle}
     focusVisibleStyle={props.focusVisibleStyle ?? focusPaint()}
     style={[{ flexDirection: "row", alignItems: "center", minWidth: 0, flexShrink: 1, cursor: "pointer",
       userSelect: "none", borderCurve: "continuous", borderRadius: sizeToken("control.tabGroup.itemRadius") }, props.style]}>
@@ -180,6 +187,7 @@ export function DocumentTabs(props: {
       const active = () => props.activeId === item().id;
       const showClose = () => active() || hovered();
       return <View onMouseEnter={() => hovered.set(true)} onMouseLeave={() => hovered.set(false)}
+        onMouseUp={onMiddleClick(() => props.onClose(item().id))}
         onContextMenu={props.onContextMenu ? event => props.onContextMenu?.(item().id, event.pagePosition) : undefined}
         style={{
           position: "relative", flexDirection: "row", alignItems: "center",
@@ -246,6 +254,7 @@ export function PillTabs(props: {
   items: readonly PillTabItem[];
   activeId: string;
   onSelect: (id: string) => void;
+  onClose?: (id: string) => void;
   size?: "sm" | "md";
   compactInactive?: boolean;
   role?: "tablist";
@@ -269,6 +278,7 @@ export function PillTabs(props: {
         tooltip={!showLabel() ? (item().tooltip ?? item().label) : undefined}
         onMouseEnter={() => hovered.set(true)}
         onMouseLeave={() => hovered.set(false)}
+        onMouseUp={props.onClose ? onMiddleClick(() => props.onClose?.(item().id)) : undefined}
         onPress={() => props.onSelect(item().id)}
         style={{
           position: "relative", flexDirection: "row", alignItems: "center", justifyContent: "center",

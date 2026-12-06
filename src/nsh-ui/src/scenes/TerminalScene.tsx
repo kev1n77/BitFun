@@ -3,7 +3,7 @@ import { cleanup, Clipboard, computed, effect, fontScale, keymap, pixelRatio, pl
 import { Terminal, type TerminalRef } from "nsh/base";
 import { UiTheme } from "../../../../design-system/packages/nsh-ui/src/appearance";
 import { OverflowText } from "../../../../design-system/packages/nsh-ui/src/content";
-import { DocumentTabTrigger } from "../../../../design-system/packages/nsh-ui/src/navigation";
+import { DocumentTabTrigger, onMiddleClick } from "../../../../design-system/packages/nsh-ui/src/navigation";
 import { fleetDeviceById } from "../fleetStore";
 import { formatCount } from "../format";
 import { localizeHostError, tr } from "../i18n";
@@ -207,6 +207,10 @@ function TabChip(props: {
       onContextMenu={event => menuPosition.set(event.pagePosition)}
       onMouseEnter={() => hovered.set(true)}
       onMouseLeave={() => hovered.set(false)}
+      onMouseUp={onMiddleClick(() => {
+        if (renamingTerminal() === props.tabId) renamingTerminal.set(null);
+        void closeTerminalTab(props.tabId);
+      })}
       hitSlop={props.touch || compactLayout() ? touchSlop(controlHeight.md) : undefined}
       style={{
         boxSizing: "border-box",

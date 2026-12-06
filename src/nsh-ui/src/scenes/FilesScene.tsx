@@ -212,6 +212,7 @@ import { defaultEditorIndentation, editorLanguages, resolveEditorLanguage } from
 import { guessEditorIndentation } from "../ui/editorIndentation";
 import { FloatingNotice, ContextMenuOverlay, DropdownMenu, menuSurfaceStyle, popoverWidth, pushToast, registerEscapeDismiss, type DropdownMenuItem } from "../ui/overlays";
 import { bindShortcutById, codeEditorFocused, markdownVisualFocused, shortcutLabelFor } from "../shortcutsStore";
+import { onMiddleClick } from "../../../../design-system/packages/nsh-ui/src/navigation";
 import { TabGroup } from "../ui/TabGroup";
 import { buildOpenPlan, currentPlanBuild, planBuildBlocked } from "../planBuildActions";
 import { isPlanDocument, readPlanDocument } from "../planDocument";
@@ -2210,9 +2211,7 @@ function OpenFileTabChip(props: {
       ref={el => chipRef.set(el)}
       onMouseEnter={() => hovered.set(true)}
       onMouseLeave={() => hovered.set(false)}
-      onMouseUp={event => {
-        if (event.button === "middle") requestCloseTab(props.path);
-      }}
+      onMouseUp={onMiddleClick(() => requestCloseTab(props.path))}
       onContextMenu={event => props.onContext(props.path, event.pagePosition)}
       style={{
         boxSizing: "border-box",
