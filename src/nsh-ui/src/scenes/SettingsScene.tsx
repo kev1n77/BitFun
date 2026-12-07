@@ -9499,7 +9499,6 @@ export function SettingsScene(props: { dockedNavigation?: boolean; shellBackButt
             width: settingsListWidth(),
             flexShrink: 0,
             minHeight: 0,
-            backgroundColor: palette().canvasSubtle,
             borderRightWidth: layout.chromeBorderWidth,
             borderColor: palette().borderSubtle,
           }}

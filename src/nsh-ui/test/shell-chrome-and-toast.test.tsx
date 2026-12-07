@@ -334,6 +334,7 @@ test("Windows shares the caption row between navigation, the scene and the syste
   expect(divider.x).toBeGreaterThan(forward.x + forward.width);
   expect(divider.x + divider.width).toBeLessThan(app.layout("id:workbench-tabs")!.x);
   expect(app.layout("settings-scope-list")!.y).toBe(44);
+  expect(app.viewStyle("settings-scope-list")?.backgroundColor ?? null).toBeNull();
   expect(app.layout("id:shell-canvas")!.x).toBe(0);
   await app.press("toggle-drawer");
   await app.press("id:nav-settings-button");
