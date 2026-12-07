@@ -2995,8 +2995,7 @@ function ThinkingBlock(props: {
   text: string | (() => string);
   kind?: "reasoning" | "summary";
   live?: boolean;
-  /** Shared live turn start timestamp so elapsed time continues seamlessly from `TurnWaitingIndicator`. */
-  startedAt?: () => number | undefined;
+  startedAt?: number;
 }) {
   const selection = useTranscriptSelectionSource(() => props.partKey);
   let tailRef: ScrollRef | undefined;
@@ -3102,9 +3101,9 @@ function ThinkingBlock(props: {
                 style={textStyle("label")}
               />
             </MorphSlot>
-            <If when={Boolean(props.live) && Boolean(props.startedAt)}>
+            <If when={props.live && props.startedAt !== undefined}>
               <ElapsedDurationText
-                startedAt={props.startedAt}
+                startedAt={() => props.startedAt}
                 active={() => Boolean(props.live)}
                 minSeconds={2}
                 style={{
@@ -3539,7 +3538,6 @@ function renderFoldedThinking(
   item: () => Extract<FoldedProcessItem, { kind: "thinking" }>,
   pane: LivePane = 0,
   prefix = "",
-  startedAt?: () => number | undefined,
 ): JSX.Element {
   const text = () => {
     const current = item();
@@ -3551,7 +3549,7 @@ function renderFoldedThinking(
       text={text}
       kind={item().reasoningKind}
       live={item().live}
-      startedAt={item().live ? startedAt : undefined}
+      startedAt={item().startedAt}
     />
   );
 }
@@ -3575,7 +3573,6 @@ function TranscriptItemView(props: {
   stepsAsRows?: boolean;
   cardPrefix?: string;
   awaitingNext?: boolean;
-  startedAt?: () => number | undefined;
 }) {
   const pane = props.pane ?? 0;
   const activeLivePane: LivePane = props.livePane ?? pane;
@@ -3609,7 +3606,7 @@ function TranscriptItemView(props: {
             }
             kind={item().reasoningKind}
             live={item().live}
-            startedAt={item().live ? props.startedAt : undefined}
+            startedAt={item().startedAt}
           />
         )}
       </If>
@@ -3620,7 +3617,7 @@ function TranscriptItemView(props: {
             calls={item().calls}
             cardId={`${prefix()}${item().key}`}
             stateOf={persistedToolState}
-            renderThinking={entry => renderFoldedThinking(entry, activeLivePane, prefix(), props.startedAt)}
+            renderThinking={entry => renderFoldedThinking(entry, activeLivePane, prefix())}
             renderTool={(entry, cardId) => (
               <SessionTranscriptTool
                 call={entry().call}
@@ -3634,7 +3631,6 @@ function TranscriptItemView(props: {
             )}
             live={props.live}
             awaitingNext={props.awaitingNext}
-            startedAt={props.startedAt}
             inlineSteps={!props.stepsAsRows}
           />
         )}
@@ -4594,7 +4590,6 @@ function TranscriptBlockCell(props: {
               live={r().live}
               cardPrefix={r().cardPrefix}
               awaitingNext={r().awaitingNext}
-              startedAt={r().startedAt}
               preserveFullReply={r().preserveFullReply || liveStreamedTurnIds.has(r().turnId)}
               pane={props.pane}
               livePane={activeLivePane}
@@ -4612,7 +4607,7 @@ function TranscriptBlockCell(props: {
               index={r().index}
               first={r().first}
               stateOf={persistedToolState}
-              renderThinking={entry => renderFoldedThinking(entry, activeLivePane, r().cardPrefix ?? "", r().startedAt)}
+              renderThinking={entry => renderFoldedThinking(entry, activeLivePane, r().cardPrefix ?? "")}
               renderTool={(entry, cardId) => (
                 <SessionTranscriptTool
                   call={entry().call}

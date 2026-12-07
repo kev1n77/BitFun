@@ -1,7 +1,7 @@
 // The same round/tool facts used by ordinary sessions, held as plain data for
 // ephemeral side threads. Presentation stays in the shared transcript components.
 import type { LiveModelRound } from "./agentEvents";
-import { applyToolEvent } from "./liveToolEvents";
+import { applyToolEvent, type StepStartTime } from "./liveToolEvents";
 
 export const SIDE_QUESTION_EVENTS = [
   "agentic://text-chunk",
@@ -21,6 +21,7 @@ export function reduceSideQuestionRounds(
   event: string,
   payload: Record<string, unknown>,
   superseded: ReadonlySet<string>,
+  startTime: StepStartTime = Date.now,
 ): LiveModelRound[] {
   const diagnostic = payload.diagnostic as Record<string, unknown> | undefined;
   const attempt = payload.attemptId ?? payload.attempt_id ?? diagnostic?.attemptId ?? diagnostic?.attempt_id;
@@ -37,6 +38,9 @@ export function reduceSideQuestionRounds(
       const text = typeof chunk === "string" ? chunk : "";
       next = payload.contentType === "thinking"
         ? { ...round, thinking: round.thinking + text,
+            ...(text && round.thinkingStartedAt === undefined
+              ? { thinkingStartedAt: startTime(roundId, typeof attempt === "string" ? attempt : round.attemptId) ?? null }
+              : {}),
             ...(payload.reasoningKind === "reasoning" || payload.reasoningKind === "summary" ? { reasoningKind: payload.reasoningKind } : {}),
             ...(payload.isThinkingEnd === true ? { thinkingEnded: true } : {}) }
         : { ...round, text: round.text + text };
@@ -52,12 +56,12 @@ export function reduceSideQuestionRounds(
         ...(typeof payload.durationMs === "number" ? { durationMs: payload.durationMs } : {}) };
       break;
     case "agentic://model-round-attempt-superseded":
-      next = { ...round, text: "", thinking: "", tools: [], reviewTools: undefined, attemptId: undefined, thinkingEnded: undefined };
+      next = { ...round, text: "", thinking: "", tools: [], reviewTools: undefined, attemptId: undefined, thinkingStartedAt: undefined, thinkingEnded: undefined };
       break;
     case "agentic://tool-event": {
       const tool = payload.toolEvent ?? payload.tool_event;
       if (!tool || typeof tool !== "object") return rounds;
-      next = applyToolEvent(round, tool as Record<string, unknown>, round.text.length);
+      next = applyToolEvent(round, tool as Record<string, unknown>, round.text.length, startTime);
       break;
     }
     default:

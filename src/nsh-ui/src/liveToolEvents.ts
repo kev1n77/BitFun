@@ -67,11 +67,29 @@ export interface LiveRoundMeta {
   attemptId?: string;
   effectiveModelName?: string;
   reasoningKind?: "reasoning" | "summary";
+  /** First observed thinking chunk (epoch ms), or null for a replay with no known start. */
+  thinkingStartedAt?: number | null;
   thinkingEnded?: boolean;
   tools: LiveToolItem[];
   reviewTools?: ReadonlyMap<string, ToolCallView>;
   completed: boolean;
   durationMs?: number;
+}
+
+export type StepStartTime = (roundId: string, attemptId?: string, toolId?: string) => number | undefined;
+
+/** Snapshot events have no wall time. Reuse starts observed during this turn when available. */
+export function replayStepStartTime(rounds: readonly LiveRoundMeta[]): StepStartTime {
+  const byRound = new Map(rounds.map(round => [round.roundId, {
+    attemptId: round.attemptId,
+    thinking: round.thinkingStartedAt,
+    tools: new Map(round.tools.map(tool => [tool.toolId, tool.startedAt])),
+  }]));
+  return (roundId, attemptId, toolId) => {
+    const round = byRound.get(roundId);
+    if (!round || (attemptId && round.attemptId && round.attemptId !== attemptId)) return undefined;
+    return toolId === undefined ? round.thinking ?? undefined : round.tools.get(toolId);
+  };
 }
 
 const MAX_PARTIAL_PARAM_BUFFER = 8192;
@@ -188,6 +206,7 @@ export function applyToolEvent<T extends LiveRoundMeta>(
   round: T,
   rawToolEvent: Record<string, unknown>,
   textOffset = 0,
+  startTime: StepStartTime = Date.now,
 ): T {
   const eventType = String(rawToolEvent.event_type ?? rawToolEvent.eventType ?? "");
   const toolId = String(rawToolEvent.tool_id ?? rawToolEvent.toolId ?? "");
@@ -211,7 +230,7 @@ export function applyToolEvent<T extends LiveRoundMeta>(
           ...(effectiveToolName ? { effectiveToolName } : {}),
           status: "running",
           detail: "",
-          startedAt: Date.now(),
+          startedAt: startTime(round.roundId, round.attemptId, key),
           textOffset,
         };
 

@@ -12,6 +12,7 @@ import {
   type FileAttachment,
   type ImageAttachment,
 } from "./attachmentStore";
+import { replayStepStartTime, type StepStartTime } from "./liveToolEvents";
 import type { LiveModelRound } from "./agentEvents";
 import type { SessionTranscriptView, TranscriptTurnView } from "./api";
 import { chooseSessionPermissionMode, contextUsage, restoreContextUsage } from "./composerStatusStore";
@@ -431,14 +432,14 @@ let replayFloor: RuntimeReplayFloor | undefined;
 let refreshRequested = false;
 let pendingRead: { childId: string; events: Array<{ event: string; payload: Record<string, unknown> }> } | null = null;
 
-function applyEvent(entry: SideQuestion, event: string, payload: Record<string, unknown>): SideQuestion {
+function applyEvent(entry: SideQuestion, event: string, payload: Record<string, unknown>, startTime?: StepStartTime): SideQuestion {
   const turnId = payload.turnId ?? payload.turn_id;
   const diagnostic = payload.diagnostic as Record<string, unknown> | undefined;
   if (event === "agentic://model-round-attempt-superseded") {
     const attempt = diagnostic?.attemptId ?? diagnostic?.attempt_id;
     if (typeof attempt === "string") supersededAttempts.add(attempt);
   }
-  const rounds = reduceSideQuestionRounds(entry.rounds, event, payload, supersededAttempts);
+  const rounds = reduceSideQuestionRounds(entry.rounds, event, payload, supersededAttempts, startTime);
   const state: SideQuestionState = event === "agentic://dialog-turn-completed" ? "done"
     : event === "agentic://dialog-turn-failed" ? "failed"
     : event === "agentic://dialog-turn-cancelled" || event === "agentic://dialog-turn-interrupted" ? "cancelled"
@@ -487,13 +488,14 @@ export async function refreshSideQuestionTranscript(): Promise<void> {
           (!active.turnId || active.turnId === snapshot.activeTurnId)) {
         supersededAttempts.clear();
         let restored: SideQuestion = { ...active, rounds: [], answer: "", turnId: snapshot.activeTurnId };
+        const startTime = replayStepStartTime(active.rounds);
         for (const event of snapshot.events ?? []) {
-          if (event.payload && typeof event.payload === "object") restored = applyEvent(restored, event.eventName, event.payload as Record<string, unknown>);
+          if (event.payload && typeof event.payload === "object") restored = applyEvent(restored, event.eventName, event.payload as Record<string, unknown>, startTime);
         }
         replayFloor = { streamId: snapshot.streamId, cursor: snapshot.cursor };
         for (const event of read.events) {
           const admitted = admitRuntimeEvent(event.event, event.payload, replayFloor);
-          if (admitted) restored = applyEvent(restored, event.event, admitted as Record<string, unknown>);
+          if (admitted) restored = applyEvent(restored, event.event, admitted as Record<string, unknown>, startTime);
         }
         updateTurnEntry(active.requestId, () => restored);
       }

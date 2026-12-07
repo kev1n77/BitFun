@@ -779,9 +779,7 @@ export function ActiveFlowText(props: {
 }
 
 /**
- * Shared live elapsed duration caption (`2s`, `3s`, …) anchored to a turn
- * or tool start timestamp so phase transitions (waiting → thinking → tool) keep
- * one continuous clock without resetting or vanishing.
+ * Live elapsed duration caption anchored to the start of the displayed activity.
  */
 export function ElapsedDurationText(props: {
   startedAt?: () => number | undefined;
@@ -794,7 +792,7 @@ export function ElapsedDurationText(props: {
   const minSeconds = props.minSeconds ?? 2;
   const originMs = () => {
     const reported = props.startedAt?.();
-    return typeof reported === "number" && reported > 0 ? Math.min(reported, mountedAt) : mountedAt;
+    return typeof reported === "number" && reported > 0 ? reported : mountedAt;
   };
   const elapsedSec = signal(Math.max(0, Math.floor((Date.now() - originMs()) / 1000)));
   let timer: ReturnType<typeof setInterval> | null = null;

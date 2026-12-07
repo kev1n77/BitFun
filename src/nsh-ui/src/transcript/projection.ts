@@ -152,7 +152,6 @@ export type TranscriptBlockRow =
       live?: boolean;
       cardPrefix?: string;
       awaitingNext?: boolean;
-      startedAt?: () => number | undefined;
       topGap: number;
     }
   | {
@@ -167,7 +166,6 @@ export type TranscriptBlockRow =
       first: boolean;
       live?: boolean;
       cardPrefix?: string;
-      startedAt?: () => number | undefined;
       topGap: number;
     }
   | {
@@ -547,6 +545,7 @@ export function buildLiveDisplayBlocks(rounds: LiveModelRound[], pane: LivePane 
         key: round.roundId === "__default__" || singleRound ? "live-thinking" : `live-thinking-${round.roundId}`,
         text: "",
         roundId: round.roundId,
+        startedAt: round.thinkingStartedAt ?? undefined,
         ...(round.reasoningKind ? { reasoningKind: round.reasoningKind } : {}),
         live: !round.completed && !round.thinkingEnded && !hasText && round.tools.length === 0,
       });
@@ -926,7 +925,6 @@ export function blocksForLiveTurn(
           preserveFullReply: true,
           live: true,
           cardPrefix: prefix,
-          startedAt: input.waitingStartedAt,
           topGap,
         });
         return;
@@ -946,7 +944,6 @@ export function blocksForLiveTurn(
         live: true,
         ...(input.ephemeral && prefix ? { cardPrefix: prefix } : {}),
         awaitingNext: input.trailingGroupAwaitingNext && index === lastIdx,
-        startedAt: input.waitingStartedAt,
         topGap,
       });
       if (isCardExpanded(groupCardId)) {
@@ -963,7 +960,6 @@ export function blocksForLiveTurn(
             first: stepIndex === 0,
             live: true,
             ...(input.ephemeral && prefix ? { cardPrefix: prefix } : {}),
-            startedAt: input.waitingStartedAt,
             topGap: stepIndex === 0 ? space.xs : 0,
           });
         });

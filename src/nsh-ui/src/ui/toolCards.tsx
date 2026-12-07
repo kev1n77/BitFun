@@ -1811,7 +1811,7 @@ export function ToolCard(props: {
           <Text style={{ ...textStyle(), flexShrink: 1, color: statusColor() }}>{label()}</Text>
         </View>}
       </If>
-      <If when={Boolean(props.live) && activelyRunning()}>
+      <If when={Boolean(props.live) && activelyRunning() && props.call.startedAt !== undefined}>
         <ElapsedDurationText
           startedAt={() => props.call.startedAt}
           active={() => Boolean(props.live) && activelyRunning()}
@@ -1894,7 +1894,6 @@ export function ExploreGroupCard(props: {
   live?: boolean;
   /** True on a live turn's trailing group while waiting for the next LLM round so it stays one calm row. */
   awaitingNext?: boolean;
-  startedAt?: () => number | undefined;
   /**
    * Draw the open group's steps inside this card (default). A virtualized
    * transcript passes `false` and lays each step out as a row of its own
@@ -1912,6 +1911,10 @@ export function ExploreGroupCard(props: {
     }));
   });
   const expanded = computed(() => isCardExpanded(props.cardId));
+  const groupStartedAt = computed(() => {
+    const first = resolvedItems()[0];
+    return first?.kind === "tool" ? first.call.startedAt : first?.startedAt;
+  });
   const hasRunningTool = computed(() =>
     resolvedItems().some(item => item.kind === "tool" && props.stateOf(item.call) === "running"),
   );
@@ -2185,9 +2188,9 @@ export function ExploreGroupCard(props: {
               </View>
             )}
           </If>
-          <If when={Boolean(props.live) && running() && Boolean(props.startedAt)}>
+          <If when={Boolean(props.live) && running() && groupStartedAt() !== undefined}>
             <ElapsedDurationText
-              startedAt={props.startedAt}
+              startedAt={groupStartedAt}
               active={running}
               minSeconds={2}
               style={{

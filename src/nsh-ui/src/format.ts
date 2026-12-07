@@ -171,6 +171,7 @@ export type FoldedProcessItem =
       text: string;
       reasoningKind?: "reasoning" | "summary";
       live?: boolean;
+      startedAt?: number;
       /** Set for live rounds so collapsed groups read streaming text lazily on expand. */
       roundId?: string;
     }
