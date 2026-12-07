@@ -50,6 +50,8 @@ export function ComposerSurface(props: {
   variant?: "chat" | "form";
   dragging?: boolean;
   invalid?: boolean;
+  paint?: { surface: string; border: string; hoverBorder: string; focusBorder: string;
+    dragFill: string; dragBorder: string; shadow: string };
   style?: StyleProp<ViewStyle>;
   surfaceRef?: (view: ViewRef | null) => void;
   testID?: string;
@@ -63,8 +65,11 @@ export function ComposerSurface(props: {
   const minimumHeight = () => props.compact ? sizeToken("control.chatComposer.compactHeight") : 88;
   const trackHeight = () => sizeToken("control.chatComposer.compactTrackHeight");
   const editorHeight = () => 34;
-  const border = (fallback: string) => token(props.dragging ? "color.accent.default"
-    : props.invalid ? "color.status.danger.border" : fallback);
+  const border = (state: "border" | "hoverBorder" | "focusBorder", fallback: string) => {
+    if (props.dragging) return props.paint?.dragBorder ?? token("color.accent.default");
+    if (props.invalid) return token("color.status.danger.border");
+    return props.paint?.[state] ?? token(fallback);
+  };
   return <View ref={view => props.surfaceRef?.(view)} testID={props.testID}
     style={[{
       width: "100%", minWidth: 0, minHeight: minimumHeight(), boxSizing: "border-box",
@@ -73,13 +78,15 @@ export function ComposerSurface(props: {
       gridTemplateRows: props.compact ? `minmax(${trackHeight()}px, auto)` : `minmax(${editorHeight()}px, 1fr) auto`,
       paddingHorizontal: paddingInline(), paddingVertical: paddingBlock(),
       borderRadius: sizeToken("control.composer.surfaceRadius"), borderCurve: "continuous",
-      borderWidth: sizeToken("border.width.default"), borderColor: border("color.composer.border"),
-      backgroundColor: token(props.dragging ? "color.accent.surfaceSubtle" : "color.surface.raised"),
-      boxShadow: token("shadow.composer"),
+      borderWidth: sizeToken("border.width.default"), borderColor: border("border", "color.composer.border"),
+      backgroundColor: props.dragging ? props.paint?.dragFill ?? token("color.accent.surfaceSubtle")
+        : props.paint?.surface ?? token("color.surface.raised"),
+      boxShadow: props.paint?.shadow ?? token("shadow.composer"),
     }, props.style]}
+    hoverStyle={props.paint ? { borderColor: border("hoverBorder", "color.border.strong") } : undefined}
     focusWithinStyle={{
-      borderColor: border("color.field.borderActive"),
-      boxShadow: token("shadow.lg"),
+      borderColor: border("focusBorder", "color.field.borderActive"),
+      boxShadow: props.paint ? undefined : token("shadow.lg"),
     }}>
     {/* The editor stays mounted when the controls move to the second row. */}
     <View style={{ minWidth: 0, gridRow: 1, gridColumn: leading() ? props.compact ? 2 : "1 / 3" : 1,

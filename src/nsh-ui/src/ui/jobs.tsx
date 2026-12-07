@@ -1440,7 +1440,7 @@ export function ConversationRow(props: ConversationRowProps) {
   const menuFocused = signal(false);
   const menuOpen = signal(false);
   const menuClosing = signal(false);
-  let anchor: ViewRef | undefined;
+  const anchor = signal<ViewRef | null>(null);
   const mark = () => conversationMark(props.row);
   return (
     <View
@@ -1486,9 +1486,7 @@ export function ConversationRow(props: ConversationRowProps) {
       </Text>
       <If when={(hovered() || focused() || menuFocused() || menuOpen() || menuClosing()) && !compactLayout()}>
         <View
-          ref={node => {
-            anchor = node;
-          }}
+          ref={anchor.set}
           role="button"
           accessibilityLabel={`conversation-menu-${props.row.id}`}
           onFocus={() => menuFocused.set(true)}
@@ -1513,7 +1511,7 @@ export function ConversationRow(props: ConversationRowProps) {
       </If>
       <DropdownMenu
         open={menuOpen()}
-        anchor={anchor}
+        anchor={anchor()}
         align="end"
         items={conversationMenuItems(props.row.id, props.row.title)}
         onClose={() => { menuClosing.set(true); menuOpen.set(false); }}

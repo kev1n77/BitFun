@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { packageNshWebSurface } from "../../../../scripts/package-nsh-web-surface.mjs";
 import { labBrandDirectory, stageNativeArtwork } from "./native-artwork.mjs";
-import { stageNativeIconNames } from "./native-icons.mjs";
 import { writeNativeAsset } from "./native-asset.mjs";
 
 const mount = "nsh-lab/";
@@ -25,7 +24,6 @@ export async function stageNativeLabAssets(lab) {
   await Promise.all([
     readFile(brandMarkPath(lab)).then(image => writeNativeAsset(path.join(output, "lab-mark.png"), image)),
     stageNativeArtwork(lab, output),
-    stageNativeIconNames(output),
   ]);
 }
 

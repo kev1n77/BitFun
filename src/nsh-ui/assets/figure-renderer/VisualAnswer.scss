@@ -45,18 +45,6 @@
     cursor: pointer;
   }
 }
-.visual-answer__controls {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.visual-answer__days {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
-  gap: 0.5rem;
-}
-
 .visual-answer__frames {
   max-height: 18rem;
   overflow: auto;

@@ -1,4 +1,4 @@
-import { componentRegistry } from "@openbitfun/ui/registry";
+import { componentRegistry } from "@openbitfun/nsh-ui/catalog";
 import type { MessageKey } from "../i18n/messages";
 import type { LabTranslate } from "../nativeLabContract";
 import { getCategoryLabel, nonColorTokenCatalog, type EditableToken, type TokenCollection } from "./catalog";

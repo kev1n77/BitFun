@@ -1,5 +1,5 @@
 import { cleanup, computed, effect, signal, View, windowSize } from "nsh";
-import { Button, Field, Icon, Link, ScrollArea, TextLabel, token } from "@openbitfun/nsh-ui";
+import { Button, CardMedia, Field, Icon, Link, ScrollArea, TextLabel, token } from "@openbitfun/nsh-ui";
 import { formatCompactNumber, formatMarketDate } from "../src/format";
 import { marketImageUrl } from "../src/marketImages";
 import { categoryLabel, localizedListing, permissionRows } from "../src/marketPresentation";
@@ -39,8 +39,8 @@ function Gallery(props: { app: MarketListingDetail; name: string; t: Translate }
     ? (marketWidth() - Math.min(60, windowSize().width * 0.045)) * 0.54
     : marketWidth();
   return (
-    <View style={{ ...marketPanel(12), width: width(), height: width() * 9 / 16, flexShrink: 0, minWidth: 0, overflow: "hidden",
-      alignItems: "center", justifyContent: "center", borderColor: token("color.border.default"),
+    <CardMedia highlight="accent" style={{ ...marketPanel(12), width: width(), height: width() * 9 / 16, flexShrink: 0,
+      borderColor: token("color.border.default"),
       backgroundColor: token("color.surface.tertiary"), boxShadow: token("shadow.menu") }}>
       <If when={props.app.screenshotUrls.length > 0} else={<AppGlyph name={props.app.icon} size={52} />}>
         <ScrollArea orientation="horizontal" pagingEnabled scrollbarVisibility="always" style={{ width: "100%", height: "100%" }}>
@@ -52,7 +52,7 @@ function Gallery(props: { app: MarketListingDetail; name: string; t: Translate }
           </Each>
         </ScrollArea>
       </If>
-    </View>
+    </CardMedia>
   );
 }
 

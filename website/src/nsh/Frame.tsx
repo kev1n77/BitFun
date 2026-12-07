@@ -5,7 +5,7 @@ import { guideUrl, normal, openGuide, type Boot, type Kind, type Playbook, type 
 
 const projectUrl = "https://github.com/openBitFun/OpenBitFun";
 const homepageUrl = "https://openbitfun.com";
-const widths = { mobile: 640, drawer: 980, condensed: 1180, splitHero: 1360 };
+const widths = { mobile: 640, compactHeader: 820, drawer: 980, condensed: 1180, splitHero: 1360 };
 
 export const mobile = () => windowSize().width <= widths.mobile;
 export const drawer = () => windowSize().width <= widths.drawer;
@@ -28,15 +28,20 @@ export function KeyHint(props: { label: string; roomy?: boolean; outline?: boole
       backgroundColor: token("color.surface.panel") } : {}) }} />;
 }
 
+export function SearchSymbol(props: { size: number }) {
+  return <View accessibilityElementsHidden>
+    <TextLabel size={props.size} tone="accent">⌕</TextLabel>
+  </View>;
+}
+
 function Header(props: { ui: Playbook }) {
   const ui = props.ui, t = ui.translate;
+  const compactActions = () => windowSize().width <= widths.compactHeader;
   const themes = () => [
-    { value: "system" as const, label: t("跟随系统", "System"), name: "device-mac" },
-    { value: "light" as const, label: t("浅色", "Light"), name: "sun" },
-    { value: "dark" as const, label: t("深色", "Dark"), name: "moon" },
-  ].map(item => ({ ...item, icon: <Icon name={item.name} size={14}
-    tone={ui.scheme() === item.value ? "primary" : "secondary"}
-    tint={ui.scheme() === item.value ? token("color.action.primary.content") : undefined} /> }));
+    { value: "system" as const, label: t("跟随系统", "System"), glyph: "◐" },
+    { value: "light" as const, label: t("浅色", "Light"), glyph: "☀" },
+    { value: "dark" as const, label: t("深色", "Dark"), glyph: "☾" },
+  ];
   return (
     <View style={{ flexShrink: 0, backgroundColor: `color-mix(in srgb, ${token("color.surface.canvas")} 88%, transparent)`, borderBottomWidth: 1,
       borderColor: token("color.border.subtle"), alignItems: "center" }}>
@@ -61,7 +66,8 @@ function Header(props: { ui: Playbook }) {
                 <TextLabel size={mobile() ? 15 : 16} lineHeight={20} weight="700"
                   style={{ numberOfLines: 1, textOverflow: "ellipsis", letterSpacing: -0.25,
                     minWidth: mobile() && windowSize().width >= 390 ? 88 : undefined }}>OpenBitFun</TextLabel>
-                <If when={!mobile()}><TextLabel tone="muted" size={11} lineHeight={14}>{t("使用指南 · Playbook", "User Playbook")}</TextLabel></If>
+                <If when={!mobile()}><TextLabel tone="muted" size={11} lineHeight={14}
+                  style={{ numberOfLines: 1, textOverflow: "ellipsis" }}>{t("使用指南 · Playbook", "User Playbook")}</TextLabel></If>
               </View>
             </If>
           </Link>
@@ -69,18 +75,18 @@ function Header(props: { ui: Playbook }) {
         <View role="navigation" accessibilityLabel={t("全局操作", "Global actions")}
           style={{ flexDirection: "row", alignItems: "center", gap: mobile() ? 6 : 12, flexShrink: 0 }}>
           <Button testID="quick-jump-trigger" label={t("快速搜索功能或设置", "Quick search features and settings")}
-            style={{ minWidth: mobile() ? 34 : 151, width: mobile() ? 34 : undefined, height: 34,
-              borderRadius: 100, paddingHorizontal: mobile() ? 0 : 10, alignSelf: "center" }}
+            style={{ minWidth: compactActions() ? 34 : 151, width: compactActions() ? 34 : undefined, height: 34,
+              borderRadius: 100, paddingHorizontal: compactActions() ? 0 : 10, alignSelf: "center" }}
             onPress={() => ui.jumpOpen.set(true)}>
-            <Icon name="search" tone="accent" size={14} />
-            <If when={!mobile()}>
+            <SearchSymbol size={compactActions() ? 18 : 14} />
+            <If when={!compactActions()}>
               <TextLabel tone="secondary" size={12}>{t("快速跳转…", "Quick jump…")}</TextLabel>
               <KeyHint label="⌘K" />
             </If>
           </Button>
           <TabGroup<Scheme> items={themes()} value={ui.scheme()} onChange={ui.scheme.set}
-            label={t("颜色主题", "Color theme")} variant="compact" iconOnly={mobile()} style={{ alignSelf: "center" }} />
-          <If when={!mobile()}>
+            label={t("颜色主题", "Color theme")} variant="compact" iconOnly={compactActions()} style={{ alignSelf: "center" }} />
+          <If when={!compactActions()}>
             <Link href={homepageUrl} style={{ paddingHorizontal: 8 }}><TextLabel tone="secondary" size={13}>{t("官网", "Website")}</TextLabel></Link>
             <Link href={projectUrl} style={{ paddingHorizontal: 8 }}><TextLabel tone="secondary" size={13}>GitHub</TextLabel></Link>
           </If>
@@ -130,7 +136,7 @@ function Sidebar(props: { ui: Playbook; initialOffset: number; floating?: boolea
         </View>
       </If>
       <Field testID="sidebar-search" value={text()} onChange={text.set} label={t("筛选指南目录", "Filter playbook directory")}
-        placeholder={t("筛选左侧目录…", "Filter directory…")} prefix={<Icon name="search" tone="accent" size={16} />}
+        placeholder={t("筛选左侧目录…", "Filter directory…")} prefix={<SearchSymbol size={16} />}
         style={{ minHeight: 42, borderRadius: 12, backgroundColor: token("color.surface.panel") }} inputStyle={{ fontSize: 12 }} />
       <ScrollArea scrollRef={restore} smoothWheel scrollbarVisibility="always" style={{ flex: 1, minHeight: 0 }}
         onScroll={event => {
@@ -263,7 +269,7 @@ function QuickJump(props: { ui: Playbook }) {
     <Modal open={ui.jumpOpen()} onClose={() => ui.jumpOpen.set(false)} testID="quick-jump-modal"
       label={t("快速搜索功能与设置", "Quick search features and settings")}
       style={{ width: Math.min(680, windowSize().width - 24), maxHeight: Math.min(610, windowSize().height - 30) }}>
-      <Field testID="quick-jump-input" prefix={<Icon name="search" tone="accent" size={23} />}
+      <Field testID="quick-jump-input" prefix={<SearchSymbol size={18} />}
         suffix={<Button label="ESC" size="sm" variant="outline" onPress={() => ui.jumpOpen.set(false)} />}
         label={t("搜功能、设置或你想做的事", "Search features, settings, or tasks")}
         placeholder={t("搜功能、设置或你想做的事…", "Search features, settings, or tasks…")}

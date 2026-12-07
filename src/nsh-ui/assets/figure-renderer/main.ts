@@ -6,6 +6,8 @@ import { withOverlays } from './chartOverlays';
 import { filterVisualTable, parseBoundChart, parseVisualDocument, type BoundChart, type VisualDocument, type VisualSpec, type VisualTable } from './document';
 import { decodeFigureReaderState, MAX_FIGURE_READER_BYTES, type FigureChartState, type FigureReaderEvent, type FigureReaderState } from '../../src/visualize/readerState';
 import { mountLegacyView } from './mountWidget';
+import { renderBrowserCalendar } from '../../../../design-system/packages/nsh-ui/src/calendarWeb';
+import { dateFormatterAtLocale } from '../../../shared/i18n/formatDate';
 import type { WidgetMessages } from './widgetI18n';
 
 export interface FigureLabels {
@@ -270,11 +272,23 @@ function renderDeclaration(root: HTMLElement, source: string, labels: FigureLabe
     const selectPoint = (row: VisualTable['rows'][number]) => selectRow(table.rows.indexOf(row));
     if (!table.rows.length) section.append(node('p', labels.empty));
     else if (spec.kind === 'table') section.append(renderTable(table));
-    else if (spec.kind === 'calendar' || spec.kind === 'stack-trace') {
+    else if (spec.kind === 'calendar') {
+      const formatDate = dateFormatterAtLocale(document.documentElement.lang);
+      section.append(renderBrowserCalendar(document, {
+        events: table.rows.map(([start, end, title]) => ({ start: String(start), end: String(end), title: String(title) })),
+        labels: {
+          previous: labels.widget['visualize.previous'], next: labels.widget['visualize.next'],
+          view: labels.widget['visualize.view'], day: labels.widget['visualize.day'],
+          week: labels.widget['visualize.week'], month: labels.widget['visualize.month'],
+        },
+        formatDate: date => formatDate(date, { month: 'short', day: 'numeric', weekday: 'short' }),
+      }));
+    }
+    else if (spec.kind === 'stack-trace') {
       const container = node('div');
       section.append(container);
       legacy = mountLegacyView(container, {
-        kind: spec.kind, table, messages: labels.widget, unavailable: labels.unavailable,
+        table, messages: labels.widget, unavailable: labels.unavailable,
         selected: selectedRow(), select: selectRow,
       });
       legacyViews.push(legacy.dispose);

@@ -12,22 +12,23 @@ import {
   marketRow, marketWidth, narrowMarket, navigateMarket, requestMarket, splitMarket, toMarketFailure, type Translate,
 } from "./marketUi";
 
-function Hero(props: { t: Translate }) {
+function Hero(props: { t: Translate; locale: Locale }) {
   const size = () => compactMarket() ? 28 : narrowMarket() ? Math.max(29, Math.min(40, windowSize().width * 0.06))
     : Math.max(31, Math.min(45, windowSize().width * 0.035));
   const gap = () => narrowMarket() ? 24 : splitMarket() ? Math.min(64, windowSize().width * 0.045) : 30;
   const imageWidth = () => narrowMarket() ? Math.min(620, marketWidth()) : (marketWidth() - gap()) * 0.53;
+  const titleWidth = () => props.locale === "en-US" || narrowMarket() ? 520 : Math.min(520, size() * 9.4);
   return (
     <View style={{ flexDirection: narrowMarket() ? "column" : "row", alignItems: narrowMarket() ? "flex-start" : "center",
       paddingTop: narrowMarket() ? 36 : 52, paddingBottom: narrowMarket() ? 28 : 40, gap: gap() }}>
       <View style={{ flex: narrowMarket() ? undefined : 1, width: narrowMarket() ? "100%" : undefined, minWidth: 0, maxWidth: 620 }}>
         <View style={{ ...marketRow, minHeight: 14 * 1.55, gap: 6 }}>
-          <Icon name="shield" tone="accent" size={15} />
+          <Icon name="shield-check" tone="accent" size={15} />
           <TextLabel tone="accent" size={11.5} lineHeight={11.5 * 1.55} weight="600"
             style={{ letterSpacing: 11.5 * 0.006 }}>{props.t("heroEyebrow")}</TextLabel>
         </View>
         <TextLabel heading={1} size={size()} lineHeight={size() * 1.1} weight={660}
-          style={{ marginTop: 14, marginBottom: 12, letterSpacing: -size() * 0.03, maxWidth: 520 }}>
+          style={{ marginTop: 14, marginBottom: 12, letterSpacing: -size() * 0.03, maxWidth: titleWidth() }}>
           {props.t("headline")}
         </TextLabel>
         <TextLabel tone="secondary" size={compactMarket() ? 13.5 : 14.5} lineHeight={compactMarket() ? 22 : 23.5}
@@ -165,8 +166,8 @@ export function MarketCatalog(props: { t: Translate; locale: Locale; config: Mar
   const categories = () => ["", ...(props.config?.categories ?? marketCategories)];
   const trust = [
     { icon: "file-code" as const, label: "trustSource" },
-    { icon: "hash" as const, label: "trustHash" },
-    { icon: "lock" as const, label: "trustPermissions" },
+    { icon: "fingerprint" as const, label: "trustHash" },
+    { icon: "lock-keyhole" as const, label: "trustPermissions" },
   ] as const;
   const sortOptions = () => [
     { value: "newest", title: t("newest") }, { value: "downloads", title: t("downloads") }, { value: "rating", title: t("rating") },
@@ -179,7 +180,7 @@ export function MarketCatalog(props: { t: Translate; locale: Locale; config: Mar
           const active = () => value() === category();
           return (
             <Button label={name()} selected={active()} onPress={() => category.set(value())} size="sm" variant="quiet"
-              style={{ ...marketPanel(100), minHeight: 27, borderColor: "transparent", paddingHorizontal: 10, flexShrink: 0,
+              style={{ ...marketPanel(100), height: 27, borderColor: "transparent", paddingHorizontal: 10, flexShrink: 0,
                 backgroundColor: active() ? token("color.accent.default") : "transparent" }}>
               <If when={!value()}><Icon name="package" size={13}
                 tint={active() ? token("color.content.inverse") : token("color.content.muted")} /></If>
@@ -192,7 +193,7 @@ export function MarketCatalog(props: { t: Translate; locale: Locale; config: Mar
   }
   return (
     <View style={{ width: marketWidth(), alignSelf: "center", minWidth: 0 }}>
-      <Hero t={t} />
+      <Hero t={t} locale={props.locale} />
       <View accessibilityLabel={t("marketSafety")} role="group" style={{ flexDirection: narrowMarket() ? "column" : "row",
         borderTopWidth: 1, borderBottomWidth: 1, borderColor: token("color.border.subtle") }}>
         <Each of={trust}>
@@ -200,7 +201,7 @@ export function MarketCatalog(props: { t: Translate; locale: Locale; config: Mar
             paddingVertical: 15, paddingHorizontal: 14,
             borderLeftWidth: index() && !narrowMarket() ? 1 : 0, borderTopWidth: index() && narrowMarket() ? 1 : 0,
             borderColor: token("color.border.subtle") }}>
-            <Icon name={item().icon} size={16} tone="accent" />
+            <Icon name={item().icon} size={18} tone="accent" />
             <TextLabel tone="secondary" size={12.5} style={{ textAlign: "center", flexShrink: 1 }}>{t(item().label)}</TextLabel>
           </View>}
         </Each>
@@ -225,7 +226,7 @@ export function MarketCatalog(props: { t: Translate; locale: Locale; config: Mar
             inputStyle={{ fontSize: 13 }} />
           <Select items={sortOptions()} value={sort()} onChange={sort.set} label={t("sortLabel")} compact
             prefix={<Icon name="sliders" size={15} tone="muted" />}
-            style={{ ...marketPanel(6), minWidth: 194, paddingHorizontal: 11, boxShadow: token("shadow.sm") }} />
+            style={{ ...marketPanel(6), minWidth: 168, paddingHorizontal: 11, boxShadow: token("shadow.sm") }} />
         </View>
         <If when={narrowMarket()} else={
           <View style={{ ...marketRow, marginTop: 11, marginBottom: 20, flexWrap: "wrap", gap: 5 }}>

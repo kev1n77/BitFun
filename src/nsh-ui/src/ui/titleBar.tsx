@@ -1,6 +1,7 @@
-import { context, Scroll, Text, View, type JSX, type ViewStyle } from "nsh";
-import { TitleBar } from "nsh/base";
-import { layout, palette, space, textStyle } from "../theme";
+import { context, Scroll, View, type JSX, type ViewStyle } from "nsh";
+import { UiTheme } from "../../../../design-system/packages/nsh-ui/src/appearance";
+import { WorkbenchTitleBar } from "../../../../design-system/packages/nsh-ui/src/workbench";
+import { componentChromeAppearance, layout, palette, space, textStyle } from "../theme";
 
 /** Width of this scene header occupied by the host's caption buttons, in layout points. */
 export const SceneCaptionInset = context<() => number>(() => 0);
@@ -29,43 +30,11 @@ export function WindowsChromeTitleBar(props: {
   title: () => string;
   leading?: JSX.Element;
 }) {
-  return (
-    <TitleBar
-      testID={props.testID ?? "windows-title-bar"}
-      style={{
-        height: layout.topBarHeight,
-        flexShrink: 0,
-        backgroundColor: palette().chromeBg,
-        borderBottomWidth: 1,
-        borderColor: palette().chromeBorder,
-      }}
-    >
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          paddingLeft: space.md,
-          paddingRight: space.sm,
-          gap: space.sm,
-          minWidth: 0,
-          flexShrink: 1,
-        }}
-      >
-        {props.leading}
-        <Text
-          style={{
-            ...textStyle("label", { color: palette().chromeTextMuted }),
-            flexShrink: 1,
-            minWidth: 0,
-            numberOfLines: 1,
-            textOverflow: "ellipsis",
-          }}
-        >
-          {props.title()}
-        </Text>
-      </View>
-    </TitleBar>
-  );
+  return <UiTheme.Provider value={componentChromeAppearance()}>
+    <WorkbenchTitleBar testID={props.testID ?? "windows-title-bar"} title={props.title()} leading={props.leading}
+      fill={palette().chromeBg} border={palette().chromeBorder}
+      titleStyle={textStyle("label", { color: palette().chromeTextMuted })} />
+  </UiTheme.Provider>;
 }
 
 /**

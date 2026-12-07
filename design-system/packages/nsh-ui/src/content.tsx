@@ -1,5 +1,5 @@
 import { Canvas, cleanup, createAnimatedValue, effect, Image, reduceMotion, Scroll, signal, View,
-  type ImageProps, type JSX, type ScrollProps, type ScrollRef, type StyleProp, type TextStyle, type ViewStyle } from "nsh";
+  type ImageProps, type JSX, type ScrollProps, type ScrollRef, type StyleProp, type TextStyle, type ViewProps, type ViewStyle } from "nsh";
 import { sizeToken, space, TextLabel, token, useAppearance } from "./appearance";
 import { cardFrameStyle } from "./surfaces";
 
@@ -47,21 +47,22 @@ export function AvatarGroup(props: { children: JSX.Element; label?: string; over
 }
 
 export function Card(props: { appearance?: "raised" | "subtle" | "plain"; padding?: number; gap?: number;
-  radius?: number; clip?: boolean; children?: JSX.Element; style?: SurfaceStyle; testID?: string; label?: string }) {
+  radius?: number; border?: "default" | "subtle" | "none"; clip?: boolean;
+  children?: JSX.Element; style?: SurfaceStyle; testID?: string; label?: string }) {
   return <View testID={props.testID} accessibilityLabel={props.label} style={[{ minWidth: 0, padding: props.padding ?? sizeToken("layout.card.paddingMd"),
     gap: props.gap ?? sizeToken("layout.card.gapMd"),
     ...cardFrameStyle({ radius: props.radius, surface: props.appearance === "plain" ? "transparent" : props.appearance,
-      border: props.appearance === "plain" ? "none" : "subtle" }),
+      border: props.border ?? (props.appearance === "plain" ? "none" : "subtle") }),
     overflow: props.clip ? "hidden" : undefined,
   }, props.style]}>{props.children}</View>;
 }
 
 export function CardHeader(props: { title?: string; description?: string; leading?: JSX.Element; action?: JSX.Element;
-  contentAlign?: "start" | "center"; children?: JSX.Element; style?: SurfaceStyle }) {
+  contentAlign?: "start" | "center"; children?: JSX.Element; style?: SurfaceStyle; contentGap?: number }) {
   return <View style={[{ flexDirection: "row", alignItems: props.contentAlign === "center" ? "center" : "flex-start",
     gap: sizeToken("layout.card.headerGap"), minWidth: 0 }, props.style]}>
     {props.leading}
-    <View style={{ flex: 1, minWidth: 0, gap: sizeToken("layout.card.titleDescriptionGap") }}>
+    <View style={{ flex: 1, minWidth: 0, gap: props.contentGap ?? sizeToken("layout.card.titleDescriptionGap") }}>
       <If when={props.title}>{title => <TextLabel heading={3} weight="600">{title()}</TextLabel>}</If>
       <If when={props.description}>{text => <TextLabel size={13} tone="secondary">{text()}</TextLabel>}</If>
       {props.children}
@@ -74,10 +75,28 @@ export function CardBody(props: { children: JSX.Element; align?: "start" | "cent
   return <View style={[{ minWidth: 0, alignItems: props.align === "center" ? "center" : "stretch" }, props.style]}>{props.children}</View>;
 }
 
-export function CardMedia(props: { children?: JSX.Element; src?: ImageProps["src"]; label?: string; style?: SurfaceStyle }) {
-  return <View style={[{ minWidth: 0, minHeight: sizeToken("layout.card.mediaMinBlockSize"), overflow: "hidden",
+export function CardMedia(props: {
+  children?: JSX.Element; src?: ImageProps["src"]; label?: string; highlight?: "accent"; style?: SurfaceStyle;
+}) {
+  const glowColor = () => token("color.accent.default");
+  return <View style={[{ position: "relative", minWidth: 0, minHeight: sizeToken("layout.card.mediaMinBlockSize"), overflow: "hidden",
     alignItems: "center", justifyContent: "center", backgroundColor: token("color.surface.scene"),
   }, props.style]}>
+    <If when={props.highlight === "accent"}>
+      <Canvas accessibilityElementsHidden style={{ position: "absolute", left: 0, top: 0, width: "100%", height: "100%", pointerEvents: "none" }}
+        draw={(ctx, { width, height }) => {
+          if (!width || !height) return;
+          const x = width * 0.68;
+          const y = height * 0.22;
+          const reach = Math.hypot(x, height - y);
+          const gradient = ctx.createRadialGradient(x, y, 0, x, y, reach);
+          gradient.addColorStop(0, glowColor());
+          gradient.addColorStop(0.55, "transparent");
+          ctx.globalAlpha = 0.1;
+          ctx.fillStyle = gradient;
+          ctx.fillRect(0, 0, width, height);
+        }} />
+    </If>
     <If when={props.src} else={props.children}>
       <Image src={props.src!} accessibilityLabel={props.label} accessibilityElementsHidden={!props.label}
         style={{ width: "100%", height: "100%", objectFit: "cover" }} />
@@ -150,7 +169,8 @@ export function NumberBadge(props: { value: number | string; label?: string; sty
 export function ScrollArea(props: Pick<ScrollProps, "onScroll" | "smoothWheel" | "pagingEnabled"> & {
   children?: JSX.Element; orientation?: "horizontal" | "vertical";
   scrollbarVisibility?: "auto" | "hover" | "always" | "hidden"; label?: string; edgeFade?: boolean; edgeColor?: string;
-  scrollRef?: (ref: ScrollRef | null) => void; contentStyle?: SurfaceStyle; style?: SurfaceStyle; testID?: string }) {
+  scrollRef?: (ref: ScrollRef | null) => void; contentStyle?: SurfaceStyle; style?: SurfaceStyle; testID?: string;
+  onLayout?: ViewProps["onLayout"] }) {
   const hovered = signal(false);
   const horizontal = () => props.orientation === "horizontal";
   const before = signal(false);
@@ -166,7 +186,7 @@ export function ScrollArea(props: Pick<ScrollProps, "onScroll" | "smoothWheel" |
       ctx.fillStyle = gradient;
       ctx.fillRect(0, 0, width, height);
     }} />;
-  return <View style={[{ minWidth: 0, minHeight: 0, position: "relative" }, props.style]}>
+  return <View onLayout={props.onLayout} style={[{ minWidth: 0, minHeight: 0, position: "relative" }, props.style]}>
     <Scroll testID={props.testID} ref={props.scrollRef} accessibilityLabel={props.label} horizontal={horizontal()}
       smoothWheel={props.smoothWheel} pagingEnabled={props.pagingEnabled}
       scrollbar={props.scrollbarVisibility !== "hidden" && (props.scrollbarVisibility !== "hover" || hovered())}

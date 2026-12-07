@@ -81,13 +81,21 @@ export function textButtonPaint(variant: ButtonVariant, danger: boolean, disable
         pressed: surface(background, token("color.border.strong")), content: token("color.action.neutral.content") };
       break;
     }
+    case "field-save": {
+      if (disabled) {
+        const idle = surface(fill, token("color.border.subtle"));
+        return { resting: idle, hover: idle, pressed: idle, content: token("color.content.muted") };
+      }
+      return {
+        resting: surface(componentPaint("component.button.primaryBackground", "color.action.primary.background")),
+        hover: surface(componentPaint("component.button.primaryBackgroundHover", "color.action.primary.hover")),
+        pressed: surface(componentPaint("component.button.primaryBackgroundHover", "color.action.primary.hover")),
+        content: token("color.action.primary.content"),
+      };
+    }
     case "quiet":
-      paint = { resting: surface("transparent"), hover: surface("transparent", token("color.border.default")),
-        pressed: surface("transparent", token("color.border.default")), content: token("color.content.secondary"),
-        hoverContent: token("color.content.primary") };
-      break;
     case "ghost":
-      paint = { resting: surface("transparent"), hover: surface(token("color.action.neutral.surfaceHover")),
+      paint = { resting: surface("transparent"), hover: surface(token("color.action.quiet.hover")),
         pressed: surface(token("color.action.neutral.surfacePressed")), content: token("color.content.secondary") };
       break;
     case "text":

@@ -5,7 +5,7 @@ import {
 import { Button as NativeButton, Dialog, Link as NativeLink, Select as NativeSelect, Tab, Tabs,
   type InputProps } from "nsh/base";
 
-import { focusPaint, Glyph, ink, sizeToken, space, TextLabel, token, useAppearance, type GlyphArtwork } from "./appearance";
+import { focusPaint, Glyph, ink, sizeToken, space, TextLabel, textRecipe, token, useAppearance, type GlyphArtwork } from "./appearance";
 import { Spinner } from "./spinner";
 
 import { Icon, type LibraryIconName } from "./icon";
@@ -13,8 +13,10 @@ import { controlPaintTransition, iconButtonPaint, textButtonPaint } from "./cont
 import { FieldInput, FieldSurface } from "./fieldSurface";
 import { overlayFrameStyle } from "./surfaces";
 import { useFieldLabel, useFieldSurface } from "./formLayout";
+import { ModalFormContext } from "./modalForm";
+import { MOTION_DURATION, pressTransition, tactileActiveStyle } from "./motion";
 
-export type ButtonVariant = "outline" | "primary" | "quiet" | "soft" | "text" | "fill" | "secondary" | "glass" | "accent" | "ghost";
+export type ButtonVariant = "outline" | "primary" | "quiet" | "soft" | "text" | "fill" | "secondary" | "glass" | "accent" | "ghost" | "field-save";
 export type ButtonSize = "xs" | "sm" | "md" | "lg";
 export type IconButtonVariant = "annotation" | "fill" | "glass" | "outline" | "primary" | "quiet";
 export type IconButtonSize = ButtonSize | "standard";
@@ -39,10 +41,10 @@ type PressProps = {
   tone?: "neutral" | "danger";
 };
 
-const textIconSizes = {
-  leading: { xs: "control.button.xsLeadingIconSize", sm: "control.icon.sizeXs", md: "control.icon.sizeMd", lg: "control.icon.sizeMd" },
-  trailing: { xs: "control.button.xsTrailingIconSize", sm: "control.button.xsTrailingIconSize", md: "control.icon.sizeSm", lg: "control.icon.sizeMd" },
-} as const;
+const buttonIconSize = { xs: 12, sm: 14, md: 16, lg: 16 } as const;
+const nativeIconButtonGlyph = { xs: 13, sm: 14.5, md: 16, lg: 17.5 } as const;
+
+export const FIELD_SAVE_MIN_WIDTH = 64;
 
 function buttonHeight(size: ButtonSize): number {
   return sizeToken(size === "xs" ? "control.button.xsHeight" : `control.height.${size}`);
@@ -55,12 +57,15 @@ export function Button(props: PressProps & {
   variant?: ButtonVariant;
   busy?: boolean;
   size?: ButtonSize;
+  touch?: boolean;
   pill?: boolean;
   fullWidth?: boolean;
   leading?: JSX.Element;
   trailing?: JSX.Element;
   leadingIcon?: LibraryIconName;
   trailingIcon?: LibraryIconName;
+  /** Forces a visual state in a component specimen. */
+  previewState?: "hover" | "pressed";
   labelBehavior?: "overflow" | "static";
   contentStyle?: StyleProp<ViewStyle>;
 }) {
@@ -68,14 +73,26 @@ export function Button(props: PressProps & {
   const size = () => props.size ?? "md";
   const quiet = () => variant() === "quiet" || variant() === "ghost";
   const isText = () => variant() === "text";
+  const fieldSave = () => variant() === "field-save";
   const disabled = () => Boolean(props.disabled || props.loading);
   const hovered = signal(false);
-  const paint = computed(() => textButtonPaint(variant(), props.tone === "danger", disabled(), Boolean(props.selected)));
-  const color = () => (hovered() ? paint().hoverContent : undefined) ?? paint().content;
-  const width = () => quiet() ? space(3) : size() === "xs" ? sizeToken("control.button.xsPaddingInline")
+  const paint = computed(() => textButtonPaint(variant(), props.tone === "danger",
+    Boolean(props.disabled || (props.loading && !fieldSave())), Boolean(props.selected)));
+  const highlightsLabel = () => !disabled() && (hovered() || props.previewState === "hover");
+  const color = () => (highlightsLabel() ? paint().hoverContent : undefined) ?? paint().content;
+  const basePaint = () => paint()[disabled() ? "resting" : props.previewState ?? "resting"];
+  const padding = () => fieldSave() || quiet() ? space(3)
+    : size() === "xs" ? sizeToken("control.button.xsPaddingInline")
     : space(size() === "sm" ? 4 : size() === "lg" ? 6 : 5);
-  const baseSize = () => sizeToken(size() === "xs" ? "type.meta.fontSize" : `type.label.${size()}.fontSize`);
+  const baseSize = () => fieldSave() ? sizeToken("type.label.sm.fontSize")
+    : sizeToken(size() === "xs" ? "type.meta.fontSize" : `type.label.${size()}.fontSize`);
   const fontSize = () => useAppearance().scaleText?.(baseSize()) ?? baseSize();
+  const height = () => buttonHeight(size());
+  const corner = () => {
+    if (isText()) return 0;
+    return sizeToken((props.pill ?? (!quiet() && !fieldSave())) ? "radius.pill" : "radius.md");
+  };
+  const lineHeight = () => fieldSave() ? Math.round(fontSize() * 1.5) : fontSize() * sizeToken("type.label.md.lineHeight");
   return <NativeButton ref={node => props.buttonRef?.(node)} testID={props.testID} accessibilityLabel={props.accessibilityLabel ?? props.label}
     tooltip={props.tooltip} hitSlop={props.hitSlop} selected={props.selected}
     accessibilityState={{ pressed: props.selected, expanded: props.expanded }} disabled={disabled()} focusable={props.focusable}
@@ -83,36 +100,38 @@ export function Button(props: PressProps & {
     onMouseEnter={() => hovered.set(true)} onMouseLeave={() => hovered.set(false)}
     focusVisibleStyle={focusPaint()} disabledStyle={props.disabledStyle}
     style={[{
-      position: "relative", width: props.fullWidth ? "100%" : "fit-content", minWidth: 0, maxWidth: "100%",
-      height: buttonHeight(size()), paddingHorizontal: width(),
+      boxSizing: "border-box", width: props.fullWidth ? "100%" : "fit-content", maxWidth: "100%",
+      minWidth: fieldSave() ? FIELD_SAVE_MIN_WIDTH : 0,
+      height: fieldSave() ? undefined : height(), minHeight: props.touch ? 44 : fieldSave() ? height() : undefined,
+      paddingHorizontal: padding(),
       flexDirection: "row", alignItems: "center", justifyContent: "center", flexShrink: 0,
-      alignSelf: props.fullWidth ? "stretch" : undefined, borderWidth: 1, borderColor: paint().resting.border,
-      borderRadius: isText() ? 0 : sizeToken((props.pill ?? !quiet()) ? "radius.pill" : "radius.base"),
-      borderCurve: "continuous", backdropFilter: paint().blur, backgroundColor: paint().resting.background,
-      cursor: disabled() ? "not-allowed" : "pointer", userSelect: "none",
-      ...controlPaintTransition(),
+      alignSelf: props.fullWidth ? "stretch" : undefined, borderWidth: 1, borderColor: basePaint().border,
+      borderRadius: corner(),
+      borderCurve: "continuous", backdropFilter: paint().blur, backgroundColor: basePaint().background,
+      cursor: disabled() ? fieldSave() ? "default" : "not-allowed" : "pointer", userSelect: "none",
+      ...pressTransition(),
     }, props.style]}
     hoverStyle={[{ backgroundColor: paint().hover.background, borderColor: paint().hover.border }, props.hoverStyle]}
-    activeStyle={[{ backgroundColor: paint().pressed.background, borderColor: paint().pressed.border }, props.activeStyle]}>
-    <If when={props.loading}>
-      <View accessibilityElementsHidden style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0,
-        alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
-        <Spinner size={sizeToken("control.icon.sizeMd")} color={color()} />
-      </View>
-    </If>
+    activeStyle={[tactileActiveStyle(0.98, {
+      backgroundColor: paint().pressed.background, borderColor: paint().pressed.border,
+    }), props.activeStyle]}>
     <View style={[{ flexDirection: "row", alignItems: "center", justifyContent: "center", minWidth: 0, flexShrink: 1,
-      gap: space(1), opacity: props.loading ? 0 : 1, pointerEvents: "none" }, props.contentStyle]}>
-      {props.leading ?? (props.leadingIcon ? <Icon name={props.leadingIcon} size={sizeToken(textIconSizes.leading[size()])} tint={color()} /> : undefined)}
-      {props.children ?? <TextLabel size={fontSize()} weight={sizeToken("type.label.md.fontWeight")}
-        lineHeight={fontSize() * sizeToken("type.label.md.lineHeight")}
+      gap: size() === "xs" || size() === "sm" ? space(1) : space(1) * 1.5, pointerEvents: "none" }, props.contentStyle]}>
+      <If when={props.loading} else={
+        props.leading ?? (props.leadingIcon ? <Icon name={props.leadingIcon} size={buttonIconSize[size()]} tint={color()} /> : undefined)
+      }>
+        <View style={{ width: props.leadingIcon ? buttonIconSize[size()] : undefined, alignItems: "center", flexShrink: 0 }}>
+          <Spinner size={fieldSave() || size() === "xs" ? 11 : 13} color={color()} />
+        </View>
+      </If>
+      {props.children ?? <TextLabel size={fontSize()} weight={fieldSave() ? 600 : sizeToken("type.label.md.fontWeight")}
+        lineHeight={lineHeight()}
         style={{ color: color(), userSelect: "none", minWidth: 0, flexShrink: 1, textAlign: "center",
           letterSpacing: fontSize() * sizeToken("type.label.md.letterSpacing"),
-          textDecorationLine: isText() && hovered() && !disabled() ? "underline" : undefined,
+          textDecorationLine: isText() && highlightsLabel() ? "underline" : undefined,
           numberOfLines: props.labelBehavior === "static" ? undefined : 1,
           textOverflow: props.labelBehavior === "static" ? undefined : "ellipsis" }}>{props.label}</TextLabel>}
-      {props.trailing ?? (props.trailingIcon ? <View style={{ opacity: disabled() ? 1 : 0.5 }}>
-        <Icon name={props.trailingIcon} size={sizeToken(textIconSizes.trailing[size()])} tint={color()} />
-      </View> : undefined)}
+      {props.trailing ?? (props.trailingIcon ? <Icon name={props.trailingIcon} size={buttonIconSize[size()]} tint={color()} /> : undefined)}
     </View>
   </NativeButton>;
 }
@@ -129,11 +148,21 @@ export function IconButton(props: PressProps & {
   variant?: IconButtonVariant;
 }) {
   const level = () => typeof props.size === "string" ? props.size : props.size === undefined ? "sm" : "standard";
-  const size = () => props.boxSize ?? (typeof props.size === "number" ? props.size : level() === "standard"
-    ? sizeToken("control.iconButton.standardSize") : level() === "xs" ? sizeToken("control.iconButton.xsSize") : buttonHeight(level() as ButtonSize));
-  const sizeOfIcon = () => props.iconSize ?? (level() === "standard" ? sizeToken("control.iconButton.standardIconSize")
-    : level() === "xs" ? sizeToken(props.variant === "annotation" ? "control.icon.sizeXs" : "control.iconButton.xsIconSize")
-    : sizeToken(`control.icon.size${level()[0].toUpperCase()}${level().slice(1)}`));
+  const size = () => {
+    if (props.boxSize !== undefined) return props.boxSize;
+    if (typeof props.size === "number") return props.size;
+    const levelName = level();
+    if (levelName === "standard") return sizeToken("control.iconButton.standardSize");
+    if (levelName === "xs" && props.variant === "annotation") return sizeToken("control.iconButton.xsSize");
+    return buttonHeight(levelName);
+  };
+  const sizeOfIcon = () => {
+    if (props.iconSize !== undefined) return props.iconSize;
+    const levelName = level();
+    if (levelName === "standard") return sizeToken("control.iconButton.standardIconSize");
+    if (levelName === "xs" && props.variant === "annotation") return sizeToken("control.icon.sizeXs");
+    return nativeIconButtonGlyph[levelName];
+  };
   const disabled = () => Boolean(props.disabled || props.loading);
   const hovered = signal(false);
   const paint = computed(() => iconButtonPaint(props.variant, props.tone === "danger", disabled(), Boolean(props.selected)));
@@ -145,15 +174,17 @@ export function IconButton(props: PressProps & {
     busy={props.loading} onPress={props.onPress}
     onMouseEnter={() => hovered.set(true)} onMouseLeave={() => hovered.set(false)}
     focusVisibleStyle={focusPaint()} disabledStyle={props.disabledStyle}
-    style={[{ width: size(), height: size(), flexShrink: 0, alignItems: "center", justifyContent: "center",
-      borderRadius: sizeToken(props.shape === "circle" ? "radius.pill" : level() === "xs" ? "radius.xs" : "radius.sm"),
-      borderWidth: props.variant === "outline" ? 1 : 0, borderCurve: "continuous", borderColor: paint().resting.border,
+    style={[{ boxSizing: "border-box", width: size(), height: size(), flexShrink: 0, alignItems: "center", justifyContent: "center",
+      borderRadius: sizeToken(props.shape === "circle" ? "radius.pill" : level() === "xs" ? "radius.sm" : "radius.md"),
+      borderWidth: 1, borderCurve: "continuous", borderColor: paint().resting.border,
       backgroundColor: paint().resting.background, backdropFilter: paint().blur,
       cursor: disabled() ? "not-allowed" : "pointer", userSelect: "none",
-      ...controlPaintTransition(),
+      ...pressTransition(),
     }, props.style]}
     hoverStyle={[{ backgroundColor: paint().hover.background, borderColor: paint().hover.border }, props.hoverStyle]}
-    activeStyle={[{ backgroundColor: paint().pressed.background, borderColor: paint().pressed.border }, props.activeStyle]}>
+    activeStyle={[tactileActiveStyle(0.96, {
+      backgroundColor: paint().pressed.background, borderColor: paint().pressed.border,
+    }), props.activeStyle]}>
     <If when={props.loading} else={props.icon ?? <Icon name={props.name} paths={props.paths} size={sizeOfIcon()} tint={color()} />}>
       <Spinner size={sizeOfIcon()} color={color()} />
     </If>
@@ -201,25 +232,31 @@ export function Field(props: Pick<InputProps, "autoComplete" | "keyboardType" | 
   labelAction?: JSX.Element;
   children?: JSX.Element;
   inputRef?: (ref: InputRef | null) => void;
+  focusShadow?: string;
   style?: StyleProp<ViewStyle>;
   inputStyle?: StyleProp<TextStyle>;
   testID?: string;
 }) {
   const composing = signal(false);
+  const form = ModalFormContext();
+  const automaticFocus = props.autoFocus === undefined && props.children == null
+    && !props.disabled && !props.readonly && Boolean(form?.claimAutoFocus());
   let composedValue: string | undefined;
   return (
     <If when={props.children != null} else={
-    <FieldSurface disabled={props.disabled} invalid={props.invalid}
+    <FieldSurface disabled={props.disabled} invalid={props.invalid} focusShadow={props.focusShadow}
       style={[{ minHeight: sizeToken("control.height.sm") }, props.style]}>
       {props.prefix}
       <FieldInput testID={props.testID} accessibilityLabel={props.label ?? useFieldLabel()} accessibilityState={{ invalid: props.invalid }}
         placeholder={props.placeholder} value={props.value}
-        disabled={props.disabled} masked={props.masked} readonly={props.readonly} multiline={props.multiline} autoFocus={props.autoFocus}
+        disabled={props.disabled} masked={props.masked} readonly={props.readonly} multiline={props.multiline}
+        autoFocus={props.autoFocus ?? automaticFocus}
         ref={node => props.inputRef?.(node)}
         onFocus={props.onFocus} onBlur={props.onBlur}
         submitBehavior={props.multiline ? "newline" : "submit"}
         autoComplete={props.autoComplete ?? "off"} keyboardType={props.keyboardType} maxLength={props.maxLength} autoCorrect={false}
         onChange={({ value }) => {
+          form?.markEdited();
           if (composing()) composedValue = value;
           else props.onChange?.(value);
         }}
@@ -232,7 +269,11 @@ export function Field(props: Pick<InputProps, "autoComplete" | "keyboardType" | 
             props.onChange?.(value);
           }
         }}
-        onSubmit={() => { if (!composing()) props.onSubmit?.(); }}
+        onSubmit={() => {
+          if (composing()) return;
+          if (props.onSubmit) props.onSubmit();
+          else if (!props.multiline && form?.hasSubmit()) form.submit();
+        }}
         style={[{
           flex: 1, minWidth: 0, fontSize: sizeToken("type.label.md.fontSize"),
           fontFamily: useAppearance().fontFamily, color: token(ink[props.disabled ? "muted" : "default"]), backgroundColor: "transparent",
@@ -265,26 +306,49 @@ export function SelectTrigger(props: Pick<ViewProps, "testID" | "role" | "disabl
   "hitSlop" | "accessibilityLabel" | "accessibilityDescription" | "accessibilityControls" | "accessibilityActiveDescendant" |
   "accessibilityState" | "onPress" | "style" | "hoverStyle" | "disabledStyle" | "activeStyle" | "focusVisibleStyle"> & {
   triggerRef?: (node: ViewRef | null) => void; open?: boolean; ghost?: boolean; height?: number; children?: JSX.Element;
+  raised?: boolean; touch?: boolean; label?: string; leadingIcon?: LibraryIconName;
 }) {
   const ambient = () => useFieldSurface() === "ambient";
-  return <View ref={node => props.triggerRef?.(node)} testID={props.testID} role={props.role} disabled={props.disabled}
+  const active = () => props.onPress != null && !props.disabled;
+  const height = () => props.height ?? (props.raised ? props.touch ? 44 : buttonHeight("sm") : sizeToken("control.height.md"));
+  const border = () => props.raised ? token("color.border.subtle")
+    : props.ghost && !props.open ? "transparent" : token(props.open ? "color.field.borderActive" : "color.field.border");
+  const background = () => props.raised ? token("color.surface.raised")
+    : props.ghost && props.open ? token("color.surface.subtle")
+      : props.ghost || ambient() ? "transparent" : token("color.field.background");
+  const hover = () => {
+    if (props.raised) return active() && !props.touch ? {
+      borderColor: token("color.border.default"), backgroundColor: token("color.action.neutral.surfaceHover"),
+    } : undefined;
+    return props.disabled ? undefined : { borderColor: token("color.field.borderHover"),
+      backgroundColor: ambient() ? "transparent" : token("color.field.backgroundHover") };
+  };
+  return <View ref={node => props.triggerRef?.(node)} testID={props.testID}
+    role={props.role ?? (props.raised && active() ? "button" : undefined)} disabled={props.disabled}
     focusable={props.focusable} captureKeys={props.captureKeys} onKeyDown={props.onKeyDown} hitSlop={props.hitSlop}
     accessibilityLabel={props.accessibilityLabel} accessibilityDescription={props.accessibilityDescription}
     accessibilityControls={props.accessibilityControls} accessibilityActiveDescendant={props.accessibilityActiveDescendant}
-    accessibilityState={props.accessibilityState} onPress={props.onPress}
+    accessibilityState={props.accessibilityState ?? (props.raised ? { expanded: Boolean(props.open) } : undefined)} onPress={props.onPress}
     style={[{ boxSizing: "border-box", flexDirection: "row", alignItems: "center", minWidth: 0, maxWidth: "100%",
-      height: props.height ?? sizeToken("control.height.md"), gap: sizeToken("control.select.contentGap"),
-      paddingHorizontal: props.ghost ? space(2) : sizeToken("control.select.paddingInline"),
-      borderRadius: sizeToken("control.select.radius"), borderCurve: "continuous", borderWidth: sizeToken("border.width.default"),
-      borderColor: props.ghost && !props.open ? "transparent" : token(props.open ? "color.field.borderActive" : "color.field.border"),
-      backgroundColor: props.ghost && props.open ? token("color.surface.subtle")
-        : props.ghost || ambient() ? "transparent" : token("color.field.background"),
-      cursor: props.disabled ? "not-allowed" : "pointer", userSelect: "none", ...controlPaintTransition(),
+      height: height(), minHeight: props.raised ? height() : undefined,
+      gap: props.raised ? space(1) * 1.5 : sizeToken("control.select.contentGap"),
+      paddingHorizontal: props.raised ? space(3) : props.ghost ? space(2) : sizeToken("control.select.paddingInline"),
+      borderRadius: sizeToken(props.raised ? "radius.md" : "control.select.radius"), borderCurve: "continuous",
+      borderWidth: sizeToken("border.width.default"), borderColor: border(), backgroundColor: background(),
+      cursor: props.disabled ? "not-allowed" : props.raised && !active() ? "default" : "pointer", userSelect: "none",
+      ...(props.raised ? pressTransition(MOTION_DURATION.fast) : controlPaintTransition()),
     }, props.style]}
-    hoverStyle={props.hoverStyle ?? (props.disabled ? undefined : { borderColor: token("color.field.borderHover"),
-      backgroundColor: ambient() ? "transparent" : token("color.field.backgroundHover") })}
-    focusVisibleStyle={props.focusVisibleStyle ?? focusPaint()}
-    disabledStyle={props.disabledStyle} activeStyle={props.activeStyle}>{props.children}</View>;
+    hoverStyle={props.hoverStyle ?? hover()}
+    focusVisibleStyle={props.focusVisibleStyle ?? (props.raised && !active() ? undefined : focusPaint())}
+    disabledStyle={props.disabledStyle} activeStyle={props.activeStyle ?? (props.raised && active() ? tactileActiveStyle(0.97) : undefined)}>
+    <If when={props.leadingIcon}>{icon => <Icon name={icon()} size={14} tone="secondary" />}</If>
+    <If when={props.label != null}>
+      <TextLabel style={{ ...textRecipe("type.label.md"), flexShrink: 1, minWidth: 0, userSelect: "none",
+        numberOfLines: 1, textOverflow: "ellipsis" }}>{props.label}</TextLabel>
+      <If when={active()}><Icon name="chevron-down" size={12} tone="muted" /></If>
+    </If>
+    {props.children}
+  </View>;
 }
 
 export function Select<T extends string>(props: {

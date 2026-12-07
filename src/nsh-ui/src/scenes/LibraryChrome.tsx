@@ -5,6 +5,9 @@
 // interaction feedback stay 100% unified across all 5 tabs.
 
 import { signal, Text, View, type JSX, type StyleProp, type ViewRef, type ViewStyle } from "nsh";
+import { DesignSystemProvider } from "../../../../design-system/packages/nsh-ui/src/appearance";
+import { ActionCard } from "../../../../design-system/packages/nsh-ui/src/actions";
+import { SelectTrigger } from "../../../../design-system/packages/nsh-ui/src/controls";
 import { fleetActive } from "../bridge";
 import { fleetDeviceById, fleetDevices } from "../fleetStore";
 import type { FleetDevice } from "../fleetTypes";
@@ -12,6 +15,7 @@ import { tr } from "../i18n";
 import { deviceContext, selectDeviceContext } from "../state";
 import {
   compactLayout,
+  componentWorkbenchAppearance,
   controlHeight,
   layout,
   palette,
@@ -24,7 +28,7 @@ import {
 } from "../theme";
 import { deviceGlyphIcon } from "../ui/fleet";
 import { Icon, type IconName } from "../ui/icons";
-import { MOTION_DURATION, paintTransition, pressTransition, tactileActiveStyle } from "../ui/motion";
+import { MOTION_DURATION, pressTransition, tactileActiveStyle } from "../ui/motion";
 import { DropdownMenu, type DropdownMenuItem } from "../ui/overlays";
 import { Button, IconButton, ToggleSwitch, focusRingStyle, type ButtonVariant } from "../ui/primitives";
 import { SceneCaptionInset } from "../ui/titleBar";
@@ -72,46 +76,18 @@ export function LibraryScopeChip() {
 
   return (
     <View ref={el => anchor.set(el)} style={{ flexShrink: 1, minWidth: 0 }}>
-      <View
-        role={menuEnabled() ? "button" : undefined}
-        accessibilityLabel="library-scope-chip"
-        accessibilityState={{ expanded: open() }}
-        hitSlop={menuEnabled() ? touchSlop(compactLayout() ? layout.touchTarget : controlHeight.sm) : undefined}
-        onPress={menuEnabled() ? () => open.update(value => !value) : undefined}
-        style={{
-          boxSizing: "border-box",
-          height: compactLayout() ? layout.touchTarget : controlHeight.sm,
-          minHeight: compactLayout() ? layout.touchTarget : controlHeight.sm,
-          maxWidth: "100%",
-          paddingHorizontal: space.md,
-          borderRadius: radii.md,
-          borderCurve: "continuous",
-          borderWidth: 1,
-          borderColor: palette().borderSubtle,
-          backgroundColor: palette().panelRaised,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: space.chip,
-          cursor: menuEnabled() ? "pointer" : "default",
-          userSelect: "none",
-          ...pressTransition(MOTION_DURATION.fast),
-        }}
-        hoverStyle={
-          menuEnabled() && !compactLayout()
-            ? { backgroundColor: palette().panelHover, borderColor: palette().border }
-            : undefined
-        }
-        activeStyle={menuEnabled() ? tactileActiveStyle(0.97) : undefined}
-        focusVisibleStyle={menuEnabled() ? focusRingStyle() : undefined}
-      >
-        <Icon name={deviceGlyphIcon(current()?.hostKind ?? "laptop")} size={14} color={palette().textSecondary} />
-        <Text style={{ ...textStyle("label"), flexShrink: 1, minWidth: 0, numberOfLines: 1, textOverflow: "ellipsis" }}>
-          {label()}
-        </Text>
-        <If when={menuEnabled()}>
-          <Icon name="chevron-down" size={12} color={palette().textMuted} />
-        </If>
-      </View>
+      <DesignSystemProvider appearance={componentWorkbenchAppearance()}>
+        <SelectTrigger
+          raised
+          label={label()}
+          leadingIcon={deviceGlyphIcon(current()?.hostKind ?? "laptop")}
+          touch={compactLayout()}
+          accessibilityLabel="library-scope-chip"
+          open={open()}
+          hitSlop={menuEnabled() ? touchSlop(compactLayout() ? layout.touchTarget : controlHeight.sm) : undefined}
+          onPress={menuEnabled() ? () => open.update(value => !value) : undefined}
+        />
+      </DesignSystemProvider>
       <DropdownMenu
         open={open()}
         anchor={anchor()}
@@ -355,61 +331,23 @@ export function LibraryCard(props: {
   style?: StyleProp<ViewStyle>;
   onOpen: () => void;
 }) {
-  const trailing = () => props.actionPlacement === "trailing";
   return (
-    <View
-      style={[
-        {
-          minWidth: 0,
-          justifyContent: "space-between",
-          gap: space.md,
-          flexDirection: trailing() ? "row" : "column",
-          alignItems: trailing() ? "flex-start" : "stretch",
-          borderRadius: radii.lg,
-          borderCurve: "continuous",
-          borderWidth: 1,
-          borderColor: palette().borderSubtle,
-          backgroundColor: palette().panelRaised,
-          padding: space.lg,
-          ...paintTransition(MOTION_DURATION.fast),
-        },
-        props.style,
-      ]}
-      hoverStyle={
-        compactLayout()
-          ? undefined
-          : {
-              backgroundColor: palette().panelHover,
-              borderColor: palette().border,
-            }
-      }
-    >
-      <View
-        ref={props.viewRef}
-        role="button"
+    <DesignSystemProvider appearance={componentWorkbenchAppearance()}>
+      <ActionCard
+        layout="panel"
         testID={props.testID}
-        accessibilityLabel={props.label}
-        accessibilityDescription={props.description}
+        label={props.label}
+        description={props.description}
+        touch={compactLayout()}
         onPress={props.onOpen}
-        style={{
-          flexGrow: 1,
-          flexBasis: trailing() ? 0 : undefined,
-          minWidth: 0,
-          gap: space.sm,
-          borderRadius: radii.sm,
-          cursor: "pointer",
-          userSelect: "none",
-          ...pressTransition(MOTION_DURATION.fast),
-        }}
-        activeStyle={tactileActiveStyle(0.99)}
-        focusVisibleStyle={focusRingStyle()}
+        actionRef={props.viewRef}
+        actions={props.actions}
+        actionPlacement={props.actionPlacement}
+        style={props.style}
       >
         {props.children}
-      </View>
-      <If when={Boolean(props.actions)}>
-        <View style={{ flexShrink: 0 }}>{props.actions}</View>
-      </If>
-    </View>
+      </ActionCard>
+    </DesignSystemProvider>
   );
 }
 

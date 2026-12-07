@@ -1,4 +1,4 @@
-import type { ComponentMeta } from "@openbitfun/ui/registry";
+import type { ComponentMeta } from "@openbitfun/nsh-ui/catalog";
 import { isCoreReference, isMotionReference } from "../src/coreReferenceNames";
 import { getInitialPreviewState } from "../src/preview/componentPresentation";
 import type { LabAppearance, NativeLabState } from "../src/nativeLabContract";
@@ -10,11 +10,16 @@ import { CatalogIcon, IconReference } from "./IconReference";
 import { MobilePreview, MobileReference } from "./MobilePreviews";
 import { BrandReferenceSample, MotionSample } from "./MotionPreviews";
 import { ReferenceWorkbench } from "./ReferenceWorkbench";
+import { hasWorkspaceControlSample, WorkspaceControlSample } from "./WorkspaceControls";
 
 type Props = { meta: ComponentMeta; nav: LabNavigationProps; locale: NativeLabState["locale"] };
 
 export function CatalogReference(props: Props & { appearance: LabAppearance }) {
   const { meta, nav, locale, appearance } = props;
+  const name = meta.name;
+  if (hasWorkspaceControlSample(name)) return <ReferenceWorkbench meta={meta} nav={nav} appearance={appearance}
+    code={'import { ' + name + ' } from "@openbitfun/nsh-ui";'}
+    render={() => <WorkspaceControlSample name={name} t={nav.t} />} />;
   if (meta.category === "mobile") return <MobileReference meta={meta} nav={nav} appearance={appearance} />;
   if (meta.category === "flow-chat") return <FlowReference meta={meta} nav={nav} appearance={appearance} locale={locale} />;
   if (meta.name === "Icon") return <IconReference meta={meta} nav={nav} appearance={appearance} />;
@@ -27,6 +32,7 @@ export function CatalogReference(props: Props & { appearance: LabAppearance }) {
 
 export function CatalogTokenSample(props: Props) {
   const { meta, nav, locale } = props;
+  if (hasWorkspaceControlSample(meta.name)) return <WorkspaceControlSample name={meta.name} t={nav.t} />;
   const state = getInitialPreviewState(meta);
   if (meta.category === "mobile") return <MobilePreview name={meta.name} state={state} nav={nav} />;
   if (meta.category === "flow-chat") return <FlowPreview name={meta.name} state={state} t={nav.t} locale={locale} interactive />;

@@ -2,10 +2,11 @@ import { Buffer } from "buffer";
 import { host, platform } from "nsh";
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 import type { WidgetMessages } from "../../assets/figure-renderer/widgetI18n";
+import { browserCalendarStyles } from "../../../../design-system/packages/nsh-ui/src/calendarWebStyles";
 import { rendererAssets } from "../documentRenderers";
 import { readFigureReaderState } from "../figureReaderStore";
 import { currentLocale, tr } from "../i18n";
-import { palette, radii, resolvedScheme, space, textSize, textStyle } from "../theme";
+import { componentAppearance, palette, radii, resolvedScheme, space, textSize, textStyle } from "../theme";
 import type { Widget, WidgetOf } from "../visualize/figureSchema";
 import { readEchartsScript, readRendererAsset, resolveBrowserAsset } from "./documentRendererAssets";
 import { materializeFigureAtlas } from "./figureAtlas";
@@ -206,7 +207,7 @@ async function declarationPreview(source: string, key: string, followUp: boolean
     draftUnavailable: tr("chat.figures.draftUnavailable"),
     saveFailed: tr("chat.figures.saveFailed"),
   };
-  const style = `${widgetThemeCss()}
+  const style = `${widgetThemeCss()}${browserCalendarStyles(componentAppearance())}
     main,.viz-content,.viz-content>section{display:flex;flex-direction:column;gap:${space.sm}px;min-width:0}
     main{padding:${space.sm}px;overflow-wrap:anywhere}
     .viz-content>section+section{padding-top:${space.md}px;border-top:1px solid var(--border)}

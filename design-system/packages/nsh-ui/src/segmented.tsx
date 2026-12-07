@@ -35,12 +35,20 @@ export function SegmentedControl<T extends string>(props: {
   const metric = (key: string) => sizeToken("control.segmentedControl." + key);
   const large = () => props.size === "md";
   const pills = () => props.variant === "pill";
-  const pad = () => pills() ? 0 : metric(large() ? "paddingMd" : "padding");
-  const height = () => Math.max(props.minHeight ? props.minHeight - 2 * pad() : 0,
-    props.size === "xs" ? sizeToken("control.button.xsHeight") - 2 * pad()
-      : pills() && large() ? sizeToken("control.height.md")
-      : metric(large() ? "segmentHeightMd" : "segmentHeight"));
-  const radius = () => pills() ? (large() ? sizeToken("radius.pill") : metric("pillSegmentRadius")) : metric("segmentRadius");
+  const segmented = () => props.variant === "segmented";
+  const pad = () => pills() ? 0 : metric(!segmented() && large() ? "paddingMd" : "padding");
+  const trackRadius = () => segmented() ? sizeToken("radius.md") : metric("radius");
+  const itemHeight = () => {
+    if (props.size === "xs") return sizeToken("control.button.xsHeight") - 2 * pad();
+    if (segmented()) return sizeToken(large() ? "control.height.md" : "control.height.sm") - 2 * pad();
+    if (pills() && large()) return sizeToken("control.height.md");
+    return metric(large() ? "segmentHeightMd" : "segmentHeight");
+  };
+  const height = () => Math.max((props.minHeight ?? 0) - 2 * pad(), itemHeight());
+  const radius = () => {
+    if (pills()) return large() ? sizeToken("radius.pill") : metric("pillSegmentRadius");
+    return segmented() ? trackRadius() - pad() : metric("segmentRadius");
+  };
   const frames = signal<Readonly<Record<string, { x: number; width: number }>>>({});
   const pointer = signal<ViewRef | null>(null);
   const frame = () => {
@@ -58,24 +66,27 @@ export function SegmentedControl<T extends string>(props: {
     : props.wrap || props.fill ? 0 : "auto";
   const thumb = () => token("color.surface.raised");
   const font = () => {
-    const base = sizeToken(props.size === "xs" ? "type.meta.fontSize" : "type.label.md.fontSize");
+    const base = sizeToken(segmented() && !large() ? "type.label.sm.fontSize"
+      : props.size === "xs" ? "type.meta.fontSize" : "type.label.md.fontSize");
     return useAppearance().scaleText?.(base) ?? base;
   };
   return <View role={props.interaction === "buttons" ? "group" : "tablist"} accessibilityLabel={props.label}
     style={[{ position: "relative", flexDirection: "row", flexWrap: props.wrap ? "wrap" : undefined, alignItems: "center",
       width: props.fill || props.wrap ? "100%" : "fit-content", maxWidth: props.scrollable ? undefined : "100%", flexShrink: 0,
-      gap: pills() ? space(2) : metric("gap"), padding: pad(), borderRadius: pills() ? 0 : metric("radius"),
-      backgroundColor: pills() ? "transparent" : token("color.action.neutral.surfaceHover") }, props.style]}>
+      gap: segmented() ? 0 : pills() ? space(2) : metric("gap"), padding: pad(), borderRadius: pills() ? 0 : trackRadius(),
+      borderCurve: "continuous",
+      backgroundColor: pills() ? "transparent" : token(segmented() ? "color.action.neutral.surface" : "color.action.neutral.surfaceHover") }, props.style]}>
     <If when={frame()}>{active => <View ref={node => pointer.set(node)} accessibilityElementsHidden
       style={{ position: "absolute", left: active().x, top: pad(), width: active().width, height: height(),
-        borderRadius: radius(), backgroundColor: thumb(), pointerEvents: "none" }} />}</If>
+        borderRadius: radius(), borderCurve: "continuous", backgroundColor: thumb(),
+        boxShadow: segmented() ? token("shadow.sm") : undefined, pointerEvents: "none" }} />}</If>
     <Each of={props.options} key={option => option.value}>{option => {
       const chosen = () => selection() === option().value;
       const disabled = () => props.disabled || option().disabled;
       const color = () => token(disabled() ? "color.action.neutral.contentDisabled"
         : chosen() && option().tone ? ink[option().tone!]
         : chosen() && pills() ? "color.action.primary.content"
-        : chosen() ? "color.content.primary" : "color.action.neutral.content");
+        : chosen() ? "color.content.primary" : segmented() ? "color.content.muted" : "color.action.neutral.content");
       return <View role={props.interaction === "buttons" ? "button" : "tab"} disabled={disabled()}
         accessibilityLabel={option().ariaLabel ?? option().label}
         accessibilityState={props.interaction === "buttons" ? { pressed: chosen() } : { selected: chosen() }}
@@ -89,7 +100,7 @@ export function SegmentedControl<T extends string>(props: {
         }}
         style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", height: height(),
           minWidth: 0, flexGrow: props.fill || props.wrap ? 1 : 0, flexBasis: width(), flexShrink: props.scrollable ? 0 : 1,
-          gap: metric("segmentGap"), paddingHorizontal: metric(large() ? "segmentPaddingInlineMd" : "segmentPaddingInline"),
+          gap: metric("segmentGap"), paddingHorizontal: metric(large() && !segmented() ? "segmentPaddingInlineMd" : "segmentPaddingInline"),
           borderRadius: radius(), borderCurve: "continuous", cursor: disabled() ? "not-allowed" : "pointer",
           borderWidth: pills() ? 1 : 0, borderColor: token(chosen() ? "color.action.primary.background" : "color.action.neutral.border"),
           backgroundColor: pills() ? chosen() ? token("color.action.primary.background") : thumb()

@@ -1,8 +1,10 @@
-import { View, type JSX, type StyleProp, type ViewStyle } from "nsh";
+import { effect, signal, View, type JSX, type StyleProp, type ViewProps, type ViewRef, type ViewStyle } from "nsh";
 import { Button as NativeButton } from "nsh/base";
 import { focusPaint, sizeToken, space, TextLabel, textRecipe, token, useAppearance, type Tone } from "./appearance";
 import { Button, type ButtonSize, type ButtonVariant } from "./controls";
 import { RollingText } from "./content";
+import { MOTION_DURATION, paintTransition, pressTransition, tactileActiveStyle } from "./motion";
+import { cardFrameStyle } from "./surfaces";
 
 interface ActionProps {
   label: string;
@@ -17,7 +19,22 @@ interface ActionProps {
   testID?: string;
 }
 
-export function ActionItem(props: ActionProps & { children?: JSX.Element; shortcut?: JSX.Element }) {
+type ActionItemProps = ActionProps & {
+  children?: JSX.Element;
+  shortcut?: JSX.Element;
+  layout?: "menu" | "row" | "indented-row";
+  accessory?: JSX.Element;
+  touch?: boolean;
+  tooltip?: ViewProps["tooltip"];
+};
+
+export function ActionItem(props: ActionItemProps) {
+  return <If when={props.layout === "row" || props.layout === "indented-row"} else={<MenuActionItem {...props} />}>
+    <RowActionItem {...props} />
+  </If>;
+}
+
+function MenuActionItem(props: ActionItemProps) {
   const hover = () => token(props.tone === "danger" ? "color.status.danger.surface" : "color.action.neutral.surfaceHover");
   return <View style={[{ flexDirection: "row", alignItems: "center", minWidth: 0,
     minHeight: sizeToken("control.height.sm"), gap: space(1), paddingHorizontal: space(2),
@@ -39,7 +56,104 @@ export function ActionItem(props: ActionProps & { children?: JSX.Element; shortc
   </View>;
 }
 
-export function ActionCard(props: ActionProps & { title?: string; description?: string; size?: "sm" | "md" }) {
+function RowActionItem(props: ActionItemProps) {
+  const hovered = signal(false);
+  // A virtualized list may reuse the row for a different item.
+  effect(() => {
+    void props.label;
+    hovered.set(false);
+  });
+
+  const indented = () => props.layout === "indented-row";
+  const split = () => props.actions != null || props.accessory != null;
+  const radius = () => sizeToken("radius.xs");
+  const color = () => token(props.selected ? "color.accent.surfaceSubtle" : "color.action.neutral.surfaceHover");
+  const frame = (): ViewStyle => ({
+    flexDirection: "row", alignItems: "center", minWidth: 0,
+    minHeight: props.touch ? 44 : indented() ? 24 : split() ? 32 : 28,
+    gap: space(indented() || split() ? 2 : 1),
+    paddingLeft: space(indented() ? 6 : 2), paddingRight: space(split() ? 1 : 2),
+    paddingVertical: indented() ? undefined : space(1),
+    borderRadius: radius(), borderCurve: "continuous",
+    backgroundColor: props.selected ? color() : "transparent",
+    ...paintTransition(MOTION_DURATION.fast),
+  });
+  const press = (): ViewStyle => ({ cursor: props.disabled ? "default" : "pointer", userSelect: "none" });
+  const hover = () => props.disabled ? undefined : { backgroundColor: color() };
+  const content = () => <>
+    {props.leading}
+    {props.children ?? <TextLabel>{props.label}</TextLabel>}
+    {props.shortcut}
+    {props.endContent}
+  </>;
+  return <If when={split()} else={
+    <View role="button" testID={props.testID} accessibilityLabel={props.label} accessibilityState={{ selected: props.selected }}
+      tooltip={props.tooltip} disabled={props.disabled} onPress={props.onPress}
+      style={[frame(), press(), props.style]} hoverStyle={hover()} focusVisibleStyle={focusPaint()}
+      activeStyle={indented() ? undefined : { opacity: 0.88 }}>
+      {content()}
+    </View>
+  }>
+    <View style={[frame(), props.style]} hoverStyle={hover()}
+      onMouseEnter={() => hovered.set(true)} onMouseLeave={() => hovered.set(false)}>
+      {props.accessory}
+      <View role="button" testID={props.testID} accessibilityLabel={props.label} accessibilityState={{ selected: props.selected }}
+        tooltip={props.tooltip} disabled={props.disabled} onPress={props.onPress}
+        style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space(2),
+          paddingVertical: space(1), borderRadius: radius(), ...press(), ...paintTransition(MOTION_DURATION.fast) }}
+        activeStyle={{ opacity: 0.88 }} focusVisibleStyle={focusPaint()}>
+        {content()}
+      </View>
+      <If when={props.actions != null}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space(1), flexShrink: 0,
+          opacity: props.touch || props.selected || hovered() ? 1 : 0.72, ...paintTransition(MOTION_DURATION.fast) }}>
+          {props.actions}
+        </View>
+      </If>
+    </View>
+  </If>;
+}
+
+type ActionCardProps = ActionProps & {
+  title?: string;
+  description?: string;
+  size?: "sm" | "md";
+  layout?: "panel" | "row";
+  children?: JSX.Element;
+  actionPlacement?: "bottom" | "trailing";
+  actionRef?: (node: ViewRef | null) => void;
+  touch?: boolean;
+};
+
+export function ActionCard(props: ActionCardProps) {
+  return <If when={props.layout === "panel"} else={<RowActionCard {...props} />}>
+    <PanelActionCard {...props} />
+  </If>;
+}
+
+function PanelActionCard(props: ActionCardProps) {
+  const trailing = () => props.actionPlacement === "trailing";
+  return <View style={[{
+    minWidth: 0, justifyContent: "space-between", gap: space(3), padding: space(4),
+    flexDirection: trailing() ? "row" : "column", alignItems: trailing() ? "flex-start" : "stretch",
+    ...cardFrameStyle({ radius: sizeToken("radius.lg") }), ...paintTransition(MOTION_DURATION.fast),
+  }, props.style]} hoverStyle={props.touch || props.disabled ? undefined : {
+    backgroundColor: token("color.action.neutral.surfaceHover"), borderColor: token("color.border.default"),
+  }}>
+    <View ref={node => props.actionRef?.(node)} role="button" testID={props.testID} accessibilityLabel={props.label}
+      accessibilityDescription={props.description} accessibilityState={{ selected: props.selected }}
+      onPress={props.onPress} disabled={props.disabled}
+      style={{ flexGrow: 1, flexBasis: trailing() ? 0 : undefined, minWidth: 0, gap: space(2),
+        borderRadius: sizeToken("radius.sm"), cursor: props.disabled ? "default" : "pointer", userSelect: "none",
+        ...pressTransition(MOTION_DURATION.fast) }}
+      activeStyle={tactileActiveStyle(0.99)} focusVisibleStyle={focusPaint()}>
+      {props.children ?? <TextLabel>{props.title ?? props.label}</TextLabel>}
+    </View>
+    <If when={props.actions != null}><View style={{ flexShrink: 0 }}>{props.actions}</View></If>
+  </View>;
+}
+
+function RowActionCard(props: ActionCardProps) {
   const metric = (name: string) => sizeToken(`control.actionCard.${name}`);
   return <View style={[{ alignSelf: "stretch", minWidth: 0, flexDirection: "row", alignItems: "center",
     minHeight: metric(`${props.size ?? "md"}MinBlockSize`), borderRadius: metric("radius"), borderWidth: 1,

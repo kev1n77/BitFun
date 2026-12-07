@@ -1,6 +1,6 @@
 import { Scroll, View, windowSize, type InputRef, type JSX } from "nsh";
 import { Button, Field, Icon, Link, TabGroup, TextLabel, token } from "@openbitfun/nsh-ui";
-import { condensed, corner, KeyHint, KindMark, mobile, QuickChip, wideHero } from "./Frame";
+import { condensed, corner, KeyHint, KindMark, mobile, QuickChip, SearchSymbol, wideHero } from "./Frame";
 import { guideUrl, normal, openGuide, type Entry, type Filter, type Playbook } from "./model";
 
 export function Heading(props: { eyebrow?: string; title: string; size?: number; children?: JSX.Element }) {
@@ -81,7 +81,7 @@ function Hero(props: { ui: Playbook }) {
         <Field testID="capability-search" label={t("搜索功能与设置", "Search features and settings")}
           placeholder={t("搜索你想做的事，例如：连接模型、远程 SSH、手机遥控、MCP…", "Search what you want to do: connect model, remote SSH, MCP, dark mode…")}
           value={ui.query()} onChange={query => ui.setFilter({ query }, false)} inputRef={ref => { input = ref; }}
-          prefix={<Icon name="search" tone="accent" size={23} />}
+          prefix={<SearchSymbol size={20} />}
           suffix={<View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <If when={!!ui.query()}>
               <Button label="×" accessibilityLabel={t("清空搜索", "Clear search")} size="sm" variant="quiet"
@@ -225,7 +225,7 @@ function Results(props: { ui: Playbook }) {
   return (
     <If when={results().length > 0} else={
       <View style={{ ...corner(14), alignItems: "center", padding: 28, gap: 9 }}>
-        <Icon name="search" tone="accent" size={26} />
+        <SearchSymbol size={38} />
         <TextLabel heading={3} size={17} weight="700">{t("没有找到匹配的功能或设置", "No matching feature or setting found")}</TextLabel>
         <TextLabel tone="secondary" size={13} style={{ textAlign: "center" }}>
           {t("试试搜日常说法，比如“远程工作区”“配置模型”“终端”“深色模式”或“MCP”。",

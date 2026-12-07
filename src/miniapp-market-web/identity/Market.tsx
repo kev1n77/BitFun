@@ -74,7 +74,9 @@ function MarketHeader(props: {
               <Icon name={props.theme === "dark" ? "sun" : "moon"} size={16} tone="secondary" />
             </Button>
             <If when={props.me} else={
-              <MarketActionButton label={t("signIn")} disabled={!props.login || (props.config?.githubAuthConfigured || props.config?.emailAuthConfigured) === false}
+              <MarketActionButton label={t("signIn")} primary icon="github"
+                style={{ height: 30, paddingHorizontal: 11, borderRadius: 6 }}
+                disabled={!props.login || (props.config?.githubAuthConfigured || props.config?.emailAuthConfigured) === false}
                 onPress={() => navigateMarket(props.login)} />
             }>
               {me => <View style={{ ...marketRow, gap: 4 }}>

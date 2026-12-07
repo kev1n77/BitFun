@@ -227,7 +227,6 @@ export const enUSMessages = {
   // ── Global Search (Cmd+K) ──
   "search.trigger": "Search everything",
   "search.placeholder": "Search anything, or type > for commands",
-  "search.groupCount": "{{count}} items",
   "search.commands": "Commands",
   "search.features": "Features",
   "search.destinationUnavailable": "This result is unavailable on the current device.",
@@ -1739,7 +1738,7 @@ export const enUSMessages = {
   "settings.field.fastRole": "Fast role",
 
   // Settings: Permissions
-  "settings.permissions.title": "Tool permissions",
+  "settings.permissions.title": "Permissions",
   "settings.permissions.defaultMode": "Default permission mode",
   "settings.permissions.reading": "Reading the policy…",
   "settings.permissions.modeIntro": "Choose who approves tool calls: you, a model, or no one.",
@@ -2271,7 +2270,8 @@ export const enUSMessages = {
   "settings.acp.loaded": "Loaded",
   "settings.externalImports.description": "Importing content from other AI applications — their agents, accounts, skills and pets — reads their home folders on the machine running the desktop app, so it stays in that app. Agent clients this front end can drive are under External agents above.",
   "settings.externalImports.descriptionDesktop": "Import agents, accounts, skills, and assistants from other AI tools installed on this machine. External CLI agents you can connect directly are listed under External agents above.",
-  "settings.usage.activityHeading": "Daily usage over the last six months",
+  "settings.usage.activityHeading": "Activity · {{span}}, by day",
+  "settings.usage.hoverToInspect": "Hover a day to inspect",
   "settings.usage.lastSixMonths": "last six months",
   "settings.usage.activityPeriod": "Last six months · {{zone}}",
   "settings.usage.dayTokens": "{{date}} · {{tokens}} tokens",

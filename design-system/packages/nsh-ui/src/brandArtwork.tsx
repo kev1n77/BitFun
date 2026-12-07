@@ -309,6 +309,44 @@ const canonicalPaths = (node: VectorNode): string[] => node.kind === "path" && n
   : node.children.flatMap(canonicalPaths);
 const markPaths = logoArtwork.nodes.flatMap(canonicalPaths);
 
+const smallMarkContours = [0, 7, 14] as const;
+const mediumMarkContours = [0, 3, 7, 11, 14] as const;
+
+/** Stroke weights of the native brand mark, including simplified small sizes. */
+export function OpenBitFunLogoMark(props: { size?: number; color: string; accessibilityLabel?: string }) {
+  const size = () => props.size ?? 56;
+  return <Canvas accessibilityLabel={props.accessibilityLabel ?? "OpenBitFun"}
+    style={{ width: size(), height: size(), flexShrink: 0, pointerEvents: "none" }}
+    draw={(ctx, bounds) => {
+      const dimension = Math.min(bounds.width, bounds.height);
+      if (dimension <= 0) return;
+      const scale = dimension / 120;
+      ctx.save();
+      ctx.scale(scale, scale);
+      ctx.strokeStyle = props.color;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      const indices = dimension <= 24 ? smallMarkContours : dimension < 40 ? mediumMarkContours : undefined;
+      if (indices) {
+        for (const index of indices) {
+          const edge = index === markPaths.length - 1;
+          const outer = index === 0;
+          const stroke = dimension <= 24 ? edge ? 1.15 : outer ? 0.85 : 0.62 : edge ? 1.05 : outer ? 0.7 : 0.52;
+          ctx.lineWidth = Math.max(edge ? 1 : 0.5, stroke / scale);
+          ctx.globalAlpha = outer ? 0.84 : edge ? dimension <= 24 ? 0.96 : 0.94 : dimension <= 24 ? 0.65 : 0.68;
+          ctx.stroke(cachedPath(markPaths[index]!));
+        }
+      } else {
+        for (const [index, path] of markPaths.entries()) {
+          ctx.lineWidth = index === markPaths.length - 1 ? 1 : 0.5;
+          ctx.globalAlpha = (index === 0 ? 0.9 : index === markPaths.length - 1 ? 1 : 0.75) * 0.85;
+          ctx.stroke(cachedPath(path));
+        }
+      }
+      ctx.restore();
+    }} />;
+}
+
 
 function AnimatedContourMark(props: { size: number; ink: string; active?: boolean; variant: "counter-rotate" | "construction" }) {
   const clock = createAnimatedValue(0);

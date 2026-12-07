@@ -20,21 +20,24 @@ const severity = (tone?: AlertTone) => tone === "error" ? "danger" : tone ?? "in
 export function Alert(props: {
   title?: string; message?: string; tone?: AlertTone; icon?: JSX.Element; actions?: JSX.Element; children?: JSX.Element;
   glyph?: GlyphArtwork; accessibilityLabel?: string; assertive?: boolean;
-  closeLabel?: string; onClose?: () => void; style?: SurfaceStyle; testID?: string;
+  presentation?: "inline"; closeLabel?: string; onClose?: () => void; style?: SurfaceStyle; testID?: string;
 }) {
   const tone = () => severity(props.tone);
   const symbol = () => props.glyph ?? (tone() === "neutral" ? undefined : symbols[tone() as keyof typeof symbols]);
+  const contentColor = () => token(tone() === "neutral" ? "color.content.secondary" : `color.status.${tone()}.content`);
+  const inline = () => props.presentation === "inline";
   return <View testID={props.testID} role={props.assertive || tone() === "danger" || tone() === "warning" ? "alert" : "region"}
-    accessibilityLabel={props.accessibilityLabel ?? props.title} style={[{ flexDirection: "row", alignItems: props.title ? "flex-start" : "center", minWidth: 0,
+    accessibilityLabel={props.accessibilityLabel ?? props.title} style={[{ flexDirection: "row", alignItems: props.title ? "flex-start" : "center", minWidth: 0 }, inline() ? undefined : {
       gap: space(3), paddingHorizontal: space(4), paddingVertical: space(3), borderWidth: 1, borderRadius: sizeToken("radius.base"),
       borderColor: token(tone() === "neutral" ? "color.border.subtle" : `color.status.${tone()}.border`),
       backgroundColor: token(tone() === "neutral" ? "color.surface.subtle" : `color.status.${tone()}.surface`),
     }, props.style]}>
-    {props.icon ?? <If when={symbol()}>{art => <Glyph size={sizeToken("control.icon.sizeMd")} paths={art()}
+    {props.icon ?? <If when={inline() ? undefined : symbol()}>{art => <Glyph size={sizeToken("control.icon.sizeMd")} paths={art()}
       color={token(tone() === "neutral" ? "color.content.secondary" : `color.status.${tone()}.emphasis`)} />}</If>}
     <View style={{ flex: 1, minWidth: 0, gap: space(1) }}>
       <If when={props.title}>{title => <TextLabel style={textRecipe("type.heading.card")}>{title()}</TextLabel>}</If>
-      <If when={props.message}>{text => <TextLabel tone={props.title ? "secondary" : "default"} style={textRecipe("type.body.sm")}>{text()}</TextLabel>}</If>
+      <If when={props.message}>{text => <TextLabel tone={props.title ? "secondary" : "default"}
+        style={[textRecipe("type.body.sm"), inline() ? { color: contentColor(), lineHeight: 19 } : undefined]}>{text()}</TextLabel>}</If>
       {props.children}
     </View>
     {props.actions}
@@ -45,16 +48,25 @@ export function Alert(props: {
 }
 
 export function Empty(props: { title?: string; description?: string; icon?: JSX.Element; actions?: JSX.Element;
-  imageSize?: "sm" | "md" | "lg"; style?: SurfaceStyle }) {
-  return <View style={[{ gap: sizeToken("layout.empty.gap"), alignItems: "center", minWidth: 0,
-    paddingVertical: sizeToken("layout.empty.paddingBlock"), paddingHorizontal: sizeToken("layout.empty.paddingInline"),
+  imageSize?: "sm" | "md" | "lg"; presentation?: "scene"; accessibilityLabel?: string;
+  titleStyle?: StyleProp<TextStyle>; descriptionStyle?: StyleProp<TextStyle>; style?: SurfaceStyle }) {
+  const scene = () => props.presentation === "scene";
+  return <View accessibilityLabel={props.accessibilityLabel} style={[{
+    gap: scene() ? 0 : sizeToken("layout.empty.gap"), alignItems: "center", minWidth: 0,
+    justifyContent: scene() ? "center" : undefined,
+    paddingVertical: scene() ? space(8) : sizeToken("layout.empty.paddingBlock"),
+    paddingHorizontal: scene() ? space(6) : sizeToken("layout.empty.paddingInline"),
   }, props.style]}>
     <If when={props.icon}>
-      <View style={{ width: sizeToken(`layout.empty.mediaSize${props.imageSize === "sm" ? "Sm" : props.imageSize === "lg" ? "Lg" : "Md"}`),
+      <View style={{ marginBottom: scene() ? space(3) : undefined,
+        width: scene() ? undefined : sizeToken(`layout.empty.mediaSize${props.imageSize === "sm" ? "Sm" : props.imageSize === "lg" ? "Lg" : "Md"}`),
         alignItems: "center", justifyContent: "center" }}>{props.icon}</View>
     </If>
-    <If when={props.title}>{title => <TextLabel heading={3} weight="600" style={{ textAlign: "center" }}>{title()}</TextLabel>}</If>
-    <If when={props.description}>{text => <TextLabel size={13} tone="secondary" style={{ textAlign: "center" }}>{text()}</TextLabel>}</If>
+    <If when={props.title}>{title => <TextLabel heading={scene() ? undefined : 3} size={scene() ? 16 : undefined}
+      weight="600" style={[{ textAlign: "center" }, props.titleStyle]}>{title()}</TextLabel>}</If>
+    <If when={props.description}>{text => <TextLabel size={13} tone="secondary"
+      style={[{ textAlign: "center", marginTop: scene() ? space(1) : undefined, maxWidth: scene() ? 360 : undefined },
+        props.descriptionStyle]}>{text()}</TextLabel>}</If>
     {props.actions}
   </View>;
 }

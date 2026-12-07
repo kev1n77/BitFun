@@ -1,7 +1,6 @@
 import { Scroll, signal, View } from "nsh";
-import { Button, Field, Glyph, Icon, Select, TabGroup, token, type ButtonSize, type ButtonVariant } from "@openbitfun/nsh-ui";
-import type { ComponentMeta } from "@openbitfun/ui/registry";
-import iconNames from "./.nsh/icon-names.json";
+import { Button, Field, Glyph, Icon, Select, TabGroup, iconNames, token, type ButtonSize, type ButtonVariant } from "@openbitfun/nsh-ui";
+import type { ComponentMeta } from "@openbitfun/nsh-ui/catalog";
 import type { LabAppearance, LabTranslate } from "../src/nativeLabContract";
 import { icons, LabText, size, space, type LabNavigationProps } from "./chrome";
 import { Code } from "./SpecimenTools";

@@ -14,15 +14,17 @@ test("search shortcuts navigate from the focused input without opening the first
   await app.waitFor("global-search-dialog", { state: "gone" });
 });
 
-test("the search overview uses shared compact action cards in the wide grid", async () => {
+test("the search overview keeps the compact results grid and keyboard hints", async () => {
   const app = await open("./fixtures/searchApp.tsx", { platform: "windows", width: 1080, height: 760 });
   await app.press("Open content search");
   await app.waitFor("id:global-search-item-command:files");
   const create = app.layout("id:global-search-item-command:new-session")!;
   const files = app.layout("id:global-search-item-command:files")!;
-  expect(create.height).toBe(54);
+  expect(create.height).toBeLessThan(44);
   expect(files.y).toBe(create.y);
   expect(files.x).toBeGreaterThan(create.x);
+  expect(app.shows("global-search-close")).toBe(true);
+  expect(app.shows("Esc")).toBe(true);
 });
 
 test("the query can be cleared while a previous content search is still outstanding", async () => {

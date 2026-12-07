@@ -68,12 +68,12 @@ export function AppGlyph(props: { name: string; size: number }) {
 
 export function MarketActionButton(props: {
   label: string; onPress: () => void; disabled?: boolean; primary?: boolean; danger?: boolean; fullWidth?: boolean;
-  icon?: LibraryIconName; children?: JSX.Element;
+  icon?: LibraryIconName; children?: JSX.Element; style?: ViewStyle;
 }) {
   return <Button label={props.label} onPress={props.onPress} disabled={props.disabled} size="sm"
     variant={props.primary ? "primary" : props.danger ? "fill" : "outline"}
     pill={false} tone={props.danger ? "danger" : "neutral"} fullWidth={props.fullWidth}
-    leadingIcon={props.icon} trailing={props.children} />;
+    leadingIcon={props.icon} trailing={props.children} style={props.style} />;
 }
 
 export function DownloadClient(props: { t: Translate; placement: "catalog" | "listing" }) {

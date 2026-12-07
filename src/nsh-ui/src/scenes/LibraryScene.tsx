@@ -6,8 +6,9 @@
 // `libraryTab` in `state.ts`, so the older scene ids open the right tab.
 
 import { FloatingNotice } from "../ui/overlays";
-import { Scroll, Text, View } from "nsh";
-import { fleetActive, nativeWindow } from "../bridge";
+import { Text, View } from "nsh";
+import { ScrollArea } from "../../../../design-system/packages/nsh-ui/src/content";
+import { fleetActive } from "../bridge";
 import { fleetDeviceById } from "../fleetStore";
 import { formatRelativeTime } from "../format";
 import { tr } from "../i18n";
@@ -85,22 +86,13 @@ function LibraryHeader() {
           when={studioCompact()}
           else={<LibraryTabs />}
         >
-          <Scroll
-            smoothWheel
-            horizontal
-            scrollbar={false}
-            accessibilityLabel="library-tabs-scroll"
-            style={{
-              width: "100%",
-              minWidth: 0,
-              flexShrink: 0,
-              borderBottomWidth: 1,
-              borderColor: palette().borderSubtle,
-            }}
+          <ScrollArea
+            smoothWheel orientation="horizontal" scrollbarVisibility="hidden" label="library-tabs-scroll"
+            style={{ width: "100%", minWidth: 0, flexShrink: 0 }}
             contentStyle={{ flexDirection: "row" }}
           >
             <LibraryTabs scrollable />
-          </Scroll>
+          </ScrollArea>
         </If>
         <If when={scopeOfflineNotice()}>
           {notice => (
@@ -137,8 +129,6 @@ function detailViewActive(): boolean {
 /** The Library route: header, then the open tab's scene. */
 export function LibraryScene() {
   const tabDirection = createDirectionTracker(() => LIBRARY_TABS, libraryTab);
-  const standalone = () => nativeWindow() && !compactLayout();
-  const scopeOverGallery = () => libraryTab() === "agents" && !scopeOfflineNotice();
   return (
     <View
       onLayout={trackStudioWidth}
@@ -147,16 +137,7 @@ export function LibraryScene() {
       <CaptionDragStrip testID="library-caption-drag-strip" />
       {/* Any full-page detail view (Assistant Studio, Space Detail, Market Listing, Space Page) owns its own header. */}
       <If when={!detailViewActive()}>
-        <If when={standalone()} else={<LibraryHeader />}>
-          <If when={fleetActive()}>
-            <View style={{ ...libraryColumnStyle(), alignItems: "flex-end", paddingTop: space.sm,
-              position: scopeOverGallery() ? "absolute" : undefined, top: scopeOverGallery() ? layout.topBarHeight : undefined,
-              zIndex: scopeOverGallery() ? 1 : undefined, pointerEvents: "box-none" }}>
-              <LibraryScopeChip />
-              <If when={scopeOfflineNotice()}>{notice => <FloatingNotice tone="warning" message={notice()} />}</If>
-            </View>
-          </If>
-        </If>
+        <LibraryHeader />
       </If>
       <SmoothSwap swapKey={libraryTab} direction={tabDirection} skipInitial>
         {tab => tabScene(tab as LibraryTab)}

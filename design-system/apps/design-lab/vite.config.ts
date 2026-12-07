@@ -7,35 +7,24 @@ import { watchSourcePlugin } from "../../tooling/vite/watch-source.mjs";
 
 const labDirectory = path.dirname(fileURLToPath(import.meta.url));
 const designSystemDirectory = path.resolve(labDirectory, "../..");
-const uiSourceDirectory = path.join(designSystemDirectory, "packages/ui/src");
+const nshSourceDirectory = path.join(designSystemDirectory, "packages/nsh-ui/src");
 const flowChatPresentationDirectory = path.resolve(designSystemDirectory, "../packages/flow-chat-presentation");
 const brandExportsDirectory = path.resolve(designSystemDirectory, "../assets/brand/exports");
 const brandWordmarkFile = path.resolve(designSystemDirectory, "../png/openbitfun-wordmark.png");
 
-export default defineConfig(({ command }) => ({
+export default defineConfig({
   publicDir: false,
   plugins: [
     nativeRuntime(labDirectory),
-    watchSourcePlugin(uiSourceDirectory),
+    watchSourcePlugin(nshSourceDirectory),
     watchSourcePlugin(flowChatPresentationDirectory),
     createTokenAuthoringPlugin({ designSystemDirectory }),
   ],
-  resolve: {
-    alias:
-      command === "serve"
-        ? [
-            {
-              find: /^@openbitfun\/ui\/registry$/,
-              replacement: path.join(uiSourceDirectory, "registry.ts"),
-            },
-          ]
-        : [],
-  },
   optimizeDeps: {
     exclude: [
       "@openbitfun/design-tokens",
       "@openbitfun/theme-openbitfun",
-      "@openbitfun/ui",
+      "@openbitfun/nsh-ui/catalog",
     ],
   },
   server: {
@@ -51,4 +40,4 @@ export default defineConfig(({ command }) => ({
     outDir: "dist",
     sourcemap: true,
   },
-}));
+});

@@ -139,6 +139,20 @@ export function deviceMenuItems(node: DeviceTreeNode): DropdownMenuItem[] {
       onSelect: () => void sshConnectionsOf(node),
     },
   );
+  if (!controllerPort() && !compactLayout()) {
+    items.push(
+      {
+        id: `device-overview-${id}`, icon: "home", label: tr("nav.overview"),
+        accessibilityLabel: `device-overview-${id}`, disabled: unreachable, separator: true,
+        onSelect: async () => { await onDevice(node); navigateScene("overview"); },
+      },
+      {
+        id: `device-task-board-${id}`, icon: "clock", label: tr("nav.taskBoard"),
+        accessibilityLabel: `device-task-board-${id}`, disabled: unreachable,
+        onSelect: async () => { await onDevice(node); navigateScene("task-board"); },
+      },
+    );
+  }
   // The jobs this computer sent: controller-local commands, so only this desktop draws them.
   if ((node.isClient || !fleetActive()) && !controllerPort() && !compactLayout() && deviceJobsAvailable()) {
     items.push({
