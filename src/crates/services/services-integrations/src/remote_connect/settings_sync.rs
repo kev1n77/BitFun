@@ -93,6 +93,7 @@ pub const SYNCED_SETTINGS: &[SyncedSetting] = &[
     preference("app.auto_update"),
     preference("app.flow_chat.auto_show_selection_toolbar"),
     preference("app.flow_chat.send_during_turn"),
+    preference("app.flow_chat.file_link_open_behavior"),
     preference("app.ai_experience.voice_input.enabled"),
     preference("app.ai_experience.voice_input.default_language"),
     preference("app.ai_experience.voice_input.max_recording_seconds"),

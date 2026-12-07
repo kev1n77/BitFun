@@ -1,5 +1,5 @@
 {
-  "digest": "5edecd2244baea7a18851af30b5a7c0d232a25a2598662c0072d2fce670cb30d",
+  "digest": "d80601a6faf98eacd1a5136ab0ec4d12829845ad4d90e72f61a75f4740c33af6",
   "capabilities": [
     {
       "id": "feature.home-search",
@@ -3326,6 +3326,8 @@
         "Choose whether messages sent during an active turn steer immediately or wait in queue",
         "开启或关闭在对话中划选文字后自动弹出快捷操作栏",
         "Enable or disable the automatic floating toolbar when selecting conversation text",
+        "配置在会话回复中点击文件链接时的打开方式（自动 / 优先内嵌预览 / 始终用系统默认应用）",
+        "Choose how clicking file links in session replies opens files (Auto, Prefer inline preview, or Always open in default app)",
         "启用聊天框语音输入，把识别语言设为中文",
         "把单次最长录音时间改成 180 秒",
         "关掉选中文字后自动弹出的操作栏",
@@ -3360,6 +3362,11 @@
             "pageId": "application.input",
             "sectionId": "text-selection"
           }
+        },
+        {
+          "id": "file-link-open-behavior",
+          "titleZh": "配置在会话回复中点击文件链接时的打开方式（自动 / 优先内嵌预览 / 始终用系统默认应用）",
+          "titleEn": "Choose how clicking file links in session replies opens files (Auto, Prefer inline preview, or Always open in default app)"
         }
       ]
     },

@@ -558,6 +558,79 @@ pub async fn get_path_metadata(
     }
 }
 
+/// Cheap metadata summary obtained via `stat` without reading file contents.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PathStatSummary {
+    pub size_bytes: Option<u64>,
+    pub is_file: bool,
+    pub is_dir: bool,
+    pub is_remote: bool,
+}
+
+pub async fn stat_path_summary(
+    app_state: &AppState,
+    raw_path: &str,
+    preferred_remote_connection_id: Option<&str>,
+    workspace_id: Option<&str>,
+) -> Result<PathStatSummary, String> {
+    match resolve_desktop_path_target(
+        app_state,
+        raw_path,
+        preferred_remote_connection_id,
+        workspace_id,
+    )
+    .await?
+    {
+        DesktopPathTarget::Local {
+            requested_path,
+            resolved_path,
+            ..
+        } => tokio::task::spawn_blocking(move || {
+            let metadata = std::fs::metadata(&resolved_path).map_err(|e| {
+                if e.kind() == std::io::ErrorKind::NotFound {
+                    format!("File does not exist: {}", requested_path)
+                } else {
+                    format!(
+                        "Failed to stat local file '{}': {}",
+                        resolved_path.display(),
+                        e
+                    )
+                }
+            })?;
+            Ok(PathStatSummary {
+                size_bytes: metadata.is_file().then_some(metadata.len()),
+                is_file: metadata.is_file(),
+                is_dir: metadata.is_dir(),
+                is_remote: false,
+            })
+        })
+        .await
+        .map_err(|e| format!("Failed to stat local file: {}", e))?,
+        DesktopPathTarget::Remote {
+            requested_path,
+            entry,
+        } => {
+            let remote_fs = app_state
+                .get_remote_file_service_async()
+                .await
+                .map_err(|e| format!("Remote file service not available: {}", e))?;
+            let stat_entry = remote_fs
+                .stat(&entry.connection_id, &requested_path)
+                .await
+                .map_err(|e| format!("Failed to stat remote file: {}", e))?;
+            let Some(stat_entry) = stat_entry else {
+                return Err(format!("File does not exist: {}", requested_path));
+            };
+            Ok(PathStatSummary {
+                size_bytes: stat_entry.is_file.then(|| stat_entry.size.unwrap_or(0)),
+                is_file: stat_entry.is_file,
+                is_dir: stat_entry.is_dir,
+                is_remote: true,
+            })
+        }
+    }
+}
+
 pub async fn rename_path(
     app_state: &AppState,
     old_path: &str,

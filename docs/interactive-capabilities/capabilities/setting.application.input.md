@@ -34,6 +34,10 @@ Configure on-device speech-to-text dictation (SenseVoice & Qwen3-ASR local model
   - Enable or disable the automatic floating toolbar when selecting conversation text
   - 说明：默认开启，选中智能体回复即可一键“添加批注”或“侧边提问”；若关闭自动弹出，依然能随时通过右键菜单或提问快捷键调用同样能力。
   - Why & how: Enabled by default so selecting agent replies surfaces Annotate and Side Question actions right away; if turned off, both remain accessible via right-click and keyboard shortcut.
+- **智能体可直接控制 / Direct Agent control** · 配置在会话回复中点击文件链接时的打开方式（自动 / 优先内嵌预览 / 始终用系统默认应用）
+  - Choose how clicking file links in session replies opens files (Auto, Prefer inline preview, or Always open in default app)
+  - 说明：默认“自动”会在右侧边栏内嵌预览小体积文本/代码/Markdown、图片和小型 PDF，将 Office 文档、压缩包、音视频、二进制与大文件交给系统默认应用打开；“优先内嵌预览”在保留防卡死安全上限的前提下尽可能内嵌展示；“始终用系统默认应用”直接交给本机默认应用并在远程或无本地桌面环境下显式提示。
+  - Why & how: Defaults to Auto (inline preview for small text/code/Markdown, images, and small PDFs; system default app for Office documents, archives, media, binaries, and large files). Prefer inline preview previews supported formats up to anti-freeze safety limits; Always open in default app routes directly to the OS default app and surfaces an explicit unsupported notice in remote or non-desktop sessions.
 
 ## 怎么用 / How to use it
 
@@ -58,6 +62,7 @@ Configure on-device speech-to-text dictation (SenseVoice & Qwen3-ASR local model
 | --- | --- | --- | --- |
 | 自动显示选中文字操作栏 / Automatically show text-selection toolbar | `boolean` | 划选对话文本后自动浮现批注和侧问按钮；关闭后仍可通过右键菜单与快捷键使用（默认开启）。 | Automatically show annotation and side-question actions when selecting chat text; right-click and shortcut access remain available when off (on by default). |
 | 发送进行中消息的方式 / Messages during a turn | `queue` / `immediate` | 选择立即发送或排队等待当前轮次结束。 | Choose immediate steering or queue messages until the turn finishes. |
+| 会话文件链接打开方式 / Session file links | `auto` / `inline_preview` / `external_app` | 选择点击会话中文件链接时的处理方式：自动（默认）、优先内嵌预览（保留防卡死安全上限）或始终用系统默认应用打开。 | Choose how clicking file links in session messages opens files: Auto (default), Prefer inline preview (within anti-freeze safety limits), or Always open in default app. |
 
 ## 可以直接对智能体说 / Try saying
 

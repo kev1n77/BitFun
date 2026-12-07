@@ -1,11 +1,11 @@
 {
   "schemaVersion": 2,
   "generatedFrom": "src/shared/interactive-capabilities/catalog.json",
-  "catalogDigest": "5edecd2244baea7a18851af30b5a7c0d232a25a2598662c0072d2fce670cb30d",
-  "commandCount": 733,
+  "catalogDigest": "d80601a6faf98eacd1a5136ab0ec4d12829845ad4d90e72f61a75f4740c33af6",
+  "commandCount": 735,
   "coverage": {
-    "commandCount": 733,
-    "documentedCommandCount": 641,
+    "commandCount": 735,
+    "documentedCommandCount": 643,
     "implementationCommandCount": 92,
     "implementationDigest": "01413742f82c54132f20a91ebe5eb96b61d9a9030503b10944e83361b42f2c67"
   },
@@ -3066,7 +3066,7 @@
       "visibility": "documented",
       "rustPath": "fork_session",
       "sourceFile": "src/apps/desktop/src/api/session_api.rs",
-      "signature": "fn fork_session( request: ForkSessionRequest, runtime: State<'_, DesktopRuntimeContext>, ) -> Result<ForkSessionResponse, String>",
+      "signature": "fn fork_session( request: ForkSessionRequest, app_state: State<'_, AppState>, runtime: State<'_, DesktopRuntimeContext>, ) -> Result<ForkSessionResponse, String>",
       "remoteWorkspacePolicy": "RemoteRouted"
     },
     {
@@ -7329,6 +7329,22 @@
       "remoteWorkspacePolicy": "WorkspaceAgnostic"
     },
     {
+      "id": "open_file_in_external_app",
+      "moduleId": "document_preview",
+      "capabilityId": "feature.files-editor",
+      "capabilityIds": [
+        "feature.files-editor"
+      ],
+      "documentedItemIds": [
+        "feature.files-editor:reveal-in-system"
+      ],
+      "visibility": "documented",
+      "rustPath": "api::document_preview_api::open_file_in_external_app",
+      "sourceFile": "src/apps/desktop/src/api/document_preview_api.rs",
+      "signature": "fn open_file_in_external_app( state: State<'_, AppState>, request: OpenFileInExternalAppRequest, ) -> Result<OpenFileInExternalAppResponse, String>",
+      "remoteWorkspacePolicy": "RemoteUnsupported"
+    },
+    {
       "id": "open_html_file_in_browser",
       "moduleId": "native_shell",
       "capabilityId": "feature.browser",
@@ -8552,6 +8568,22 @@
       "sourceFile": "src/apps/desktop/src/api/settings_mutation_api.rs",
       "signature": "fn resolve_ai_model_request_url( request: ResolveAiModelRequestUrlRequest, ) -> Result<Value, String>",
       "remoteWorkspacePolicy": "WorkspaceAgnostic"
+    },
+    {
+      "id": "resolve_file_open_action",
+      "moduleId": "document_preview",
+      "capabilityId": "feature.files-editor",
+      "capabilityIds": [
+        "feature.files-editor"
+      ],
+      "documentedItemIds": [
+        "feature.files-editor:office-document-preview"
+      ],
+      "visibility": "documented",
+      "rustPath": "api::document_preview_api::resolve_file_open_action",
+      "sourceFile": "src/apps/desktop/src/api/document_preview_api.rs",
+      "signature": "fn resolve_file_open_action( state: State<'_, AppState>, request: ResolveFileOpenActionRequest, ) -> Result<FileOpenDecision, String>",
+      "remoteWorkspacePolicy": "RemoteRouted"
     },
     {
       "id": "respond_permission",
@@ -10751,7 +10783,7 @@
       "visibility": "documented",
       "rustPath": "api::session_policy_api::submit_user_message",
       "sourceFile": "src/apps/desktop/src/api/session_policy_api.rs",
-      "signature": "fn submit_user_message( runtime: State<'_, DesktopRuntimeContext>, coordinator: State<'_, Arc<ConversationCoordinator>>, scheduler: State<'_, Arc<DialogScheduler>>, request: SubmitUserMessageRequest, ) -> Result<SubmitUserMessageResponse, String>",
+      "signature": "fn submit_user_message( app_state: State<'_, AppState>, app_handle: HostHandle, runtime: State<'_, DesktopRuntimeContext>, coordinator: State<'_, Arc<ConversationCoordinator>>, scheduler: State<'_, Arc<DialogScheduler>>, request: SubmitUserMessageRequest, ) -> Result<SubmitUserMessageResponse, String>",
       "remoteWorkspacePolicy": "RemoteRouted"
     },
     {

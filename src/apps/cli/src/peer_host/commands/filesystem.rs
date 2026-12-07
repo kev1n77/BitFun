@@ -12,6 +12,9 @@ use openbitfun_core::service::remote_ssh::workspace_state::{
 };
 use openbitfun_core::service::workspace::{WorkspaceInfo, WorkspaceKind};
 use openbitfun_core::service::{filesystem::FileSystemService, workspace::WorkspaceService};
+use openbitfun_product_domains::file_open_policy::{
+    decide_file_open, FileOpenBehaviorPreference, FileOpenClientLocality, FileOpenDecisionInput,
+};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
@@ -433,17 +436,99 @@ async fn read_file_content_with(
 
 /// A readable Markdown preview of an Office (or other) document in a workspace.
 pub(crate) async fn preview_document(state: &PeerHostState, args: &Value) -> Result<Value, String> {
+    preview_document_with(&state.filesystem_service, &state.workspace_service, args).await
+}
+
+async fn preview_document_with(
+    files: &FileSystemService,
+    workspaces: &WorkspaceService,
+    args: &Value,
+) -> Result<Value, String> {
     let request = request_value(args);
     let path = get_string(request, "path")?;
-    let (resolved, hint) =
-        resolve_peer_file_target(&state.workspace_service, request, &path).await?;
-    let bytes =
-        path_operations::read_bytes(&state.filesystem_service, &resolved, hint.as_deref()).await?;
+    let (resolved, hint) = resolve_peer_file_target(workspaces, request, &path).await?;
+    let meta = path_operations::metadata(files, &resolved, hint.as_deref()).await?;
+    if meta.is_dir {
+        return Err(format!("Cannot preview directory '{path}'"));
+    }
+    if meta.is_remote && !meta.is_file && !meta.is_symlink {
+        return Err(format!("File does not exist: {path}"));
+    }
+    openbitfun_core::service::filesystem::document_preview::check_document_preview_input_size(
+        &path, meta.size,
+    )?;
+    let bytes = path_operations::read_bytes(files, &resolved, hint.as_deref()).await?;
     let preview = openbitfun_core::service::filesystem::document_preview::render_document_preview(
         bytes, &path,
     )
     .await?;
     serde_json::to_value(preview).map_err(|error| error.to_string())
+}
+
+/// Evaluates whether `path` should preview inline or return an explicit
+/// unsupported state on this CLI peer host (which has no local desktop shell).
+pub(crate) async fn resolve_file_open_action(
+    state: &PeerHostState,
+    args: &Value,
+) -> Result<Value, String> {
+    resolve_file_open_action_with(&state.filesystem_service, &state.workspace_service, args).await
+}
+
+async fn resolve_file_open_action_with(
+    files: &FileSystemService,
+    workspaces: &WorkspaceService,
+    args: &Value,
+) -> Result<Value, String> {
+    let request = request_value(args);
+    let path = get_string(request, "path")?;
+    let client_locality = request
+        .get("clientLocality")
+        .or_else(|| request.get("client_locality"))
+        .filter(|value| !value.is_null())
+        .map(|value| serde_json::from_value::<FileOpenClientLocality>(value.clone()))
+        .transpose()
+        .map_err(|error| format!("Invalid clientLocality: {error}"))?
+        .unwrap_or(FileOpenClientLocality::NoLocalShell);
+    let client_supports_pdf_preview = request
+        .get("clientSupportsPdfPreview")
+        .or_else(|| request.get("client_supports_pdf_preview"))
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let preference = match request
+        .get("preference")
+        .filter(|value| !value.is_null())
+        .map(|value| serde_json::from_value::<FileOpenBehaviorPreference>(value.clone()))
+        .transpose()
+        .map_err(|error| format!("Invalid preference: {error}"))?
+    {
+        Some(pref) => pref,
+        None => match openbitfun_core::service::config::get_global_config_service().await {
+            Ok(config_service) => config_service
+                .get_config::<FileOpenBehaviorPreference>(Some(
+                    "app.flow_chat.file_link_open_behavior",
+                ))
+                .await
+                .unwrap_or_default(),
+            Err(_) => FileOpenBehaviorPreference::Auto,
+        },
+    };
+
+    let (resolved, hint) = resolve_peer_file_target(workspaces, request, &path).await?;
+    let meta = path_operations::metadata(files, &resolved, hint.as_deref()).await?;
+    if meta.is_remote && !meta.is_file && !meta.is_dir && !meta.is_symlink {
+        return Err(format!("File does not exist: {path}"));
+    }
+    let decision = decide_file_open(&FileOpenDecisionInput {
+        path: &path,
+        size_bytes: meta.is_file.then_some(meta.size),
+        is_dir: meta.is_dir,
+        is_remote_workspace: meta.is_remote,
+        client_locality,
+        host_supports_local_open: false,
+        client_supports_pdf_preview,
+        preference,
+    });
+    serde_json::to_value(decision).map_err(|error| error.to_string())
 }
 
 pub(crate) async fn write_file_content(
@@ -748,5 +833,132 @@ mod tests {
         .await
         .expect_err("current-session URI without session resolution should fail loudly");
         assert!(unresolved.contains("requires a session context"));
+    }
+
+    #[tokio::test]
+    async fn resolve_file_open_action_on_cli_peer_allows_small_text_and_reports_unsupported_for_office_or_large_files(
+    ) {
+        let temporary = tempfile::tempdir().unwrap();
+        let root = temporary.path().join("workspace");
+        std::fs::create_dir_all(&root).unwrap();
+
+        let workspaces =
+            WorkspaceService::new_isolated_for_tests(temporary.path().join("user")).await;
+        let workspace = workspaces
+            .register_local_workspace_record(root.clone())
+            .await
+            .unwrap();
+        let files = FileSystemService::default();
+
+        let small_rs = root.join("main.rs");
+        std::fs::write(&small_rs, "fn main() {}\n").unwrap();
+        let small_pdf = root.join("spec.pdf");
+        std::fs::write(&small_pdf, b"%PDF-1.7\n").unwrap();
+        let small_xlsx = root.join("budget.xlsx");
+        std::fs::write(&small_xlsx, b"not-even-parsed").unwrap();
+        let huge_xlsx = root.join("huge.xlsx");
+        std::fs::write(&huge_xlsx, vec![0u8; 3 * 1024 * 1024]).unwrap();
+
+        let code_decision = resolve_file_open_action_with(
+            &files,
+            &workspaces,
+            &json!({
+                "request": {
+                    "workspaceId": workspace.id,
+                    "path": small_rs.to_string_lossy(),
+                    "clientLocality": "local_desktop"
+                }
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(code_decision["action"], "inline_preview");
+        assert_eq!(code_decision["category"], "text_or_code");
+
+        // Small PDF opens inline when client supports PDF preview, and returns
+        // explicit unsupported on CLI peer when client lacks PDF preview.
+        let pdf_inline = resolve_file_open_action_with(
+            &files,
+            &workspaces,
+            &json!({
+                "request": {
+                    "workspaceId": workspace.id,
+                    "path": small_pdf.to_string_lossy(),
+                    "clientLocality": "no_local_shell",
+                    "clientSupportsPdfPreview": true
+                }
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(pdf_inline["action"], "inline_preview");
+
+        let pdf_no_viewer = resolve_file_open_action_with(
+            &files,
+            &workspaces,
+            &json!({
+                "request": {
+                    "workspaceId": workspace.id,
+                    "path": small_pdf.to_string_lossy(),
+                    "clientLocality": "no_local_shell",
+                    "clientSupportsPdfPreview": false
+                }
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(pdf_no_viewer["action"], "unsupported");
+        assert_eq!(pdf_no_viewer["reason"], "host_no_desktop_shell");
+
+        // External-app preference on CLI peer refuses loudly instead of pretending success.
+        let code_external_pref = resolve_file_open_action_with(
+            &files,
+            &workspaces,
+            &json!({
+                "request": {
+                    "workspaceId": workspace.id,
+                    "path": small_rs.to_string_lossy(),
+                    "clientLocality": "no_local_shell",
+                    "preference": "external_app"
+                }
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(code_external_pref["action"], "unsupported");
+        assert_eq!(code_external_pref["reason"], "host_no_desktop_shell");
+
+        let office_decision = resolve_file_open_action_with(
+            &files,
+            &workspaces,
+            &json!({
+                "request": {
+                    "workspaceId": workspace.id,
+                    "path": small_xlsx.to_string_lossy(),
+                    "clientLocality": "local_desktop"
+                }
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(office_decision["action"], "unsupported");
+        assert_eq!(office_decision["reason"], "host_no_desktop_shell");
+
+        let oversized_err = preview_document_with(
+            &files,
+            &workspaces,
+            &json!({
+                "request": {
+                    "workspaceId": workspace.id,
+                    "path": huge_xlsx.to_string_lossy()
+                }
+            }),
+        )
+        .await
+        .expect_err("oversized spreadsheet must be rejected before conversion");
+        assert!(
+            oversized_err.contains("external application"),
+            "{oversized_err}"
+        );
     }
 }

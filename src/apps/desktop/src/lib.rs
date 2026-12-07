@@ -1283,6 +1283,8 @@ backend_commands![
     api::ssh_api::remote_rename,
     api::downloads_api::save_file_to_downloads,
     api::document_preview_api::preview_document,
+    api::document_preview_api::resolve_file_open_action,
+    api::document_preview_api::open_file_in_external_app,
     api::ssh_api::remote_download_to_local_path,
     api::ssh_api::remote_upload_from_local_path,
     api::ssh_api::cancel_transfer,

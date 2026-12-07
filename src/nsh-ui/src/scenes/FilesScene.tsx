@@ -46,6 +46,7 @@ import {
   isRemoteWorkspace as isRemoteWorkspaceRecord,
   resolveWorkspaceMarkdownLink,
 } from "../shared/workspaceUtils";
+import { openFileExternally } from "../fileOpenAction";
 import {
   activeFileEditorOptions,
   activeFileEditorConfig,
@@ -697,6 +698,19 @@ function revealInExplorerDisabledLabel(): string {
   return isRemoteWorkspace() ? tr("files.revealLocalOnly") : tr("files.revealDesktopOnly");
 }
 
+function openExternalDisabledLabel(): string {
+  return isRemoteWorkspace() ? tr("files.openExternalLocalOnly") : tr("files.openExternalDesktopOnly");
+}
+
+async function openInDefaultApp(path: string): Promise<void> {
+  await openFileExternally({
+    path,
+    workspaceId: activeWorkspaceId(),
+    deviceId: deviceContext(),
+    isRemoteWorkspace: isRemoteWorkspace(),
+  });
+}
+
 async function revealInSystemExplorer(path: string): Promise<void> {
   if (revealInExplorerDisabled()) {
     pushToast(revealInExplorerDisabledLabel(), "error");
@@ -759,12 +773,21 @@ function fileMenuItems(target: string | null = selectedPath()): DropdownMenuItem
   };
   const items: DropdownMenuItem[] = [];
   if (hasSelection && !directory) {
-    items.push({
-      id: "open",
-      label: tr("files.open"),
-      icon: "file-code",
-      onSelect: () => void openFileAt(selected),
-    });
+    items.push(
+      {
+        id: "open",
+        label: tr("files.open"),
+        icon: "file-code",
+        onSelect: () => void openFileAt(selected),
+      },
+      {
+        id: "open-external",
+        label: revealInExplorerDisabled() ? openExternalDisabledLabel() : tr("files.openInDefaultApp"),
+        icon: "external-link",
+        disabled: revealInExplorerDisabled(),
+        onSelect: () => void openInDefaultApp(selected),
+      },
+    );
   }
   items.push(
     {
@@ -3554,6 +3577,7 @@ function PreviewBody(props: { compact?: boolean }) {
                 padding: props.compact ? space.lg : space.xxl,
                 alignItems: "center",
                 justifyContent: "center",
+                gap: space.md,
               }}
             >
               <QuietEmptyPrompt
@@ -3561,6 +3585,16 @@ function PreviewBody(props: { compact?: boolean }) {
                 title={file().name}
                 subtitle={file().note ? localizeHostError(file().note!) : tr("files.binaryNoPreview")}
               />
+              <If when={!revealInExplorerDisabled()}>
+                <Button
+                  label={tr("files.openInDefaultApp")}
+                  accessibilityLabel="file-open-external"
+                  variant="ghost"
+                  size="sm"
+                  leadingIcon="external-link"
+                  onPress={() => void openInDefaultApp(file().path)}
+                />
+              </If>
             </View>
           </If>
         </View>
@@ -3854,6 +3888,16 @@ function Preview(props: { compact?: boolean; stacked?: boolean; onBack?: () => v
                       onClose={() => docMenuOpen.set(false)}
                     />
                   </If>
+                </If>
+                <If when={file().kind === "document" && !revealInExplorerDisabled()}>
+                  <Button
+                    label={tr("files.openInDefaultApp")}
+                    accessibilityLabel="file-open-external-header"
+                    variant="ghost"
+                    size="xs"
+                    leadingIcon="external-link"
+                    onPress={() => void openInDefaultApp(file().path)}
+                  />
                 </If>
                 <If when={file().kind === "code" && isHtmlFile(file().path) && canOpenInSystemBrowser()}>
                   <Button

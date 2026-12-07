@@ -35,7 +35,8 @@ import {
 } from "../format";
 import { tr, type MessageKey } from "../i18n";
 import { addReviewNote, editingReviewNote, removeReviewNote, reviewNotesFor, updateReviewNote, type ReviewNote } from "../reviewStore";
-import { activeSessionId, activeSessionKey, activeWorkspace, openInAuxPane, selectSession } from "../state";
+import { openSessionFileLink } from "../fileOpenAction";
+import { activeSessionId, activeSessionKey, activeWorkspace, deviceContext, selectSession } from "../state";
 import { FlowDisclosureRow, FlowRowIconSlot, flowTranscriptRowStyle } from "../../../../design-system/packages/nsh-ui/src/conversation";
 import { compactLayout, controlHeight, designControlColors, fontMono, layout, palette, radii, space, textLineHeight, textSize } from "../theme";
 import { normalizeToolName, toolAwaitsApproval, toolInputRecord } from "../toolPresentation";
@@ -1653,12 +1654,22 @@ export function ToolCard(props: {
         sessionId: props.sessionId ?? activeSessionId(),
       });
       if (!resolvedUri) return;
-      openInAuxPane("files", resolvedUri.path);
+      void openSessionFileLink({
+        path: resolvedUri.path,
+        workspaceId: props.workspaceId ?? workspace.id,
+        deviceId: deviceContext(),
+        isRemoteWorkspace: isRemoteWorkspace(workspace),
+      });
       return;
     }
     const remote = isRemoteWorkspace(workspace);
     const root = base ? resolveWorkspaceFilePath(base, workspace.rootPath, remote) : workspace.rootPath;
-    openInAuxPane("files", resolveWorkspaceFilePath(path, root, remote));
+    void openSessionFileLink({
+      path: resolveWorkspaceFilePath(path, root, remote),
+      workspaceId: props.workspaceId ?? workspace.id,
+      deviceId: deviceContext(),
+      isRemoteWorkspace: remote,
+    });
   };
   let disposed = false;
   cleanup(() => { disposed = true; });

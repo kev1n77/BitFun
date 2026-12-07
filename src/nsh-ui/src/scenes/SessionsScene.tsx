@@ -363,6 +363,7 @@ import {
   type MentionSource,
   syncInlineMention,
 } from "../mentionStore";
+import { openSessionFileLink } from "../fileOpenAction";
 import {
   activeSession,
   activeSessionDevice,
@@ -3143,18 +3144,27 @@ function sessionLinkContext(pane?: 0 | 1, key?: string | null): SessionArtifactC
   };
 }
 
-/** A link in a reply: external links open via OS, relative or file paths resolve against the workspace root. */
+/** A link in a reply: external links open via OS; workspace/file links follow the backend file-open policy. */
 function handleMarkdownLink(event: { url: string }, pane?: 0 | 1, key?: string | null): void {
-  const workspace = pane === 1 ? secondaryWorkspaceRecord() ?? activeWorkspace() : activeWorkspace();
+  const effectivePane = pane ?? focusedPane();
+  const workspace = effectivePane === 1 ? secondaryWorkspaceRecord() ?? activeWorkspace() : activeWorkspace();
   const root = workspace?.rootPath ?? activeWorkspaceRoot();
   const remote = workspace ? isRemoteWorkspace(workspace) : isRemoteActiveWorkspace();
-  const resolved = resolveWorkspaceMarkdownLink(event.url, root, remote, sessionLinkContext(pane, key));
+  const context = sessionLinkContext(effectivePane, key);
+  const deviceId = effectivePane === 1 ? secondarySessionDevice() : activeSessionDevice();
+  const resolved = resolveWorkspaceMarkdownLink(event.url, root, remote, context);
   if (resolved.kind === "external") {
     void openUrl(resolved.url).catch(() => undefined);
     return;
   }
   if (resolved.kind === "workspace") {
-    openInAuxPane("files", resolved.path, pane ?? focusedPane());
+    void openSessionFileLink({
+      path: resolved.path,
+      workspaceId: context.workspaceId ?? workspace?.id ?? activeWorkspaceId(),
+      deviceId: deviceId || deviceContext(),
+      isRemoteWorkspace: remote,
+      pane: effectivePane,
+    });
   }
 }
 
@@ -7276,7 +7286,16 @@ function ComposerAttachmentStrip(props: {
                   accessibilityLabel={`${prefix}file-attachment-open-${entry().id}`}
                   onPress={() => {
                     if (!entry().isDirectory && entry().path) {
-                      openInAuxPane("files", entry().path, focusedPane());
+                      const pane = focusedPane();
+                      const workspace = pane === 1 ? secondaryWorkspaceRecord() ?? activeWorkspace() : activeWorkspace();
+                      const deviceId = pane === 1 ? secondarySessionDevice() : activeSessionDevice();
+                      void openSessionFileLink({
+                        path: entry().path,
+                        workspaceId: workspace?.id ?? activeWorkspaceId(),
+                        deviceId: deviceId || deviceContext(),
+                        isRemoteWorkspace: workspace ? isRemoteWorkspace(workspace) : isRemoteActiveWorkspace(),
+                        pane,
+                      });
                     } else {
                       openInAuxPane("files", undefined, focusedPane());
                     }
@@ -13318,13 +13337,30 @@ function SessionWorkspace(props: SessionsSceneProps) {
           if (current) turnChangesReview.set({ ...current, selectedPath: filePath });
         }}
         onOpenFile={filePath => {
+          const pane = focusedPane();
+          const workspace = pane === 1 ? secondaryWorkspaceRecord() ?? activeWorkspace() : activeWorkspace();
+          const deviceId = pane === 1 ? secondarySessionDevice() : activeSessionDevice();
+          const context = sessionLinkContext(pane);
+          const remote = workspace ? isRemoteWorkspace(workspace) : isRemoteActiveWorkspace();
           if (/^openbitfun:\/\//i.test(filePath.trim())) {
-            const resolved = resolveOpenBitFunFileUri(filePath, sessionLinkContext(focusedPane()));
+            const resolved = resolveOpenBitFunFileUri(filePath, context);
             if (!resolved) return;
-            openInAuxPane("files", resolved.path);
+            void openSessionFileLink({
+              path: resolved.path,
+              workspaceId: context.workspaceId ?? workspace?.id ?? activeWorkspaceId(),
+              deviceId: deviceId || deviceContext(),
+              isRemoteWorkspace: remote,
+              pane,
+            });
             return;
           }
-          openInAuxPane("files", filePath);
+          void openSessionFileLink({
+            path: filePath,
+            workspaceId: context.workspaceId ?? workspace?.id ?? activeWorkspaceId(),
+            deviceId: deviceId || deviceContext(),
+            isRemoteWorkspace: remote,
+            pane,
+          });
         }}
         onClose={() => turnChangesReview.set(null)}
       />

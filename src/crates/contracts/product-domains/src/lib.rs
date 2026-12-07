@@ -6,6 +6,7 @@
 pub mod account;
 pub mod agent_catalog;
 pub mod detached_dispatch_control;
+pub mod file_open_policy;
 pub mod fleet;
 pub mod fleet_control;
 pub mod html_preview;

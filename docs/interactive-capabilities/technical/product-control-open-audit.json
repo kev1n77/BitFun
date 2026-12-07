@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "generatedFrom": "src/shared/interactive-capabilities/catalog.json",
-  "catalogDigest": "5edecd2244baea7a18851af30b5a7c0d232a25a2598662c0072d2fce670cb30d",
+  "catalogDigest": "d80601a6faf98eacd1a5136ab0ec4d12829845ad4d90e72f61a75f4740c33af6",
   "count": 150,
   "reasonCounts": {
     "externalAuth": 3,
@@ -614,7 +614,8 @@
         "actionId": "surface.files.open"
       },
       "evidence": [
-        "command:reveal_in_explorer"
+        "command:reveal_in_explorer",
+        "command:open_file_in_external_app"
       ]
     },
     {
@@ -646,7 +647,8 @@
         "actionId": "surface.files.open"
       },
       "evidence": [
-        "command:preview_document"
+        "command:preview_document",
+        "command:resolve_file_open_action"
       ]
     },
     {

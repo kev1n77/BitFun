@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "digest": "fnv1a64:650ab06b677fdc89",
+  "digest": "fnv1a64:5c59857c1638491e",
   "capabilities": {
     "ids": [
       "model_routing_v1",
@@ -5850,6 +5850,18 @@
       }
     },
     {
+      "id": "open_file_in_external_app",
+      "surface": "tauri_command",
+      "remoteWorkspace": "RemoteUnsupported",
+      "peer": {
+        "kind": "operator_only"
+      },
+      "cliPeer": {
+        "kind": "unsupported",
+        "reason": "the controller keeps this command; peer hosts refuse it before dispatch"
+      }
+    },
+    {
       "id": "open_html_file_in_browser",
       "surface": "tauri_command",
       "remoteWorkspace": "LocalOnly",
@@ -6760,6 +6772,17 @@
       "cliPeer": {
         "kind": "unsupported",
         "reason": "the controller keeps this command; peer hosts refuse it before dispatch"
+      }
+    },
+    {
+      "id": "resolve_file_open_action",
+      "surface": "tauri_command",
+      "remoteWorkspace": "RemoteRouted",
+      "peer": {
+        "kind": "proxied"
+      },
+      "cliPeer": {
+        "kind": "handled"
       }
     },
     {
@@ -12214,6 +12237,14 @@
       }
     },
     {
+      "id": "open_file_in_external_app",
+      "route": {
+        "kind": "by_owner",
+        "entity": "workspace",
+        "path": "request.workspaceId"
+      }
+    },
+    {
       "id": "open_html_file_in_browser",
       "route": {
         "kind": "by_target"
@@ -12714,6 +12745,14 @@
       "id": "resolve_ai_model_request_url",
       "route": {
         "kind": "entry_local"
+      }
+    },
+    {
+      "id": "resolve_file_open_action",
+      "route": {
+        "kind": "by_owner",
+        "entity": "workspace",
+        "path": "request.workspaceId"
       }
     },
     {

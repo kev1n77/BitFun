@@ -284,6 +284,23 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
         optional: true,
         keywords: ["selection", "excerpt", "toolbar"],
       },
+      {
+        id: "file-link-open-behavior",
+        label: "Session file links",
+        labelKey: "settings.field.fileLinkOpenBehavior",
+        descriptionKey: "settings.field.fileLinkOpenBehaviorDesc",
+        path: "app.flow_chat.file_link_open_behavior",
+        kind: "select",
+        selectPresentation: "dropdown",
+        defaultValue: "auto",
+        options: [
+          { value: "auto", label: "Auto (preview small files, open large or Office externally)", labelKey: "settings.opt.fileLinkAuto" },
+          { value: "inline_preview", label: "Prefer inline preview (with safety size limits)", labelKey: "settings.opt.fileLinkInline" },
+          { value: "external_app", label: "Always open in default app", labelKey: "settings.opt.fileLinkExternal" },
+        ],
+        optional: true,
+        keywords: ["file", "link", "preview", "external", "office", "pdf"],
+      },
     ],
   },
   {

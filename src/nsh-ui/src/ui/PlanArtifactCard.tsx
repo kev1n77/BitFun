@@ -11,6 +11,7 @@ import { planBuildKey } from "../planBuildStore";
 import { readPlanDocument } from "../planDocument";
 import type { TranscriptPlanArtifact } from "../planToolArtifact";
 import { basenameOfPath, dirnameOfPath, isWindowsPath, joinWorkspacePath, resolveWorkspaceMarkdownLink } from "../shared/workspaceUtils";
+import { openSessionFileLink } from "../fileOpenAction";
 import { activeWorkspaceKey, openInAuxPane } from "../state";
 import { designControlColors, palette, space, textStyle } from "../theme";
 import { Icon } from "./icons";
@@ -204,7 +205,14 @@ export function PlanArtifactCard(props: {
           const base = owner && path() && !runtimeUri(path()) ? dirnameOfPath(path(), owner.remote) : owner?.root ?? "";
           const link = resolveWorkspaceMarkdownLink(event.url, base, owner?.remote);
           if (link.kind === "external") void openUrl(link.target).catch(() => undefined);
-          if (link.kind === "workspace" && activate()) openInAuxPane("files", link.target);
+          if (link.kind === "workspace" && activate()) {
+            void openSessionFileLink({
+              path: link.target,
+              workspaceId: owner?.workspace.workspaceId,
+              deviceId: owner?.workspace.deviceId,
+              isRemoteWorkspace: owner?.remote,
+            });
+          }
         }} />
       </View>}
     </If>

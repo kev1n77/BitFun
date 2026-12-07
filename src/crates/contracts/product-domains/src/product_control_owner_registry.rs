@@ -2308,6 +2308,12 @@ pub fn owner_definitions() -> Vec<ProductControlOwnerDefinition> {
             config("app.flow_chat.send_during_turn"),
         ),
         option(
+            "setting.application.input",
+            "file-link-open-behavior",
+            string_enum(&["auto", "inline_preview", "external_app"]),
+            config("app.flow_chat.file_link_open_behavior"),
+        ),
+        option(
             "setting.application.terminal",
             "terminal-font-size",
             integer_range(8.0, 72.0),

@@ -32,7 +32,7 @@ export interface BackendOptions {
     workspaceId?: string;
     customMetadata?: Record<string, unknown>;
   }>;
-  files?: Array<{ name: string; path: string; isDirectory: boolean; children?: unknown[] }>;
+  files?: Array<{ name: string; path: string; isDirectory: boolean; size?: number; children?: unknown[] }>;
   fileContent?: Record<string, string>;
   configs?: Record<string, unknown>;
   /** One job the controller's index already knows about. */
@@ -859,6 +859,7 @@ const DEFAULT_CONFIGS: Record<string, unknown> = {
   "app.flow_chat.show_permission_mode_control": true,
   "app.flow_chat.auto_show_selection_toolbar": true,
   "app.flow_chat.send_during_turn": "queue",
+  "app.flow_chat.file_link_open_behavior": "auto",
   "app.ai_experience.voice_input.enabled": true,
   "app.ai_experience.voice_input.default_language": "auto",
   "app.ai_experience.voice_input.max_recording_seconds": 60,
@@ -1193,6 +1194,7 @@ const SETTINGS_DESCRIPTOR: Record<string, Record<string, unknown>> = {
   "app.auto_update": {"constrained": true, "default": true, "type": "boolean"},
   "app.close_button_behavior": {"constrained": true, "default": "minimize_to_tray", "enum": ["ask", "minimize_to_tray", "quit"], "type": "string"},
   "app.flow_chat.auto_show_selection_toolbar": {"constrained": true, "default": true, "type": "boolean"},
+  "app.flow_chat.file_link_open_behavior": {"constrained": true, "default": "auto", "enum": ["auto", "inline_preview", "external_app"], "type": "string"},
   "app.hooks.enabled": {"constrained": false, "default": true},
   "app.hooks.project_hooks_enabled": {"constrained": false, "default": false},
   "app.logging.include_sensitive_diagnostics": {"constrained": true, "default": false, "type": "boolean"},

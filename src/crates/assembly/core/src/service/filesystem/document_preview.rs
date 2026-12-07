@@ -6,13 +6,16 @@
 //! Delimited text returns literal cells and archives return entry names.
 //! PDFs keep their own page viewer and are not handled here.
 
+use openbitfun_product_domains::file_open_policy::{
+    document_preview_max_input_bytes, DOCUMENT_PREVIEW_MAX_MARKDOWN_BYTES,
+};
 use serde::Serialize;
 use tool_runtime::fs::document::archive::{ArchiveFormat, ArchiveListing};
+use tool_runtime::fs::document::convert_document_to_markdown;
 use tool_runtime::fs::document::table_preview::{self, TablePreview};
-use tool_runtime::fs::document::{convert_document_to_markdown, MAX_DOCUMENT_INPUT_BYTES};
 
 /// Markdown a preview returns at most; the rest is cut at a line boundary.
-pub const MAX_PREVIEW_MARKDOWN_BYTES: usize = 4 * 1024 * 1024;
+pub const MAX_PREVIEW_MARKDOWN_BYTES: usize = DOCUMENT_PREVIEW_MAX_MARKDOWN_BYTES;
 
 /// Office, ebook and delimited text extensions. ArchiveFormat recognizes archive suffixes.
 pub const PREVIEW_DOCUMENT_EXTENSIONS: &[&str] = &[
@@ -51,20 +54,28 @@ pub fn is_preview_document_path(path: &str) -> bool {
         })
 }
 
+/// Cheap size check callers run after `stat` and before reading bytes or
+/// running document conversion.
+pub fn check_document_preview_input_size(path: &str, size_bytes: u64) -> Result<(), String> {
+    if !is_preview_document_path(path) {
+        return Err(format!("No document preview for '{path}'"));
+    }
+    let limit = document_preview_max_input_bytes(path);
+    if size_bytes > limit {
+        return Err(format!(
+            "The document is larger than {} MiB and cannot be previewed inline; open it in an external application",
+            limit / (1024 * 1024)
+        ));
+    }
+    Ok(())
+}
+
 /// Projects document bytes into Markdown, a table or an archive directory.
 pub async fn render_document_preview(
     bytes: Vec<u8>,
     path: &str,
 ) -> Result<DocumentPreview, String> {
-    if !is_preview_document_path(path) {
-        return Err(format!("No document preview for '{path}'"));
-    }
-    if bytes.len() > MAX_DOCUMENT_INPUT_BYTES {
-        return Err(format!(
-            "The document is larger than {} MiB and cannot be previewed",
-            MAX_DOCUMENT_INPUT_BYTES / (1024 * 1024)
-        ));
-    }
+    check_document_preview_input_size(path, bytes.len() as u64)?;
     if let Some(format) = ArchiveFormat::from_path(path) {
         return format
             .list(bytes)
@@ -158,5 +169,17 @@ mod tests {
             .await
             .unwrap_err();
         assert!(error.starts_with("Cannot preview this document"), "{error}");
+    }
+
+    #[test]
+    fn enforces_tighter_pre_stat_limit_for_spreadsheets_than_general_documents() {
+        let spreadsheet_limit = document_preview_max_input_bytes("budget.xlsx");
+        let docx_limit = document_preview_max_input_bytes("report.docx");
+        assert!(check_document_preview_input_size("budget.xlsx", spreadsheet_limit).is_ok());
+        let err = check_document_preview_input_size("budget.xlsx", spreadsheet_limit + 1)
+            .expect_err("oversized spreadsheet must fail before reading bytes");
+        assert!(err.contains("external application"), "{err}");
+        assert!(check_document_preview_input_size("report.docx", spreadsheet_limit + 1).is_ok());
+        assert!(check_document_preview_input_size("report.docx", docx_limit + 1).is_err());
     }
 }

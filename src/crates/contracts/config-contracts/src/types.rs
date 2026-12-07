@@ -145,6 +145,8 @@ impl GlobalConfig {
         flow_chat["show_permission_mode_control"] =
             self.app.flow_chat.show_permission_mode_control.into();
         flow_chat["send_during_turn"] = to_value(self.app.flow_chat.send_during_turn)?;
+        flow_chat["file_link_open_behavior"] =
+            to_value(self.app.flow_chat.file_link_open_behavior)?;
         let ai = &mut value["ai"];
         ai["enable_context_compression_prefetch"] =
             self.ai.enable_context_compression_prefetch.into();
@@ -542,7 +544,14 @@ pub struct AppFlowChatConfig {
     /// How the shared composer submits follow-ups to a running native session.
     #[serde(skip_serializing_if = "ChatInputSendDuringTurn::is_queue")]
     pub send_during_turn: ChatInputSendDuringTurn,
+    /// How clicked file links in session messages are opened (`auto`,
+    /// `inline_preview`, or `external_app`). Omitted when `auto` so legacy
+    /// configs remain untouched.
+    #[serde(default, skip_serializing_if = "SessionFileLinkOpenBehavior::is_auto")]
+    pub file_link_open_behavior: SessionFileLinkOpenBehavior,
 }
+
+pub use openbitfun_product_domains::file_open_policy::FileOpenBehaviorPreference as SessionFileLinkOpenBehavior;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(default)]
@@ -601,6 +610,7 @@ impl Default for AppFlowChatConfig {
             show_permission_mode_control: default_show_permission_mode_control(),
             auto_show_selection_toolbar: default_auto_show_selection_toolbar(),
             send_during_turn: ChatInputSendDuringTurn::default(),
+            file_link_open_behavior: SessionFileLinkOpenBehavior::default(),
         }
     }
 }
@@ -4311,6 +4321,55 @@ mod tests {
             }))
             .unwrap();
             assert_eq!(config.send_during_turn, ChatInputSendDuringTurn::Queue);
+        }
+    }
+
+    #[test]
+    fn app_flow_chat_file_link_open_behavior_defaults_and_round_trips() {
+        use super::{AppFlowChatConfig, SessionFileLinkOpenBehavior};
+
+        assert_eq!(
+            AppFlowChatConfig::default().file_link_open_behavior,
+            SessionFileLinkOpenBehavior::Auto
+        );
+
+        // Legacy configs missing `file_link_open_behavior` default to `auto` and keep wire shape.
+        let legacy = serde_json::json!({
+            "default_mode_id": "Standard",
+            "auto_show_selection_toolbar": false
+        });
+        let config: AppFlowChatConfig = serde_json::from_value(legacy.clone()).unwrap();
+        assert_eq!(
+            config.file_link_open_behavior,
+            SessionFileLinkOpenBehavior::Auto
+        );
+        let written = serde_json::to_value(config).unwrap();
+        assert_eq!(written, legacy);
+
+        for (wire, expected) in [
+            ("inline_preview", SessionFileLinkOpenBehavior::InlinePreview),
+            ("external_app", SessionFileLinkOpenBehavior::ExternalApp),
+        ] {
+            let payload = serde_json::json!({
+                "file_link_open_behavior": wire,
+                "auto_show_selection_toolbar": true
+            });
+            let parsed: AppFlowChatConfig = serde_json::from_value(payload.clone()).unwrap();
+            assert_eq!(parsed.file_link_open_behavior, expected);
+            let serialized = serde_json::to_value(parsed).unwrap();
+            assert_eq!(serialized, payload);
+        }
+
+        // Unknown / future enum values deserialize tolerantly to `auto`.
+        for value in ["auto", "future_open_mode"] {
+            let parsed: AppFlowChatConfig = serde_json::from_value(serde_json::json!({
+                "file_link_open_behavior": value
+            }))
+            .unwrap();
+            assert_eq!(
+                parsed.file_link_open_behavior,
+                SessionFileLinkOpenBehavior::Auto
+            );
         }
     }
 

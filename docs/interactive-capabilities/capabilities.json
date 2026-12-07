@@ -4,8 +4,8 @@
   "title": "OpenBitFun Playbook",
   "origin": "https://playbook.openbitfun.com",
   "source": "src/shared/interactive-capabilities/catalog.json",
-  "digest": "5edecd2244baea7a18851af30b5a7c0d232a25a2598662c0072d2fce670cb30d",
-  "ownerDigest": "5a19cc69ac9488e1a66367d8ab75ac52b97f49bbaeca43d2aae64a32e13993e9",
+  "digest": "d80601a6faf98eacd1a5136ab0ec4d12829845ad4d90e72f61a75f4740c33af6",
+  "ownerDigest": "74ad242ae5057a2e21db19f2f93257f66274812b9d6e10a4375c3e144c1e449f",
   "searchAcceptance": [
     {
       "id": "native-office-generation",
@@ -178,9 +178,9 @@
     "features": 24,
     "settings": 24,
     "userFacing": 48,
-    "documentedItems": 354,
+    "documentedItems": 355,
     "controlCoverage": {
-      "direct": 136,
+      "direct": 137,
       "delegated": 68,
       "interactive": 150,
       "unsupported": 0
@@ -16809,7 +16809,8 @@
       "capabilityId": "setting.application.input",
       "itemIds": [
         "message-sending",
-        "auto-show-selection-toolbar"
+        "auto-show-selection-toolbar",
+        "file-link-open-behavior"
       ],
       "kind": "query",
       "risk": "read",
@@ -16928,6 +16929,55 @@
         "enum": [
           "queue",
           "immediate"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "valueSource": {
+        "kind": "static"
+      },
+      "presentationTarget": {
+        "kind": "settings",
+        "pageId": "application.voice"
+      }
+    },
+    {
+      "id": "setting.application.input:option:file-link-open-behavior",
+      "capabilityId": "setting.application.input",
+      "itemIds": [
+        "file-link-open-behavior"
+      ],
+      "kind": "option",
+      "risk": "write",
+      "executionHost": "productHost",
+      "availability": {
+        "desktop": {
+          "available": true
+        },
+        "cli": {
+          "available": true
+        },
+        "peer": {
+          "available": true,
+          "requiredCapabilities": [
+            "product_control_v1"
+          ]
+        },
+        "remoteControl": {
+          "available": true
+        },
+        "detachedDispatch": {
+          "available": true
+        }
+      },
+      "inputSchema": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "inline_preview",
+          "external_app"
         ]
       },
       "outputSchema": {
@@ -38440,6 +38490,26 @@
               }
             ]
           }
+        },
+        {
+          "id": "file-link-open-behavior",
+          "titleZh": "配置在会话回复中点击文件链接时的打开方式（自动 / 优先内嵌预览 / 始终用系统默认应用）",
+          "titleEn": "Choose how clicking file links in session replies opens files (Auto, Prefer inline preview, or Always open in default app)",
+          "descriptionZh": "默认“自动”会在右侧边栏内嵌预览小体积文本/代码/Markdown、图片和小型 PDF，将 Office 文档、压缩包、音视频、二进制与大文件交给系统默认应用打开；“优先内嵌预览”在保留防卡死安全上限的前提下尽可能内嵌展示；“始终用系统默认应用”直接交给本机默认应用并在远程或无本地桌面环境下显式提示。",
+          "descriptionEn": "Defaults to Auto (inline preview for small text/code/Markdown, images, and small PDFs; system default app for Office documents, archives, media, binaries, and large files). Prefer inline preview previews supported formats up to anti-freeze safety limits; Always open in default app routes directly to the OS default app and surfaces an explicit unsupported notice in remote or non-desktop sessions.",
+          "destination": {
+            "kind": "settings",
+            "pageId": "application.voice"
+          },
+          "control": {
+            "kind": "direct",
+            "operations": [],
+            "options": [
+              {
+                "id": "file-link-open-behavior"
+              }
+            ]
+          }
         }
       ],
       "stepsZh": [
@@ -38509,6 +38579,21 @@
               "immediate"
             ]
           }
+        },
+        {
+          "id": "file-link-open-behavior",
+          "titleZh": "会话文件链接打开方式",
+          "titleEn": "Session file links",
+          "descriptionZh": "选择点击会话中文件链接时的处理方式：自动（默认）、优先内嵌预览（保留防卡死安全上限）或始终用系统默认应用打开。",
+          "descriptionEn": "Choose how clicking file links in session messages opens files: Auto (default), Prefer inline preview (within anti-freeze safety limits), or Always open in default app.",
+          "valueSchema": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "inline_preview",
+              "external_app"
+            ]
+          }
         }
       ],
       "searchTerms": [
@@ -38544,6 +38629,8 @@
         "Choose whether messages sent during an active turn steer immediately or wait in queue",
         "开启或关闭在对话中划选文字后自动弹出快捷操作栏",
         "Enable or disable the automatic floating toolbar when selecting conversation text",
+        "配置在会话回复中点击文件链接时的打开方式（自动 / 优先内嵌预览 / 始终用系统默认应用）",
+        "Choose how clicking file links in session replies opens files (Auto, Prefer inline preview, or Always open in default app)",
         "启用聊天框语音输入，把识别语言设为中文",
         "把单次最长录音时间改成 180 秒",
         "关掉选中文字后自动弹出的操作栏",

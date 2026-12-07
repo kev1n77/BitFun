@@ -1275,6 +1275,11 @@ mod tests {
                 json!("queue"),
             ),
             (
+                "app.flow_chat.file_link_open_behavior",
+                json!("external_app"),
+                json!("auto"),
+            ),
+            (
                 "ai.enable_context_compression_prefetch",
                 json!(false),
                 json!(true),

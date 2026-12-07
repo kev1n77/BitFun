@@ -283,8 +283,21 @@ const DOCUMENT_EXTENSIONS = new Set([
   "pot", "odp", "xls", "xlsx", "xlsm", "xlsb", "ods",
 ]);
 
-/** Above this, a document is not converted for a preview (the converter's own limit). */
-const DOCUMENT_PREVIEW_LIMIT_BYTES = 64 * 1024 * 1024;
+/**
+ * Pre-read preview limits mirrored from
+ * `openbitfun_product_domains::file_open_policy`. They only spare an older peer
+ * backend a request it would reject after reading bytes; the backend stays
+ * authoritative, and every reply is still validated below.
+ */
+const SPREADSHEET_EXTENSIONS = new Set(["xls", "xlsx", "xlsm", "xlsb", "ods"]);
+const DOCUMENT_PREVIEW_LIMIT_BYTES = 10 * 1024 * 1024;
+const DOCUMENT_PREVIEW_SPREADSHEET_LIMIT_BYTES = 2 * 1024 * 1024;
+
+function documentPreviewLimitBytes(path: string): number {
+  return SPREADSHEET_EXTENSIONS.has(extensionOf(path))
+    ? DOCUMENT_PREVIEW_SPREADSHEET_LIMIT_BYTES
+    : DOCUMENT_PREVIEW_LIMIT_BYTES;
+}
 
 interface DocumentPreviewReply {
   entries?: string[];
@@ -300,7 +313,8 @@ export interface TablePreview {
 
 export async function readTablePreview(workspaceId: string, path: string, target: string): Promise<TablePreview> {
   const size = diskVersions.get(path)?.size ?? knownSizeOf(path);
-  if (size !== undefined && size > DOCUMENT_PREVIEW_LIMIT_BYTES) {
+  const limit = documentPreviewLimitBytes(path);
+  if (size !== undefined && size > limit) {
     throw new Error(tr("files.tooLargeToPreview", { size: formatBytes(size) }));
   }
   const reply = await invokeCommand<TablePreview>("preview_document", { workspaceId, path }, target ? { target } : undefined)
@@ -620,6 +634,12 @@ export function pdfPreviewSupported(): boolean {
 
 /** Above this, text opens without colouring and the editor says why. */
 export const LARGE_FILE_BYTES = 1024 * 1024;
+/**
+ * Matches `openbitfun_product_domains::file_open_policy::INLINE_TEXT_HARD_LIMIT_BYTES`.
+ * Above this, the Files explorer refuses to pull the full text into JS memory
+ * before calling `read_file_content`.
+ */
+const INLINE_TEXT_HARD_LIMIT_BYTES = 10 * 1024 * 1024;
 
 async function readEditorText(workspaceId: string, path: string, encoding?: EditorFileEncoding) {
   if (encoding) return readFileWithEncoding(workspaceId, path, encoding, deviceContext());
@@ -771,7 +791,7 @@ async function readFileForTab(workspaceId: string, path: string, ticket: number)
       if (ticket !== openTicket) return;
       size = meta?.size;
     }
-    if (size !== undefined && size > DOCUMENT_PREVIEW_LIMIT_BYTES) {
+    if (size !== undefined && size > documentPreviewLimitBytes(path)) {
       openFile.set({
         path,
         name,
@@ -822,15 +842,49 @@ async function readFileForTab(workspaceId: string, path: string, ticket: number)
     let byteIdentity: EditorFileByteIdentity | undefined;
     let readError: unknown = null;
     let version: DiskVersion | null = null;
-    try {
-      const [snapshot, diskVersion] = await Promise.all([
-        readEditorText(workspaceId, path, encoding),
-        readDiskVersion(workspaceId, path),
-      ]);
-      ({ content, byteIdentity } = snapshot);
-      version = diskVersion;
-    } catch (error) {
-      readError = error;
+    if (!stashed) {
+      const preSize = knownSizeOf(path);
+      if (preSize !== undefined && preSize > INLINE_TEXT_HARD_LIMIT_BYTES) {
+        openFile.set({
+          path,
+          name,
+          kind: "binary",
+          language: "",
+          content: "",
+          note: tr("files.tooLargeToPreview", { size: formatBytes(preSize) }),
+        });
+        return;
+      }
+      version = await readDiskVersion(workspaceId, path);
+      if (ticket !== openTicket) return;
+      if (version && version.size > INLINE_TEXT_HARD_LIMIT_BYTES) {
+        openFile.set({
+          path,
+          name,
+          kind: "binary",
+          language: "",
+          content: "",
+          note: tr("files.tooLargeToPreview", { size: formatBytes(version.size) }),
+        });
+        return;
+      }
+      try {
+        const snapshot = await readEditorText(workspaceId, path, encoding);
+        ({ content, byteIdentity } = snapshot);
+      } catch (error) {
+        readError = error;
+      }
+    } else {
+      try {
+        const [snapshot, diskVersion] = await Promise.all([
+          readEditorText(workspaceId, path, encoding),
+          readDiskVersion(workspaceId, path),
+        ]);
+        ({ content, byteIdentity } = snapshot);
+        version = diskVersion;
+      } catch (error) {
+        readError = error;
+      }
     }
     if (ticket !== openTicket) return;
     const size = version?.size ?? knownSizeOf(path) ?? (content ?? "").length;

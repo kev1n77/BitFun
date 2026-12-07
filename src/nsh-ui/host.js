@@ -477,6 +477,7 @@ let devConfigs = {
     last_mode_id: "Standard",
     auto_show_selection_toolbar: true,
     send_during_turn: "queue",
+    file_link_open_behavior: "auto",
   },
   "app.ai_experience": {
     enable_session_title_generation: true,
@@ -1533,6 +1534,7 @@ const DEV_SETTINGS_DESCRIPTOR = {
   "app.auto_update": { constrained: true, default: true, type: "boolean" },
   "app.close_button_behavior": { constrained: true, default: "minimize_to_tray", enum: ["ask", "minimize_to_tray", "quit"], type: "string" },
   "app.flow_chat.auto_show_selection_toolbar": { constrained: true, default: true, type: "boolean" },
+  "app.flow_chat.file_link_open_behavior": { constrained: true, default: "auto", enum: ["auto", "inline_preview", "external_app"], type: "string" },
   "app.hooks.enabled": { constrained: false, default: true },
   "app.hooks.project_hooks_enabled": { constrained: false, default: false },
   "app.logging.include_sensitive_diagnostics": { constrained: true, default: false, type: "boolean" },
