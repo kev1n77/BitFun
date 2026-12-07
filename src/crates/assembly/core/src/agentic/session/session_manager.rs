@@ -7709,7 +7709,11 @@ impl SessionManager {
                     current_turn_id, phase
                 )));
             }
-            SessionState::Error { .. } if kind == DialogTurnKind::UserDialog => {}
+            SessionState::Error { .. }
+                if matches!(
+                    kind,
+                    DialogTurnKind::UserDialog | DialogTurnKind::ManualCompaction
+                ) => {}
             SessionState::Error { error, .. } => {
                 return Err(OpenBitFunError::Validation(format!(
                     "Session must be idle before starting a turn: {}",

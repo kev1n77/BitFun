@@ -397,7 +397,7 @@ async fn dialog_and_maintenance_turn_admission_is_atomic() {
 }
 
 #[tokio::test]
-async fn user_dialog_retry_is_allowed_from_error_but_maintenance_is_not() {
+async fn user_dialog_retry_is_allowed_from_error() {
     let workspace = TestWorkspace::new();
     let persistence_manager =
         Arc::new(PersistenceManager::new(workspace.path_manager()).expect("persistence"));
@@ -424,19 +424,6 @@ async fn user_dialog_retry_is_allowed_from_error_but_maintenance_is_not() {
             recoverable: true,
         };
     }
-
-    let maintenance = manager
-        .start_maintenance_turn(
-            &session.session_id,
-            "/compact".to_string(),
-            Some("compact-turn".to_string()),
-            None,
-        )
-        .await;
-    assert!(
-        maintenance.is_err(),
-        "maintenance work must remain idle-only"
-    );
 
     let retry_turn = manager
         .start_dialog_turn(

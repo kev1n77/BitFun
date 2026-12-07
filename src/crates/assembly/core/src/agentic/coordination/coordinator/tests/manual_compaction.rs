@@ -1,6 +1,4 @@
-use super::super::test_support::test_coordinator;
-#[cfg(feature = "external-sources")]
-use super::super::test_support::test_persistent_coordinator;
+use super::super::test_support::{test_coordinator, test_persistent_coordinator};
 use super::super::{
     runtime_transcript_messages_from_turns, ContextCompactionOutcome, ConversationCoordinator,
     ManualCompactionCommitGate,
@@ -34,6 +32,79 @@ fn manual_compaction_commit_rejects_late_cancellation() {
 
     assert!(gate.try_begin_commit());
     assert!(!gate.try_cancel());
+}
+
+#[tokio::test]
+async fn manual_compaction_can_start_after_a_failed_model_turn() {
+    let (coordinator, manager) = test_persistent_coordinator();
+    let workspace = tempfile::tempdir().unwrap();
+    crate::service::workspace::legacy_compat::register_local_fixture_blocking(workspace.path());
+    let session = manager
+        .create_session(
+            "Compaction after model error".into(),
+            "Standard".into(),
+            SessionConfig {
+                workspace_path: Some(workspace.path().to_string_lossy().into_owned()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    let session_id = &session.session_id;
+    let dialog = manager
+        .start_dialog_turn(
+            session_id,
+            "Standard".into(),
+            "Summarize the images".into(),
+            None,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+    let busy = coordinator
+        .start_manual_compaction_detached(session_id.clone(), None)
+        .await
+        .expect_err("the dialog still owns the session");
+    assert!(busy.to_string().contains(&dialog));
+
+    ConversationCoordinator::persist_failed_dialog_turn(
+        &coordinator.event_queue,
+        &manager,
+        None,
+        session_id,
+        &dialog,
+        &OpenBitFunError::AIClient("Input exceeds the model context window".into()),
+        false,
+    )
+    .await;
+    assert!(matches!(
+        manager.get_session(session_id).unwrap().state,
+        SessionState::Error {
+            recoverable: false,
+            ..
+        }
+    ));
+    let task = coordinator
+        .start_manual_compaction_task(session_id.clone(), Some("compact-turn".into()))
+        .await
+        .expect("a failed model request should allow manual compaction");
+    let session = manager.get_session(session_id).unwrap();
+    assert_eq!(session.dialog_turn_ids, vec![dialog, task.turn_id.clone()]);
+    assert!(matches!(session.state, SessionState::Processing {
+        current_turn_id, phase: crate::agentic::core::ProcessingPhase::Compacting
+    } if current_turn_id == task.turn_id));
+
+    // This test exercises admission only. Cancel before the summary needs a model.
+    coordinator
+        .execution_engine
+        .cancel_token_for_dialog_turn(&task.turn_id)
+        .unwrap()
+        .cancel();
+    assert!(matches!(
+        task.completion.await.unwrap(),
+        Err(OpenBitFunError::Cancelled(_))
+    ));
 }
 
 #[cfg(feature = "external-sources")]

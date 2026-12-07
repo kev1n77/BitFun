@@ -6512,23 +6512,15 @@ Update the persona files and delete BOOTSTRAP.md as soon as bootstrap is complet
             .ok_or_else(|| {
                 OpenBitFunError::NotFound(format!("Session not found: {}", session_id))
             })?;
-        match &initial_session.state {
-            SessionState::Idle => {}
-            SessionState::Processing {
-                current_turn_id,
-                phase,
-            } => {
-                return Err(OpenBitFunError::Validation(format!(
-                    "Session is still processing: current_turn_id={}, phase={:?}",
-                    current_turn_id, phase
-                )));
-            }
-            SessionState::Error { error, .. } => {
-                return Err(OpenBitFunError::Validation(format!(
-                    "Session must be idle before manual compaction: {}",
-                    error
-                )));
-            }
+        if let SessionState::Processing {
+            current_turn_id,
+            phase,
+        } = &initial_session.state
+        {
+            return Err(OpenBitFunError::Validation(format!(
+                "Session is still processing: current_turn_id={}, phase={:?}",
+                current_turn_id, phase
+            )));
         }
 
         let context_messages = self
