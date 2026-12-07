@@ -64,6 +64,7 @@ design-system/packages/nsh-ui/src/catalog-data.json
   s_03478fec615cc7::t_31d324486c7117 15269-15560,15565-15580
   s_03478fec615cc7::t_b948861ec0378c 3975-3978,6142-6157,6347,7804,8710-8713,10381,10537,12578,13906,16315-16426
   s_03478fec615cc7::t_34daaba3bc6565 1-2528,2530-2582,2603-2623,2626-2648,2650-2697,2706,2715-2740,2744-3567,3692-3693,3695-3787,3792-3823,3828-3974,3979-6141,6158-6346,6348-6480,6535-7803,7805-7943,7948-7949,7954-8709,8714-10380,10382-10536,10538-11059,11124-12428,12433-12577,12579-13584,13593-13600,13603-13905,13907-15268,15581-15652,15678-15814,15817-15947,15952-16022,16591-16592
+  s_03478fec615cc7::t_2d81b30826114e 16440-16441
 src/nsh-ui/src/ui/overlays.tsx
   s_03478fec615cc7::t_7cf49f53a73fef 14,26,125,129-130,133-136
   s_03478fec615cc7::t_f2963e47f52468 5,30,32-34
@@ -207,6 +208,7 @@ design-system/apps/design-lab/native/ComplexPreviews.tsx
   s_03478fec615cc7::t_a89ee069e68f05 7
 src/nsh-ui/App.tsx
   s_03478fec615cc7::t_22c82db0e2f599 65,3801,3804-3807,3931
+  s_03478fec615cc7::t_f2a144db1f554f 3803
 design-system/packages/nsh-ui/src/notifications.tsx
   s_03478fec615cc7::t_0ebfe9689e13b4 1-266,268-288,290-297,300-306,308-341,343-348
   s_03478fec615cc7::t_81c8ae1456b785 267,289,342
@@ -309,6 +311,7 @@ src/nsh-ui/src/scenes/SettingsScene.tsx
   s_03478fec615cc7::t_387778e67afc65 502,1814-1827
   s_03478fec615cc7::t_0e9c47e2c56af1 524,2406
   s_03478fec615cc7::t_09c0d0009719b7 738,757,777,843,862,897,928,936,944,962,970
+  s_03478fec615cc7::t_9dc1b383441250 501
 src/nsh-ui/src/ui/motion.tsx
   s_03478fec615cc7::t_45461f0b9bc646 43-44,46,50-51,57-62,64-74,282-283,312
   s_03478fec615cc7::t_5be55acf3be3ea 48-49
@@ -319,6 +322,7 @@ design-system/apps/design-lab/native/ReferenceWorkbench.tsx
   s_03478fec615cc7::t_a89ee069e68f05 2
 design-system/packages/nsh-ui/src/calendarPeriod.ts
   s_03478fec615cc7::t_b1bc515105edd8 1-2,4-10,12,14,18-35
+  s_03478fec615cc7::t_9dc1b383441250 3,11,13,15-17,36
 design-system/apps/design-lab/vite/source-assets-hmr.test.mjs
   s_03478fec615cc7::t_83d35178335f21 87-88
 src/nsh-ui/src/ui/modalForm.ts
@@ -334,8 +338,10 @@ design-system/apps/design-lab/native/WorkspaceControls.tsx
   s_03478fec615cc7::t_232e64cf90c51c 66-68,121,125-129
   s_03478fec615cc7::t_8adda31d69a5ca 101,103
   s_03478fec615cc7::t_39d6203ff98936 4-5,11,32-33,44-57
+  s_03478fec615cc7::t_2d81b30826114e 137
 design-system/packages/nsh-ui/src/workbench.tsx
   s_03478fec615cc7::t_8b8572b225b895 1-9,13-14,16-21,23-35,38-42,46,47-48,50-77
+  s_03478fec615cc7::t_2d81b30826114e 10-12,15,22,36-37,43-45,49
 src/miniapp-market-web/identity/App.tsx
   s_03478fec615cc7::t_825eaa74969b51 15-23
 src/nsh-ui/src/ui/SpaceIcon.tsx
@@ -425,6 +431,7 @@ design-system/apps/design-lab/src/labSearch.ts
 design-system/packages/nsh-ui/src/conversation.tsx
   s_03478fec615cc7::t_abcf5292eefb32 33,50-54,65,71-72,77,79,104
   s_03478fec615cc7::t_3e1981c857e7ba 6,101-102,105-115,117-123,125-138
+  s_03478fec615cc7::t_cc33ad998c4721 35
 design-system/packages/nsh-ui/src/index.tsx
   s_03478fec615cc7::t_89c3f3f6e45ead 16
   s_03478fec615cc7::t_0ebfe9689e13b4 36
