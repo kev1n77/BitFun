@@ -13,7 +13,7 @@ import { compactLayout, componentAppearance, controlHeight, designControlColors,
 import { UiTheme } from "../../../../design-system/packages/nsh-ui/src/appearance";
 import { SearchResultRow } from "../../../../design-system/packages/nsh-ui/src/selection";
 import { cardFrameStyle } from "../../../../design-system/packages/nsh-ui/src/surfaces";
-import { Icon, type IconName } from "./icons";
+import type { IconName } from "./icons";
 import {
   MOTION_DURATION,
   MOTION_EASE_DRAWER_BEZIER,

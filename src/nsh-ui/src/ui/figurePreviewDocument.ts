@@ -1,12 +1,11 @@
 import { Buffer } from "buffer";
 import { host, platform } from "nsh";
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
-import type { WidgetMessages } from "../../assets/figure-renderer/widgetI18n";
 import { browserCalendarStyles } from "../../../../design-system/packages/nsh-ui/src/calendarWebStyles";
 import { rendererAssets } from "../documentRenderers";
 import { readFigureReaderState } from "../figureReaderStore";
 import { currentLocale, tr } from "../i18n";
-import { componentAppearance, palette, radii, resolvedScheme, space, textSize, textStyle } from "../theme";
+import { componentAppearance, palette, radii, resolvedScheme, space, textSize } from "../theme";
 import type { Widget, WidgetOf } from "../visualize/figureSchema";
 import { readEchartsScript, readRendererAsset, resolveBrowserAsset } from "./documentRendererAssets";
 import { materializeFigureAtlas } from "./figureAtlas";
@@ -104,31 +103,6 @@ function escapeAttr(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 }
 
-/** The main widget styles consume the same visual roles as the NSH chat surface. */
-function widgetThemeCss(): string {
-  const roles = {
-    "body-md": "body", "body-sm": "smallBody", "label-md": "label", "label-selected": "sectionTitle",
-    "heading-dialog": "modalTitle", "heading-panel": "sectionTitle", "heading-section": "sectionTitle",
-    "flow-body": "prose", "flow-code": "mono",
-  } as const;
-  const typography = Object.entries(roles).map(([alias, role]) => {
-    const style = textStyle(role);
-    const family = (style.fontFamily ?? "system-ui, sans-serif").replace(/[<>{};]/g, "");
-    const key = `--openbitfun-type-${alias}`;
-    return `${key}-font-family:${family};${key}-font-size:${style.fontSize}px;` +
-      `${key}-font-weight:${style.fontWeight};${key}-line-height:${style.lineHeight}px;` +
-      `${key}-letter-spacing:${style.letterSpacing ?? 0}px;`;
-  }).join("");
-  return `.figure-widget{
-    ${typography}
-    --openbitfun-color-surface-canvas:var(--background);--openbitfun-color-content-primary:var(--foreground);
-    --openbitfun-color-content-secondary:var(--muted-foreground);--openbitfun-color-border-default:var(--border);
-    --openbitfun-color-accent-default:var(--primary);--openbitfun-color-action-neutral-surface-hover:var(--surface-raised);
-    --openbitfun-color-status-info-content:var(--viz-info);--openbitfun-color-status-success-content:var(--viz-success);
-    --openbitfun-color-status-warning-content:var(--viz-warning);--openbitfun-color-status-danger-content:var(--viz-danger);
-  }.figure-widget>.visual-answer{margin:0}`;
-}
-
 function documentHead(scriptPolicy: string, style: string, localBindings = false): string {
   const assets = localBindings ? "img-src data: blob:; connect-src data: blob:" : "img-src data:";
   return `<!doctype html><html lang="${currentLocale()}" data-scheme="${resolvedScheme()}"><head><meta charset="utf-8">` +
@@ -171,31 +145,13 @@ async function declarationPreview(source: string, key: string, followUp: boolean
   const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("hex");
   const reader = { key, nonce };
   const state = await readFigureReaderState(key);
-  const widget: WidgetMessages = {
-    "shared:tools.search": tr("common.search"),
-    "visualize.asyncBoundary": tr("chat.figures.widget.asyncBoundary"),
-    "visualize.critical": tr("chat.figures.widget.critical"),
+  const widget = {
     "visualize.day": tr("chat.figures.widget.day"),
-    "visualize.direct": tr("chat.figures.widget.direct"),
-    "visualize.draftUnavailable": tr("chat.figures.draftUnavailable"),
-    "visualize.end": tr("chat.figures.end"),
-    "visualize.estimatedPath": tr("chat.figures.widget.estimatedPath"),
-    "visualize.followUp": tr("chat.figures.followUp"),
-    "visualize.functions": tr("chat.figures.widget.functions"),
     "visualize.month": tr("chat.figures.widget.month"),
     "visualize.next": tr("chat.figures.widget.next"),
-    "visualize.now": tr("chat.figures.widget.now"),
     "visualize.previous": tr("chat.figures.widget.previous"),
-    "visualize.range": tr("chat.figures.widget.range"),
-    "visualize.runtimeFrames": tr("chat.figures.widget.runtimeFrames"),
-    "visualize.saveFailed": tr("chat.figures.saveFailed"),
-    "visualize.sort": tr("chat.figures.widget.sort"),
-    "visualize.start": tr("chat.figures.start"),
-    "visualize.total": tr("chat.figures.widget.total"),
     "visualize.view": tr("chat.figures.widget.view"),
     "visualize.week": tr("chat.figures.widget.week"),
-    "visualize.zoomIn": tr("chat.figures.widget.zoomIn"),
-    "visualize.zoomOut": tr("chat.figures.widget.zoomOut"),
   };
   const labels = {
     widget,
@@ -207,7 +163,11 @@ async function declarationPreview(source: string, key: string, followUp: boolean
     draftUnavailable: tr("chat.figures.draftUnavailable"),
     saveFailed: tr("chat.figures.saveFailed"),
   };
-  const style = `${widgetThemeCss()}${browserCalendarStyles(componentAppearance())}
+  const style = `${browserCalendarStyles(componentAppearance())}
+    .figure-widget{
+      --openbitfun-color-surface-canvas:var(--background);--openbitfun-color-content-primary:var(--foreground);
+      --openbitfun-color-border-default:var(--border);--openbitfun-color-accent-default:var(--primary)
+    }.figure-widget>.visual-answer{margin:0}
     main,.viz-content,.viz-content>section{display:flex;flex-direction:column;gap:${space.sm}px;min-width:0}
     main{padding:${space.sm}px;overflow-wrap:anywhere}
     .viz-content>section+section{padding-top:${space.md}px;border-top:1px solid var(--border)}

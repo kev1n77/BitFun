@@ -23,11 +23,10 @@ import {
   space,
   textLineHeight,
   textSize,
-  textStyle,
   touchSlop,
 } from "../theme";
 import { deviceGlyphIcon } from "../ui/fleet";
-import { Icon, type IconName } from "../ui/icons";
+import type { IconName } from "../ui/icons";
 import { MOTION_DURATION, pressTransition, tactileActiveStyle } from "../ui/motion";
 import { DropdownMenu, type DropdownMenuItem } from "../ui/overlays";
 import { Button, IconButton, ToggleSwitch, focusRingStyle, type ButtonVariant } from "../ui/primitives";

@@ -8,7 +8,6 @@ import { decodeFigureReaderState, MAX_FIGURE_READER_BYTES, type FigureChartState
 import { mountLegacyView } from './mountWidget';
 import { renderBrowserCalendar } from '../../../../design-system/packages/nsh-ui/src/calendarWeb';
 import { dateFormatterAtLocale } from '../../../shared/i18n/formatDate';
-import type { WidgetMessages } from './widgetI18n';
 
 export interface FigureLabels {
   previewTitle?: string;
@@ -23,7 +22,7 @@ export interface FigureLabels {
   followUp: string;
   draftUnavailable: string;
   saveFailed: string;
-  widget: WidgetMessages;
+  widget: Record<`visualize.${'day' | 'week' | 'month' | 'previous' | 'next' | 'view'}`, string>;
 }
 
 type ChartView = Pick<BoundChart, 'title' | 'spec'> & Partial<Pick<BoundChart, 'description' | 'summary' | 'height' | 'showHeader'>> & {
@@ -265,7 +264,7 @@ function renderDeclaration(root: HTMLElement, source: string, labels: FigureLabe
       if (index < 0 || index >= table.rows.length) return;
       selection.row = index;
       if (rowSelect) rowSelect.value = String(index);
-      legacy?.setSelected?.(index);
+      legacy?.setSelected(index);
       save();
     }
     const restoredRow = selection.row === undefined ? undefined : table.rows[selectedRow()];
@@ -288,8 +287,9 @@ function renderDeclaration(root: HTMLElement, source: string, labels: FigureLabe
       const container = node('div');
       section.append(container);
       legacy = mountLegacyView(container, {
-        table, messages: labels.widget, unavailable: labels.unavailable,
+        table, unavailable: labels.unavailable,
         selected: selectedRow(), select: selectRow,
+        formatLine: line => formatNumber(line, { useGrouping: false }),
       });
       legacyViews.push(legacy.dispose);
     }

@@ -42,9 +42,7 @@ import {
 } from "nsh";
 import {
   MOTION_DURATION as sharedMotionDuration,
-  MOTION_EASE_DRAWER, MOTION_EASE_DRAWER_BEZIER, MOTION_EASE_EXIT, MOTION_EASE_SMOOTH,
-  MOTION_EASE_SMOOTH_BEZIER, MOTION_EASE_STANDARD, MOTION_EASE_STANDARD_BEZIER, REDUCED_MOTION_FADE_MS,
-  motionReduced, paintTransition, pressTransition, tactileActiveStyle,
+  MOTION_EASE_DRAWER_BEZIER, MOTION_EASE_STANDARD, MOTION_EASE_STANDARD_BEZIER, REDUCED_MOTION_FADE_MS, motionReduced,
 } from "../../../../design-system/packages/nsh-ui/src/motion";
 import { SelectionCapsule as SharedSelectionCapsule, type CapsuleFrame, type SelectionCapsuleProps } from "../../../../design-system/packages/nsh-ui/src/selectionCapsule";
 import { createSheetMotion as createSharedSheetMotion, type SheetMotionOptions as SharedSheetMotionOptions } from "../../../../design-system/packages/nsh-ui/src/sheetMotion";

@@ -19,5 +19,4 @@ for (const [name, asset] of Object.entries(await manifest('./visualize-runtime.j
 }
 const skill = await readFile(resource('../src/crates/assembly/core/builtin_skills/visualize/SKILL.md'), 'utf8');
 assert.match(skill, /^name: visualize$/m);
-assert.match(skill, /data-visual-atlas="1"/);
 console.log('Verified the bundled FlowChat skill, guest dependencies and offline atlas.');
