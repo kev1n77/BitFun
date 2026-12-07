@@ -4443,6 +4443,8 @@ export const zhCNMessages: Record<MessageKey, string> = {
   "nav.overview": "首页",
   "nav.taskBoard": "任务看板",
   "workbench.tabs": "已打开的页签",
+  "workbench.scrollLeft": "向左滚动页签",
+  "workbench.scrollRight": "向右滚动页签",
   "workbench.closeTab": "关闭{{title}}",
   "workbench.pinTab": "固定",
   "workbench.unpinTab": "取消固定",

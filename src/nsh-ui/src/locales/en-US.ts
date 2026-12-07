@@ -4444,6 +4444,8 @@ export const enUSMessages = {
   "nav.overview": "Home",
   "nav.taskBoard": "Task board",
   "workbench.tabs": "Open tabs",
+  "workbench.scrollLeft": "Scroll tabs left",
+  "workbench.scrollRight": "Scroll tabs right",
   "workbench.closeTab": "Close {{title}}",
   "workbench.pinTab": "Pin",
   "workbench.unpinTab": "Unpin",

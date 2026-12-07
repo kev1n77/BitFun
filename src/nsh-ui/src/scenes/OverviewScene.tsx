@@ -1,8 +1,9 @@
-import { effect, Scroll, Text, View, type JSX } from "nsh";
-import { UiTheme } from "../../../../design-system/packages/nsh-ui/src/appearance";
+import { context, effect, Scroll, signal, Text, View, type JSX } from "nsh";
+import { Button as NativeButton } from "nsh/base";
+import { token, UiTheme } from "../../../../design-system/packages/nsh-ui/src/appearance";
 import { CharacterArt } from "../../../../design-system/packages/nsh-ui/src/brandArtwork";
 import { Card } from "../../../../design-system/packages/nsh-ui/src/content";
-import { NavigationItem } from "../../../../design-system/packages/nsh-ui/src/navigation";
+import { cardFrameStyle } from "../../../../design-system/packages/nsh-ui/src/surfaces";
 import { openCreateBotBuilder } from "../agentsCatalogStore";
 import { openNewAssistantModal } from "../assistantStore";
 import { formatCount, formatTokens } from "../format";
@@ -27,20 +28,47 @@ function OverviewSection(props: { title: string; actions?: JSX.Element; children
   </View>;
 }
 
+const OverviewResourcesHovered = context<() => boolean>(() => false);
+
+function OverviewResources(props: { testID?: string; children: JSX.Element }) {
+  const hovered = signal(false);
+  return <OverviewResourcesHovered.Provider value={hovered}>
+    <View testID={props.testID} onMouseEnter={() => hovered.set(true)} onMouseLeave={() => hovered.set(false)}
+      style={{ ...cardFrameStyle({ surface: "subtle", border: "none", radius: layout.canvasRadius }),
+        flexDirection: "row", flexWrap: "wrap", minWidth: 0, overflow: "hidden" }}>
+      {props.children}
+    </View>
+  </OverviewResourcesHovered.Provider>;
+}
+
 function OverviewResource(props: {
-  testID?: string; label: string; description: string; count?: number | null; divider?: boolean; onPress: () => void;
+  testID: string; label: string; description: string; count?: number | null; divider?: boolean; onPress: () => void;
 }) {
   const count = () => props.count == null ? "" : formatCount(props.count) || "0";
-  return <NavigationItem label={props.label} testID={props.testID} onPress={props.onPress}
-    style={{ flex: 1, minWidth: 148, alignItems: "stretch", height: 112, paddingLeft: space.lg, paddingRight: space.lg }}>
-    <View style={{ minWidth: 0, flex: 1, height: "100%", paddingTop: space.lg, gap: space.sm,
-      borderLeftWidth: props.divider ? 1 : 0, borderColor: palette().borderSubtle,
-      paddingLeft: props.divider ? space.lg : 0 }}>
+  const dividerAbove = signal(false);
+  const groupHovered = OverviewResourcesHovered();
+  return <NativeButton accessibilityLabel={props.label} testID={props.testID} onPress={props.onPress}
+    onLayout={props.divider ? event => dividerAbove.set(event.bounds.origin.y > 0) : undefined}
+    focusVisibleStyle={{ backgroundColor: token("color.selection.surface") }}
+    hoverStyle={{ backgroundColor: token("color.action.neutral.surface") }}
+    activeStyle={{ backgroundColor: token("color.action.neutral.surfacePressed") }}
+    style={{ position: "relative", flexBasis: 148, flexGrow: 1, flexShrink: 1, minWidth: 0, minHeight: 112, padding: space.lg,
+      alignItems: "stretch", cursor: "pointer", userSelect: "none" }}>
+    <View style={{ minWidth: 0, gap: space.sm, pointerEvents: "none" }}>
       <Text style={{ ...textStyle("label"), fontWeight: "600" }}>{props.label}</Text>
       <If when={count()}>{value => <Text style={textStyle("pageTitle", { tabular: true })}>{value()}</Text>}</If>
       <Text style={textStyle("caption")}>{props.description}</Text>
     </View>
-  </NavigationItem>;
+    <If when={props.divider}>
+      <View accessibilityElementsHidden style={{ position: "absolute", top: 0, left: 0,
+        right: dividerAbove() ? 0 : undefined, bottom: dividerAbove() ? undefined : 0,
+        alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
+        <View testID={`${props.testID}-divider`} style={{ width: dividerAbove() ? space.x6l : 1,
+          height: dividerAbove() ? 1 : space.x6l, backgroundColor: palette().borderSubtle,
+          opacity: groupHovered() ? 0 : 1, pointerEvents: "none" }} />
+      </View>
+    </If>
+  </NativeButton>;
 }
 
 function OverviewUsage() {
@@ -80,7 +108,7 @@ export function OverviewScene() {
     <View testID="personal-overview" style={{ flex: 1, minWidth: 0, minHeight: 0 }}>
       <CaptionDragStrip />
       <Scroll smoothWheel style={{ flex: 1, minHeight: 0 }}>
-        <View style={{ width: "100%", maxWidth: layout.conversationWidth + space.x3l * 2,
+        <View testID="overview-content" style={{ width: "100%", maxWidth: (layout.conversationWidth + space.x3l * 2) * 3 / 4,
           alignSelf: "center", paddingHorizontal: space.x3l, paddingBottom: space.x3l, gap: space.x5l }}>
           <View style={{ minHeight: 212, alignItems: "center", justifyContent: "center", gap: space.lg, paddingTop: space.md }}>
             <CharacterArt id="robot-04" size={136} />
@@ -93,29 +121,27 @@ export function OverviewScene() {
             <Button label={tr("assistants.newAssistant")} leadingIcon="plus" size="sm" variant="ghost"
               onPress={() => navigateScene("assistants", openNewAssistantModal)} />
           </View>}>
-            <Card appearance="subtle" padding={space.md} style={{
-              flexDirection: "row", flexWrap: "wrap", gap: space.sm, borderRadius: layout.canvasRadius, borderWidth: 0,
-            }}>
+            <OverviewResources testID="overview-agent-resources">
               <OverviewResource testID="overview-agents" label={tr("nav.agents")} description={tr("overview.agents")}
                 onPress={() => navigateScene("agents")} />
-              <OverviewResource divider label={tr("nav.assistants")} description={tr("overview.assistants")}
+              <OverviewResource divider testID="overview-assistants" label={tr("nav.assistants")} description={tr("overview.assistants")}
                 count={overviewResourceCounts()?.assistants} onPress={() => navigateScene("assistants")} />
-            </Card>
+            </OverviewResources>
           </OverviewSection>
           <OverviewSection title={tr("overview.apps")}>
-            <Card appearance="subtle" padding={space.md}>
-              <OverviewResource label={tr("overview.apps")} description={overviewResourceCounts()?.runningSpaces == null
+            <OverviewResources>
+              <OverviewResource testID="overview-apps" label={tr("overview.apps")} description={overviewResourceCounts()?.runningSpaces == null
                 ? tr("overview.manageApps") : tr("overview.runningApps", { count: formatCount(overviewResourceCounts()!.runningSpaces!) || "0" })}
                 count={overviewResourceCounts()?.spaces} onPress={() => navigateScene("spaces")} />
-            </Card>
+            </OverviewResources>
           </OverviewSection>
           <OverviewSection title={tr("nav.skills")}>
-            <Card appearance="subtle" padding={space.md} style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
-              <OverviewResource label={tr("overview.installedSkills")} description={tr("overview.manageSkills")}
+            <OverviewResources>
+              <OverviewResource testID="overview-installed-skills" label={tr("overview.installedSkills")} description={tr("overview.manageSkills")}
                 count={overviewResourceCounts()?.skills} onPress={() => openSkills("installed")} />
-              <OverviewResource label={tr("overview.discoverSkills")} description={tr("overview.browseSkills")}
+              <OverviewResource divider testID="overview-discover-skills" label={tr("overview.discoverSkills")} description={tr("overview.browseSkills")}
                 onPress={() => openSkills("marketplace")} />
-            </Card>
+            </OverviewResources>
           </OverviewSection>
           <OverviewSection title={tr("overview.activity")} actions={
             <Button label={tr("settings.page.activity")} size="sm" variant="ghost"
@@ -124,7 +150,7 @@ export function OverviewScene() {
             <If when={homeUsageActivity()} else={
               <If when={usageActivityNote()}>{note => <FloatingNotice tone="warning" message={note()} />}</If>
             }>
-              {activity => <Card appearance="subtle" padding={space.lg}>
+              {activity => <Card testID="overview-activity" appearance="plain" padding={space.lg}>
                 <UsageCalendar activity={activity()} label="overview-activity-heatmap" />
               </Card>}
             </If>

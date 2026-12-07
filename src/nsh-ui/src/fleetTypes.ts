@@ -129,6 +129,7 @@ export interface FleetWorkspace {
   isHostCurrent: boolean;
   isPrimaryAssistant?: boolean;
   iconGlyph?: string;
+  assistantAvatar?: string;
   sessions: FleetSession[];
   sessionTotal: number;
   hasMore: boolean;

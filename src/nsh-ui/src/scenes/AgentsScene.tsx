@@ -274,7 +274,7 @@ function BotCard(props: { item: AgentCatalogItem }) {
               variant="secondary"
               size="xs"
               pill={false}
-              leadingIcon="chat"
+              leadingIcon="message-circle"
               accessibilityLabel={`agent-start-thread-${props.item.id}`}
               style={libraryTouchStyle()}
               onPress={() => startThreadWithMode(props.item.id)}

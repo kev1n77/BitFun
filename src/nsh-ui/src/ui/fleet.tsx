@@ -444,7 +444,7 @@ function phoneSystemTabIcon(id: string): string | null {
     case "openbitfun":
       return "sparkles";
     case "all-sessions":
-      return "bubble.left.and.bubble.right";
+      return "message";
     case "inbox":
       return "tray";
     case "library":

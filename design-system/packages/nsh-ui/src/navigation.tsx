@@ -171,7 +171,7 @@ export function DocumentTabTrigger(props: Pick<ViewProps, "onPress" | "onLongPre
   </View>;
 }
 
-/** A workbench tab keeps selection and dismissal as separate controls without hover width jitter or text overlap. */
+/** Workbench tabs center their content independently of the overlaid close button. */
 export function DocumentTabs(props: {
   label: string;
   items: readonly DocumentTab[];
@@ -185,64 +185,86 @@ export function DocumentTabs(props: {
   const size = () => sizeToken("control.tabGroup.itemHeightSm");
   const inset = () => sizeToken("control.tabGroup.itemPaddingInlineSm");
   const actionSize = () => sizeToken("control.tabGroup.itemActionSize");
+  const actionInset = () => sizeToken("control.tabGroup.itemActionInset");
   const pillRadius = () => sizeToken("radius.pill");
+  const hoveredId = signal<string | null>(null);
+  const highlighted = (id: string) => props.activeId === id || hoveredId() === id;
   return <Tabs orientation="horizontal" accessibilityLabel={props.label} style={{
     position: props.selectionIndicator ? "relative" : undefined,
     flexDirection: "row", alignItems: "center", gap: space(1) / 2, flexShrink: 0,
   }}>
     {props.selectionIndicator?.view}
-    <Each of={props.items} key={item => item.id}>{item => {
-      const hovered = signal(false);
-      const active = () => props.activeId === item().id;
-      const showClose = () => active() || hovered();
+    <Each of={props.items} key={item => item.id}>{(item, index) => {
+      const id = item().id;
+      const active = () => props.activeId === id;
+      const showClose = () => highlighted(id);
       const capsuleReady = () => Boolean(props.selectionIndicator?.ready());
-      return <View onMouseEnter={() => hovered.set(true)} onMouseLeave={() => hovered.set(false)}
-        onMouseUp={onMiddleClick(() => props.onClose(item().id))}
-        onContextMenu={props.onContextMenu ? event => props.onContextMenu?.(item().id, event.pagePosition) : undefined}
-        onLayout={props.selectionIndicator ? event => props.selectionIndicator?.recordFrame(item().id, {
-          x: event.bounds.origin.x, y: event.bounds.origin.y,
-          width: event.bounds.size.width, height: event.bounds.size.height,
-        }) : undefined}
-        style={{
-          position: "relative", flexDirection: "row", alignItems: "center",
-          minWidth: size() * 2, maxWidth: size() * 7, height: size(),
-          borderRadius: pillRadius(), borderCurve: "continuous",
-          backgroundColor: active() && !capsuleReady() ? token("color.selection.surface") : "transparent",
-          flexShrink: 0,
-          transitionProperty: "background-color, transform",
-          transitionDuration: 140,
-        }}
-        hoverStyle={active() ? undefined : { backgroundColor: token("color.action.neutral.surface") }}>
-        <Tab selected={active()} testID={item().id} accessibilityLabel={item().label}
-          tooltip={item().label} onPress={() => props.onSelect(item().id)} focusVisibleStyle={focusPaint()}
-          activeStyle={{ transform: [{ scale: 0.98 }] }}
-          style={{ minWidth: 0, height: "100%", justifyContent: "center",
-            paddingLeft: inset(), paddingRight: space(1),
-            flexDirection: "row", alignItems: "center", gap: space(1) + 2,
-            borderRadius: pillRadius(), flexShrink: 1, cursor: "pointer" }}>
-          <If when={item().leading != null}>
-            <View style={{ flexShrink: 0, alignItems: "center", justifyContent: "center" }}>{item().leading}</View>
-          </If>
-          <TextLabel testID={item().labelTestID} size={sizeToken("type.label.md.fontSize")}
-            tone={active() ? undefined : "secondary"} weight="500"
-            style={{ numberOfLines: 1, textOverflow: "ellipsis", userSelect: "none", flexShrink: 1 }}>
-            {item().label}
-          </TextLabel>
-          {item().trailing}
-        </Tab>
-        <View style={{
-          width: actionSize(), height: actionSize(), marginRight: space(1),
-          alignItems: "center", justifyContent: "center", flexShrink: 0,
-          opacity: showClose() ? 1 : 0,
-          pointerEvents: showClose() ? "auto" : "none",
-          transitionProperty: "opacity",
-          transitionDuration: 140,
-        }}>
-          <IconButton label={item().closeLabel} name="xmark"
-            size={actionSize()} iconSize={11} shape="circle"
-            testID={`${item().id}-close`} onPress={() => props.onClose(item().id)} />
+      const clearHover = () => {
+        if (hoveredId() === id) hoveredId.set(null);
+      };
+      const showDivider = () => {
+        const previous = props.items[index() - 1];
+        return previous !== undefined && !highlighted(previous.id) && !highlighted(id);
+      };
+      cleanup(clearHover);
+      return <>
+        <If when={index() > 0}>
+          <View testID={`${id}-divider`} accessibilityElementsHidden style={{
+            width: sizeToken("border.width.default"), height: space(4), flexShrink: 0,
+            backgroundColor: token("color.border.subtle"), opacity: showDivider() ? 1 : 0, pointerEvents: "none",
+          }} />
+        </If>
+        <View onMouseEnter={() => hoveredId.set(id)} onMouseLeave={clearHover}
+          onMouseUp={onMiddleClick(() => props.onClose(id))}
+          onContextMenu={props.onContextMenu ? event => props.onContextMenu?.(id, event.pagePosition) : undefined}
+          onLayout={props.selectionIndicator ? event => props.selectionIndicator?.recordFrame(id, {
+            x: event.bounds.origin.x, y: event.bounds.origin.y,
+            width: event.bounds.size.width, height: event.bounds.size.height,
+          }) : undefined}
+          style={{
+            position: "relative", flexDirection: "row", alignItems: "center",
+            width: size() * 5, height: size(),
+            borderRadius: pillRadius(), borderCurve: "continuous",
+            backgroundColor: active() && !capsuleReady() ? token("color.selection.surface") : "transparent",
+            flexShrink: 0,
+            transitionProperty: "background-color, transform",
+            transitionDuration: 140,
+          }}
+          hoverStyle={active() ? undefined : { backgroundColor: token("color.action.neutral.surface") }}>
+          <Tab selected={active()} testID={id} accessibilityLabel={item().label}
+            tooltip={item().label} onPress={() => props.onSelect(id)} focusVisibleStyle={focusPaint()}
+            activeStyle={{ transform: [{ scale: 0.98 }] }}
+            style={{ flex: 1, minWidth: 0, height: "100%", flexDirection: "row",
+              borderRadius: pillRadius(), cursor: "pointer" }}>
+            <View style={{ flex: 1, minWidth: 0, height: "100%", paddingHorizontal: inset(),
+              flexDirection: "row", alignItems: "center", justifyContent: "center", gap: sizeToken("control.tabGroup.itemGap"),
+              clipPath: showClose() ? `inset(0 ${actionSize() + actionInset()}px 0 0)` : undefined }}>
+              <If when={item().leading != null}>
+                <View testID={`${id}-leading`} style={{ flexShrink: 0, alignItems: "center", justifyContent: "center" }}>{item().leading}</View>
+              </If>
+              <TextLabel testID={item().labelTestID} size={sizeToken("type.label.md.fontSize")}
+                tone={active() ? undefined : "secondary"} weight="500"
+                style={{ flexShrink: 1, minWidth: 0, numberOfLines: 1, textOverflow: "ellipsis", userSelect: "none" }}>
+                {item().label}
+              </TextLabel>
+              {item().trailing}
+            </View>
+          </Tab>
+          <View style={{
+            position: "absolute", top: (size() - actionSize()) / 2, right: actionInset(),
+            width: actionSize(), height: actionSize(),
+            alignItems: "center", justifyContent: "center",
+            opacity: showClose() ? 1 : 0,
+            pointerEvents: showClose() ? "auto" : "none",
+            transitionProperty: "opacity",
+            transitionDuration: 140,
+          }}>
+            <IconButton label={item().closeLabel} name="xmark"
+              size={actionSize()} iconSize={11} shape="circle"
+              testID={`${id}-close`} onPress={() => props.onClose(id)} />
+          </View>
         </View>
-      </View>;
+      </>;
     }}</Each>
     <If when={props.trailingAction != null}>
       <View style={{ flexShrink: 0, marginLeft: space(1) / 2 }}>{props.trailingAction}</View>

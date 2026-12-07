@@ -27,12 +27,11 @@ The twenty SVG files total 13,781 bytes (13.5 KiB), replacing 125,440 bytes
 masters, 128px transparent lossless WebP exports, and rendering receipts.
 
 Legacy `robot-XX` IDs and the `subagent-identity-v1` seed remain unchanged.
-The family moved here from the retired React desktop UI (`src/web-ui`); its
-catalog is now `design-system/apps/design-lab/src/assets/subagentAvatars.ts`
-(the only consumer, `palette.json` `consumer`). The native desktop client draws
-its single avatar preset (robot-04, Ink Mint) inline in `src/nsh-ui`. No avatar
-identity is persisted; lifecycle markers stay in the avatar component rather
-than being drawn into these assets.
+Design Lab imports the SVGs through `design-system/apps/design-lab/src/assets/subagentAvatars.ts`.
+The shared NSH frontend draws the same family through `CharacterArt` for
+assistant avatars. Assistant avatar choices are stored in `IDENTITY.md`, with
+`joystick-ink-mint` as the existing ID for robot-04 (Ink Mint). Subagent
+lifecycle markers stay in the avatar component.
 
 | Runtime ID | Character |
 | --- | --- |

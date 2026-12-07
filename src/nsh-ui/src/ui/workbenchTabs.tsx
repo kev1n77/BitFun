@@ -1,5 +1,5 @@
-import { computed, effect, Scroll, signal, untracked, View, type Point } from "nsh";
-import { UiTheme } from "../../../../design-system/packages/nsh-ui/src/appearance";
+import { computed, effect, Scroll, signal, untracked, View, type Point, type ScrollRef, type Size } from "nsh";
+import { sizeToken, UiTheme } from "../../../../design-system/packages/nsh-ui/src/appearance";
 import { DocumentTabs } from "../../../../design-system/packages/nsh-ui/src/navigation";
 import { accountStatus } from "../homeStore";
 import { tr, type MessageKey } from "../i18n";
@@ -9,7 +9,7 @@ import {
 } from "../state";
 import { componentAppearance, designControlColors, palette, radii, space } from "../theme";
 import { Icon, type IconName } from "./icons";
-import { SelectionCapsule, type CapsuleFrame } from "./motion";
+import { motionReduced, SelectionCapsule, type CapsuleFrame } from "./motion";
 import { ContextMenuOverlay, type DropdownMenuItem } from "./overlays";
 import { IconButton } from "./primitives";
 
@@ -39,7 +39,7 @@ const sceneIcons: Partial<Record<SceneId, IconName>> = {
   git: "git-branch",
   terminal: "terminal",
   browser: "globe",
-  sessions: "chat",
+  sessions: "message-circle",
   library: "package",
 };
 
@@ -114,7 +114,7 @@ function titleOf(target: WorkbenchTarget): string {
 
 function iconOf(target: WorkbenchTarget): IconName {
   if (target.scene === "library") return libraryIcons[target.section];
-  return sceneIcons[target.scene] ?? "chat";
+  return sceneIcons[target.scene] ?? "message-circle";
 }
 
 function activate(tab: WorkbenchTarget, after?: () => void): void {
@@ -191,6 +191,32 @@ export function moveWorkbenchSelection(delta: number): void {
 export function WorkbenchTabs(props: { onNewSession?: () => void } = {}) {
   const menu = signal<{ id: string; position: Point } | null>(null);
   const menuTab = computed(() => tabs().find(tab => tab.id === menu()?.id));
+  const hovered = signal(false);
+  const viewport = signal<Size>({ width: 0, height: 0 });
+  const contentWidth = signal(0);
+  const scrollOffset = signal(0);
+  const scrollLimit = computed(() => Math.max(0, contentWidth() - viewport().width));
+  const scrollPosition = computed(() => Math.max(0, Math.min(scrollOffset(), scrollLimit())));
+  const arrowSize = computed(() => Math.min(sizeToken("control.tabGroup.itemHeightSm", componentAppearance()),
+    viewport().height, viewport().width / 2));
+  let scrollRef: ScrollRef | null = null;
+  const scrollByPage = (direction: number) => {
+    const step = Math.max(arrowSize(), viewport().width - arrowSize() * 2);
+    const x = Math.max(0, Math.min(scrollLimit(), scrollPosition() + direction * step));
+    scrollRef?.scrollTo({ x, animated: !motionReduced() });
+  };
+  const scrollButton = (side: "left" | "right") => {
+    const left = side === "left";
+    const label = () => tr(left ? "workbench.scrollLeft" : "workbench.scrollRight");
+    return <If when={hovered() && arrowSize() > 0 && (left ? scrollPosition() : scrollLimit() - scrollPosition()) > 1}>
+      <IconButton icon={left ? "chevron-left" : "chevron-right"} boxSize={arrowSize()} shape="circle"
+        iconSize={space.lg} iconColor={palette().text}
+        style={{ position: "absolute", top: (viewport().height - arrowSize()) / 2,
+          left: left ? 0 : viewport().width - arrowSize(), zIndex: 1, backgroundColor: palette().surfaceTertiary }}
+        testID={`workbench-scroll-${side}`} accessibilityLabel={label()} tooltip={label()}
+        onPress={() => scrollByPage(left ? -1 : 1)} />
+    </If>;
+  };
   const frames = signal<Record<string, CapsuleFrame>>({});
   const recordFrame = (id: string, frame: CapsuleFrame) => {
     const old = frames()[id];
@@ -201,7 +227,10 @@ export function WorkbenchTabs(props: { onNewSession?: () => void } = {}) {
   return <UiTheme.Provider value={componentAppearance()}>
     <View
       testID="workbench-tabs"
+      onMouseEnter={() => hovered.set(true)}
+      onMouseLeave={() => hovered.set(false)}
       style={{
+        position: "relative",
         flex: 1,
         minWidth: 0,
         flexDirection: "row",
@@ -210,39 +239,47 @@ export function WorkbenchTabs(props: { onNewSession?: () => void } = {}) {
         gap: space.xs,
       }}
     >
-      <Scroll horizontal smoothWheel scrollbar={false}
+      <Scroll testID="workbench-tab-scroll" horizontal smoothWheel scrollbar={false}
+        ref={node => { scrollRef = node; }}
+        onLayout={event => viewport.set(event.bounds.size)}
+        onScroll={event => scrollOffset.set(event.offset.x)}
         style={{ minWidth: 0, flexShrink: 1, alignSelf: "stretch" }}
-        contentStyle={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space.xs }}>
-        <DocumentTabs label={tr("workbench.tabs")}
-          items={tabs().map(target => {
-            const active = target.id === currentTarget()?.id;
-            return {
-              id: target.id,
-              label: titleOf(target),
-              labelTestID: target.scene === "sessions" && active ? "session-title" : undefined,
-              leading: <Icon name={iconOf(target)} size={13} color={active ? palette().text : palette().textMuted} />,
-              trailing: target.pinned ? <Icon name="pin" size={11} color={palette().textMuted} /> : undefined,
-              closeLabel: tr("workbench.closeTab", { title: titleOf(target) }),
-            };
-          })}
-          activeId={currentTarget()?.id ?? null}
-          selectionIndicator={{
-            ready: () => Boolean(activeTabId() && frames()[activeTabId()]),
-            recordFrame,
-            view: <SelectionCapsule value={activeTabId} frames={frames} style={() => ({
-              borderRadius: radii.pill,
-              borderCurve: "continuous",
-              backgroundColor: designControlColors()?.rowSelection ?? palette().chromeActive,
-            })} />,
-          }}
-          onSelect={id => {
-            const target = tabs().find(tab => tab.id === id);
-            if (target && currentTarget()?.id !== id) activate(target);
-          }}
-          onClose={dismiss}
-          onContextMenu={(id, position) => menu.set({ id, position })}
-        />
+        contentStyle={{ flexDirection: "row", alignItems: "center" }}>
+        <View onLayout={event => contentWidth.set(event.bounds.size.width)}
+          style={{ flexDirection: "row", flexShrink: 0, paddingHorizontal: space.xs }}>
+          <DocumentTabs label={tr("workbench.tabs")}
+            items={tabs().map(target => {
+              const active = target.id === currentTarget()?.id;
+              return {
+                id: target.id,
+                label: titleOf(target),
+                labelTestID: target.scene === "sessions" && active ? "session-title" : undefined,
+                leading: <Icon name={iconOf(target)} size={13} color={active ? palette().text : palette().textMuted} />,
+                trailing: target.pinned ? <Icon name="pin" size={11} color={palette().textMuted} /> : undefined,
+                closeLabel: tr("workbench.closeTab", { title: titleOf(target) }),
+              };
+            })}
+            activeId={currentTarget()?.id ?? null}
+            selectionIndicator={{
+              ready: () => Boolean(activeTabId() && frames()[activeTabId()]),
+              recordFrame,
+              view: <SelectionCapsule value={activeTabId} frames={frames} style={() => ({
+                borderRadius: radii.pill,
+                borderCurve: "continuous",
+                backgroundColor: designControlColors()?.rowSelection ?? palette().chromeActive,
+              })} />,
+            }}
+            onSelect={id => {
+              const target = tabs().find(tab => tab.id === id);
+              if (target && currentTarget()?.id !== id) activate(target);
+            }}
+            onClose={dismiss}
+            onContextMenu={(id, position) => menu.set({ id, position })}
+          />
+        </View>
       </Scroll>
+      {scrollButton("left")}
+      {scrollButton("right")}
       <If when={Boolean(props.onNewSession)}>
         <IconButton
           icon="plus"

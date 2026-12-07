@@ -12,10 +12,13 @@
 
 import { Clipboard, signal, Text, View, type JSX } from "nsh";
 import { revealInExplorer, type WorkspaceRecord } from "../api";
+import { saveAssistantWorkspaceAvatar } from "../assistantStore";
 import { fleetActive, invokeCommand, invokeRawCommand, listenEvent } from "../bridge";
 import { fleetDeviceById, refreshFleetNavigator } from "../fleetStore";
 import { formatBytes } from "../format";
+import { isCommandUnavailable } from "../hostCommands";
 import { isTransferCancelled } from "../shared/errorUtils";
+import { isAssistantWorkspace } from "../shared/workspaceUtils";
 import { localizeHostError, tr } from "../i18n";
 import {
   closeWorkspaceRecord,
@@ -51,6 +54,7 @@ import {
 import { Icon, type IconName } from "./icons";
 import { pressTransition, tactileActiveStyle } from "./motion";
 import { sessionIsOnThisMachine } from "./sessionActions";
+import { ASSISTANT_AVATAR_PRESETS, AssistantAvatar, assistantAvatarPreset } from "./studio";
 import { openWorkspaceSessionBatch, WorkspaceSessionBatchDialog } from "./workspaceSessionBatch";
 import { FloatingNotice, ModalDialog, pushToast, type DropdownMenuItem } from "./overlays";
 import { Button, focusRingStyle, IconButton, SkeletonBlock, TextField } from "./primitives";
@@ -66,6 +70,7 @@ export interface WorkspaceActionTarget {
   sshHost?: string;
   connectionId?: string;
   connectionName?: string;
+  assistantAvatar?: string;
   directoryUnavailable?: boolean;
 }
 
@@ -80,8 +85,8 @@ function errorText(error: unknown): string {
   return localizeHostError(error instanceof Error ? error.message : String(error ?? ""));
 }
 
-function isAssistant(target: WorkspaceActionTarget): boolean {
-  return (target.kind ?? "").toLowerCase().includes("assistant");
+function isAssistant(target: WorkspaceActionTarget | null): boolean {
+  return isAssistantWorkspace({ workspaceKind: target?.kind });
 }
 
 function isRemoteKind(kind: string | undefined, record?: WorkspaceRecord): boolean {
@@ -308,7 +313,7 @@ export function workspaceMenuItems(target: WorkspaceActionTarget): DropdownMenuI
       },
     );
   }
-  // wave22-p5: the workspace icon (any workspace, on its own device) and file
+  // The workspace icon (on its own device) and file
   // transfer for an SSH workspace of this machine (the local side is a path here).
   items.push({
     id: `workspace-icon-${key}`,
@@ -362,7 +367,7 @@ export function workspaceMenuItems(target: WorkspaceActionTarget): DropdownMenuI
     {
       id: `workspace-manage-sessions-${key}`,
       label: tr("sessionBatch.manage"),
-      icon: "layers",
+      icon: "message-circle",
       separator: true,
       accessibilityLabel: `workspace-menu-manage-sessions-${key}`,
       onSelect: () => void openWorkspaceSessionBatch(target),
@@ -601,6 +606,7 @@ async function readIcon(target: WorkspaceActionTarget): Promise<void> {
     routeOptions(target),
   );
   const view = readIconSnapshot(answer);
+  if (target !== iconTarget()) return;
   iconView.set(view);
   iconChoice.set(view?.glyph ?? "default");
 }
@@ -609,10 +615,14 @@ export async function openWorkspaceIcon(target: WorkspaceActionTarget): Promise<
   iconTarget.set(target);
   iconView.set(null);
   iconNotice.set("");
+  if (isAssistant(target)) {
+    iconChoice.set(assistantAvatarPreset(target.assistantAvatar));
+    return;
+  }
   try {
     await readIcon(target);
   } catch (error) {
-    iconNotice.set(errorText(error));
+    if (target === iconTarget()) iconNotice.set(errorText(error));
   }
 }
 
@@ -624,46 +634,50 @@ function newRequestId(): string {
 async function saveWorkspaceIcon(): Promise<void> {
   const target = iconTarget();
   const view = iconView();
-  if (!target || !view || iconBusy()) return;
+  if (!target || iconBusy()) return;
+  const assistant = isAssistant(target);
+  if (!assistant && !view) return;
   iconBusy.set(true);
   iconNotice.set("");
   try {
-    await invokeCommand<unknown>(
-      "set_workspace_icon",
-      {
-        workspaceId: target.workspaceId,
-        expectedRevision: view.revision,
-        requestId: newRequestId(),
-        icon: { kind: "default", color: view.color, glyph: iconChoice() },
-      },
-      routeOptions(target),
-    );
+    if (assistant) {
+      await saveAssistantWorkspaceAvatar(target.workspaceId, iconChoice(), routeOptions(target));
+    } else if (view) {
+      await invokeCommand<unknown>(
+        "set_workspace_icon",
+        {
+          workspaceId: target.workspaceId,
+          expectedRevision: view.revision,
+          requestId: newRequestId(),
+          icon: { kind: "default", color: view.color, glyph: iconChoice() },
+        },
+        routeOptions(target),
+      );
+      if (fleetActive()) void refreshFleetNavigator();
+      else void loadWorkspaces();
+    }
     pushToast(tr("workspaceIcon.saved", { name: target.name }), "success");
-    iconTarget.set(null);
-    if (fleetActive()) void refreshFleetNavigator();
-    else void loadWorkspaces();
+    if (target === iconTarget()) iconTarget.set(null);
   } catch (error) {
-    // A stale revision means another client changed it: show the current icon.
-    iconNotice.set(errorText(error));
-    await readIcon(target).catch(() => undefined);
+    if (target !== iconTarget()) return;
+    iconNotice.set(assistant && isCommandUnavailable(error, "set_assistant_identity")
+      ? tr("assistants.store.identityNeedsHostUpdate")
+      : errorText(error));
+    if (!assistant) await readIcon(target).catch(() => undefined);
   } finally {
     iconBusy.set(false);
   }
 }
 
-function GlyphTile(props: { glyph: string }) {
-  const selected = () => iconChoice() === props.glyph;
-  const iconName = (): IconName => {
-    const target = iconTarget();
-    return workspaceGlyphIcon(props.glyph, target ? defaultWorkspaceIcon(target, false) : "folder");
-  };
+function IconTile(props: { value: string; accessibilityLabel: string; children: JSX.Element }) {
+  const selected = () => iconChoice() === props.value;
   return (
     <View
       role="button"
-      accessibilityLabel={`workspace-icon-glyph-${props.glyph}`}
+      accessibilityLabel={props.accessibilityLabel}
       accessibilityState={{ selected: selected() }}
       hitSlop={touchSlop(space.x4l)}
-      onPress={() => iconChoice.set(props.glyph)}
+      onPress={() => iconChoice.set(props.value)}
       style={{
         width: compactLayout() ? layout.touchTarget : space.x4l,
         height: compactLayout() ? layout.touchTarget : space.x4l,
@@ -681,21 +695,34 @@ function GlyphTile(props: { glyph: string }) {
       activeStyle={tactileActiveStyle(0.95)}
       focusVisibleStyle={focusRingStyle()}
     >
+      {props.children}
+    </View>
+  );
+}
+
+function GlyphTile(props: { glyph: string }) {
+  const iconName = () => {
+    const target = iconTarget();
+    return workspaceGlyphIcon(props.glyph, target ? defaultWorkspaceIcon(target, false) : "folder");
+  };
+  return (
+    <IconTile value={props.glyph} accessibilityLabel={`workspace-icon-glyph-${props.glyph}`}>
       <Icon
         testID={`workspace-icon-glyph-icon-${props.glyph}-${iconName()}`}
         name={iconName()}
         size={20}
-        color={selected() ? palette().text : palette().textSecondary}
+        color={iconChoice() === props.glyph ? palette().text : palette().textSecondary}
       />
-    </View>
+    </IconTile>
   );
 }
 
 const ICON_SKELETON_TILES = Array.from({ length: 12 }, (_, idx) => idx);
 
 function WorkspaceIconDialog(): JSX.Element {
+  const assistant = () => isAssistant(iconTarget());
   const unsupported = () => iconView() !== null && (iconView()?.supportedGlyphs.length ?? 0) === 0;
-  const loading = () => Boolean(iconTarget()) && iconView() === null && !iconNotice();
+  const loading = () => Boolean(iconTarget()) && !assistant() && iconView() === null && !iconNotice();
   const deviceName = () => {
     const target = iconTarget();
     return (target?.deviceId ? fleetDeviceById(target.deviceId)?.name : "") || "";
@@ -721,7 +748,9 @@ function WorkspaceIconDialog(): JSX.Element {
             variant="primary"
             size="md"
             loading={iconBusy()}
-            disabled={!iconView() || unsupported() || iconChoice() === iconView()?.glyph}
+            disabled={assistant()
+              ? iconChoice() === iconTarget()?.assistantAvatar
+              : !iconView() || unsupported() || iconChoice() === iconView()?.glyph}
             accessibilityLabel="workspace-icon-save"
             style={compactLayout() ? { minHeight: layout.touchTarget } : undefined}
             onPress={() => void saveWorkspaceIcon()}
@@ -730,6 +759,18 @@ function WorkspaceIconDialog(): JSX.Element {
       }
     >
       <View style={{ gap: space.md }}>
+        <If when={assistant()}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
+            <Each of={ASSISTANT_AVATAR_PRESETS} key={preset => preset}>
+              {preset => (
+                <IconTile value={preset()} accessibilityLabel={`workspace-icon-avatar-${preset()}`}>
+                  <AssistantAvatar avatar={preset()} size={space.xxl} />
+                </IconTile>
+              )}
+            </Each>
+          </View>
+          <Text style={textStyle("caption", { color: palette().textMuted })}>{tr("workspaceIcon.hint")}</Text>
+        </If>
         <If when={loading()}>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
             <Each of={ICON_SKELETON_TILES} key={idx => String(idx)}>

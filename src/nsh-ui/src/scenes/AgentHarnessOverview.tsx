@@ -152,7 +152,7 @@ function PreviewStage(props: { profile: HarnessId }) {
     height={height()} style={{ width: "100%", maxWidth: 400, alignSelf: "center", paddingHorizontal: 0 }}>
     <View accessibilityElementsHidden onLayout={event => width.set(event.bounds.size.width)}
       style={{ flex: 1, height: "100%", position: "relative", backgroundColor: palette().panelRaised }}>
-      {tile(58, 156, "chat")}
+      {tile(58, 156, "message-circle")}
       <If when={props.profile === "Standard"}>
         {tile(153, 156, "edit", .18)}
         {tile(247, 156, "search", .36)}

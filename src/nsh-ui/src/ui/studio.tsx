@@ -20,6 +20,8 @@ import {
   type ViewRef,
   type ViewStyle,
 } from "nsh";
+import { CharacterArt } from "../../../../design-system/packages/nsh-ui/src/brandArtwork";
+import { characterIds, type CharacterId } from "../../../../design-system/packages/nsh-ui/src/vectorArtwork";
 import {
   compactLayout,
   componentAppearance,
@@ -672,12 +674,14 @@ export function QrCodeView(props: QrCodeViewProps) {
 
 // --- Assistant avatar (the desktop's AssistantAvatar) ---
 
-/**
- * The desktop's only avatar preset ("joystick-ink-mint", robot-04.svg) drawn
- * as vector paths in its own 251.43 box. Retired preset ids read as it.
- */
-const ASSISTANT_PRESET_IDS = new Set([
-  "joystick-ink-mint",
+const DEFAULT_CHARACTER: CharacterId = "robot-04";
+const DEFAULT_ASSISTANT_AVATAR = "joystick-ink-mint";
+export const ASSISTANT_AVATAR_PRESETS = characterIds.map(id =>
+  id === DEFAULT_CHARACTER ? DEFAULT_ASSISTANT_AVATAR : id,
+);
+
+const LEGACY_ASSISTANT_AVATARS = new Set([
+  DEFAULT_ASSISTANT_AVATAR,
   "claw",
   "claw-orbit",
   "signal-pulse",
@@ -689,6 +693,16 @@ const ASSISTANT_PRESET_IDS = new Set([
   "companion-spark",
   "companion-calm",
 ]);
+
+function avatarCharacterId(avatar?: string | null): CharacterId | undefined {
+  const id = avatar?.trim() ?? "";
+  return LEGACY_ASSISTANT_AVATARS.has(id) ? DEFAULT_CHARACTER : characterIds.find(character => character === id);
+}
+
+export function assistantAvatarPreset(avatar?: string | null): string {
+  const id = avatarCharacterId(avatar) ?? DEFAULT_CHARACTER;
+  return id === DEFAULT_CHARACTER ? DEFAULT_ASSISTANT_AVATAR : id;
+}
 
 /** The first user-perceived character of an emoji field (a ZWJ sequence stays whole). */
 export function firstAvatarGrapheme(value: string): string {
@@ -716,14 +730,17 @@ export interface AssistantAvatarProps {
   size?: number;
   active?: boolean;
   accessibilityLabel?: string;
+  testID?: string;
 }
 
 export function AssistantAvatar(props: AssistantAvatarProps) {
   const size = () => props.size ?? 32;
   const emoji = () => firstAvatarGrapheme(props.emoji ?? "");
-  const usesPreset = () => ASSISTANT_PRESET_IDS.has((props.avatar ?? "").trim()) || !emoji();
+  const character = () => avatarCharacterId(props.avatar);
+  const usesPreset = () => Boolean(character()) || !emoji();
   return (
     <View
+      testID={props.testID}
       accessibilityLabel={props.accessibilityLabel}
       style={{
         width: size(),
@@ -751,38 +768,7 @@ export function AssistantAvatar(props: AssistantAvatarProps) {
           </Text>
         }
       >
-        <Canvas
-          style={{ width: size(), height: size(), pointerEvents: "none" }}
-          draw={(cx, box) => {
-            if (box.width <= 0 || box.height <= 0) return;
-            const p = palette();
-            const scale = Math.min(box.width, box.height) / 251.4286;
-            cx.save();
-            cx.scale(scale, scale);
-            cx.translate(-2.2857, -2.2857);
-            cx.fillStyle = p.textMuted;
-            const antenna = new Path2D();
-            antenna.roundRect(116, 55, 24, 31, 12);
-            cx.fill(antenna);
-            cx.fillStyle = p.text;
-            cx.fill(
-              new Path2D(
-                "M128 72C188 72 234 88 234 138V178C234 220 218 238 180 238H76C38 238 22 220 22 178V138C22 88 68 72 128 72Z",
-              ),
-            );
-            cx.fillStyle = p.accent;
-            const head = new Path2D();
-            head.arc(128, 41, 23, 0, Math.PI * 2);
-            cx.fill(head);
-            cx.fillStyle = p.canvas;
-            for (const eyeX of [102, 154]) {
-              const eye = new Path2D();
-              eye.ellipse(eyeX, 160, 10, 16, 0, 0, Math.PI * 2);
-              cx.fill(eye);
-            }
-            cx.restore();
-          }}
-        />
+        <CharacterArt id={character() ?? DEFAULT_CHARACTER} size={size()} />
       </If>
     </View>
   );

@@ -4443,6 +4443,8 @@ export const zhTWMessages: Record<MessageKey, string> = {
   "nav.overview": "首頁",
   "nav.taskBoard": "任務看板",
   "workbench.tabs": "已開啟的分頁",
+  "workbench.scrollLeft": "向左捲動分頁",
+  "workbench.scrollRight": "向右捲動分頁",
   "workbench.closeTab": "關閉{{title}}",
   "workbench.pinTab": "釘選",
   "workbench.unpinTab": "取消釘選",

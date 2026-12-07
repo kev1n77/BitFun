@@ -708,6 +708,11 @@ test("the composer's agent comes from the host catalogue and the shared preferen
   expect(app.texts()).not.toContain("OpenCode");
   expect(app.texts()).not.toContain("Claw");
   expect(app.texts()).not.toContain("The next turn in this session runs with your selected agent.");
+
+  const creativeDescription = "Explores alternatives before editing.";
+  expect(app.texts()).not.toContain(creativeDescription);
+  await app.hover("agent-option-Creative");
+  await app.waitFor(creativeDescription);
 });
 
 for (const [locale, labels, paperLabel] of [

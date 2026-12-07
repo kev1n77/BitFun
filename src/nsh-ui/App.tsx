@@ -59,6 +59,7 @@ import {
 import { SessionWhiteboard } from "./src/ui/SessionWhiteboard";
 import { bindWhiteboardInspector } from "./src/sessionWhiteboard";
 import { CaptionActionStrip, SceneAtWindowTop, SceneCaptionInset, SceneLeadingNavigation, SceneToolbarBottomPadding, SceneWorkbenchTabs, WindowsChromeTitleBar } from "./src/ui/titleBar";
+import { ToolbarSeparator } from "./src/ui/Toolbar";
 import { closeActiveWorkbenchTab, moveWorkbenchSelection, trackWorkbenchTabs, workbenchTabCount, WorkbenchTabs } from "./src/ui/workbenchTabs";
 import { UiTheme } from "../../design-system/packages/nsh-ui/src/appearance";
 import { ScrollArea } from "../../design-system/packages/nsh-ui/src/content";
@@ -401,13 +402,13 @@ interface SceneMeta {
 
 const SCENE_META: Record<SceneId, SceneMeta> = {
   openbitfun: { labelKey: "nav.superAgent", icon: "sparkles" },
-  "all-sessions": { labelKey: "nav.sessions", icon: "layers" },
+  "all-sessions": { labelKey: "nav.sessions", icon: "message-circle" },
   device: { labelKey: "nav.sessions", icon: "laptop" },
   library: { labelKey: "nav.library", icon: "package" },
   home: { labelKey: "nav.superAgent", icon: "home" },
   overview: { labelKey: "nav.overview", icon: "home" },
   "task-board": { labelKey: "nav.taskBoard", icon: "clock" },
-  sessions: { labelKey: "nav.sessions", icon: "chat" },
+  sessions: { labelKey: "nav.sessions", icon: "message-circle" },
   assistants: { labelKey: "nav.assistants", icon: "bot" },
   agents: { labelKey: "nav.agents", icon: "cpu" },
   skills: { labelKey: "nav.skills", icon: "sparkles" },
@@ -858,15 +859,15 @@ function NavBar(props: { windowInset?: number } = {}) {
         <ToolbarGroup style={{ gap: space.hair, flexShrink: 0 }}>
           <IconButton
             icon="panel-left-close"
-            size="sm"
+            size="xs"
             surface="chrome"
             accessibilityLabel="toggle-drawer"
             tooltip={<TooltipBubble text={tr("nav.toggleSidebar")} shortcut={shortcutLabelFor("panel.toggleLeft")} />}
             onPress={toggleDrawer}
           />
           <IconButton
-            icon="arrow-left"
-            size="sm"
+            icon="chevron-left"
+            size="xs"
             surface="chrome"
             disabled={!canGoBack()}
             accessibilityLabel="nav-back"
@@ -874,8 +875,8 @@ function NavBar(props: { windowInset?: number } = {}) {
             onPress={goBackScene}
           />
           <IconButton
-            icon="arrow-right"
-            size="sm"
+            icon="chevron-right"
+            size="xs"
             surface="chrome"
             disabled={!canGoForward()}
             accessibilityLabel="nav-forward"
@@ -2531,7 +2532,7 @@ function localizedCommandItems(rawNeedle: string): SearchItem[] {
 const COMMAND_ICONS: Readonly<Record<string, IconName>> = {
   "": "edit",
   openbitfun: "sparkles",
-  "all-sessions": "layers",
+  "all-sessions": SCENE_META["all-sessions"].icon,
   assistants: "bot",
   agents: "shapes",
   skills: "bolt",
@@ -2552,7 +2553,7 @@ function searchItemIcon(item: SearchItem, fallback: IconName): IconName {
   if (item.kind !== "command") return fallback;
   if (item.id === "command:open-project") return "folder";
   if (item.id === "command:new-project") return "plus";
-  if (item.id === "command:new-session") return "chat";
+  if (item.id === "command:new-session") return SCENE_META.sessions.icon;
   return COMMAND_ICONS[item.target] ?? fallback;
 }
 
@@ -2853,20 +2854,20 @@ const sheetAuxMaxWidth = computed(() => {
 /** Effective overlay sheet width backed by `auxPaneWidth()` and clamped to the viewport. */
 const sheetAuxWidth = computed(() => Math.max(AUX_MIN_WIDTH, Math.min(sheetAuxMaxWidth(), auxPaneWidth())));
 
-function CollapsedNavActions(props: { surface?: ControlSurface }) {
+function CollapsedNavActions(props: { surface?: ControlSurface; showDivider?: boolean }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: space.hair, flexShrink: 0 }}>
       <IconButton
         icon="panel-left"
-        size="sm"
+        size="xs"
         surface={props.surface}
         accessibilityLabel="toggle-drawer"
         tooltip={<TooltipBubble text={tr("nav.toggleSidebar")} shortcut={shortcutLabelFor("panel.toggleLeft")} />}
         onPress={toggleDrawer}
       />
       <IconButton
-        icon="arrow-left"
-        size="sm"
+        icon="chevron-left"
+        size="xs"
         surface={props.surface}
         disabled={!canGoBack()}
         accessibilityLabel="topbar-nav-back"
@@ -2874,14 +2875,17 @@ function CollapsedNavActions(props: { surface?: ControlSurface }) {
         onPress={goBackScene}
       />
       <IconButton
-        icon="arrow-right"
-        size="sm"
+        icon="chevron-right"
+        size="xs"
         surface={props.surface}
         disabled={!canGoForward()}
         accessibilityLabel="topbar-nav-forward"
         tooltip={tr("common.forward")}
         onPress={goForwardScene}
       />
+      <If when={props.showDivider ?? true}>
+        <ToolbarSeparator testID="collapsed-nav-divider" />
+      </If>
     </View>
   );
 }
@@ -2926,7 +2930,7 @@ function SceneTopBar() {
       }}
     >
       <If when={!drawerOpen()}>
-        <CollapsedNavActions />
+        <CollapsedNavActions showDivider={showWorkbenchTabStrip()} />
       </If>
       <If when={showWorkbenchTabStrip()} else={<View
         focusable={false}
@@ -3080,7 +3084,7 @@ function PhoneTabs() {
     {
       id: "all-sessions",
       label: tr("nav.sessions"),
-      icon: "layers",
+      icon: SCENE_META["all-sessions"].icon,
       active: activeScene() === "all-sessions",
       onPress: () => openTab("all-sessions"),
     },
@@ -3103,7 +3107,7 @@ function PhoneTabs() {
     {
       id: "all-sessions",
       label: tr("nav.sessions"),
-      icon: "layers",
+      icon: SCENE_META["all-sessions"].icon,
       active: activeScene() === "all-sessions",
       onPress: () => openTab("all-sessions"),
     },

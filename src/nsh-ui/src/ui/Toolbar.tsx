@@ -34,7 +34,7 @@ export function Toolbar(props: {
   );
 }
 
-export function ToolbarSeparator() {
-  return <View accessibilityElementsHidden style={{ width: 1, height: metrics.separatorHeight,
+export function ToolbarSeparator(props: { testID?: string } = {}) {
+  return <View testID={props.testID} accessibilityElementsHidden style={{ width: 1, height: metrics.separatorHeight,
     flexShrink: 0, backgroundColor: palette().borderSubtle }} />;
 }

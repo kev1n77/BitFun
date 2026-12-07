@@ -4,7 +4,6 @@ import { bindShortcutById } from "../shortcutsStore";
 import { isRemoteWorkspace, resolveWorkspaceMarkdownLink } from "../shared/workspaceUtils";
 import { activeWorkspace, navigateScene } from "../state";
 import {
-  ASSISTANT_AVATAR_PRESETS,
   ASSISTANT_EMOJI_PRESETS,
   PERSONA_FILES,
   activePersonaFile,
@@ -98,7 +97,9 @@ import {
 import { stateColor } from "../ui/fleet";
 import { Icon } from "../ui/icons";
 import {
+  ASSISTANT_AVATAR_PRESETS,
   AssistantAvatar,
+  assistantAvatarPreset,
   InsetGroup,
   InsetRow,
   STUDIO_CONTENT_MAX,
@@ -405,7 +406,7 @@ function CompanionGalleryRow(props: { item: AssistantWorkspaceView; first: boole
       <If when={assistantsEmbedded()}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs, flexShrink: 0 }}>
           <IconButton
-            icon="chat"
+            icon="message-circle"
             size="xs"
             tooltip={tr("assistants.chat")}
             accessibilityLabel={`assistant-row-chat-${props.item.id}`}
@@ -798,6 +799,9 @@ function AvatarPickerLabel(props: { label: string }) {
  * IDENTITY.md at once (`chooseAvatarPreset` / `chooseAvatarEmoji`).
  */
 function AvatarPicker(props: { assistant: AssistantWorkspaceView; size: number }) {
+  const selectedPreset = () => props.assistant.identity.avatar || !props.assistant.identity.emoji
+    ? assistantAvatarPreset(props.assistant.identity.avatar)
+    : null;
   return (
     <View style={{ flexShrink: 0 }}>
       <View
@@ -877,15 +881,15 @@ function AvatarPicker(props: { assistant: AssistantWorkspaceView; size: number }
             <View style={{ gap: space.xs }}>
               <AvatarPickerLabel label={tr("assistants.avatar.official")} />
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.hair }}>
-                <Each of={[...ASSISTANT_AVATAR_PRESETS]} key={item => item}>
+                <Each of={ASSISTANT_AVATAR_PRESETS} key={item => item}>
                   {preset => (
                     <View
                       role="button"
                       accessibilityLabel={`assistant-avatar-preset-${preset()}`}
-                      accessibilityState={{ selected: props.assistant.identity.avatar === preset() }}
+                      accessibilityState={{ selected: selectedPreset() === preset() }}
                       hitSlop={touchSlop(34)}
                       onPress={() => void chooseAvatarPreset(preset())}
-                      style={avatarOptionStyle(props.assistant.identity.avatar === preset())}
+                      style={avatarOptionStyle(selectedPreset() === preset())}
                       hoverStyle={compactLayout() ? undefined : { backgroundColor: listRowHoverBg() }}
                       activeStyle={tactileActiveStyle(0.95)}
                       focusVisibleStyle={focusRingStyle()}
@@ -1236,7 +1240,7 @@ function PersonaStudioPane() {
                   <LibraryActionButton
                     label={tr("assistants.chat")}
                     variant="secondary"
-                    leadingIcon="chat"
+                    leadingIcon="message-circle"
                     accessibilityLabel={`assistant-chat-${assistant().id}`}
                     onPress={() => chatWithAssistant(assistant())}
                   />
