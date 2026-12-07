@@ -36,16 +36,15 @@ provider-neutral contracts owned by `openbitfun-agent-stream`.
 - Do not move provider-neutral stream DTOs, replay policy, or tool-call
   accumulation ownership back into this crate.
 - Project images on the outgoing message copy at the shared AIClient send
-  boundary, including single-attempt Responses calls. Once the assistant has
-  answered, historical uploads and tool images carry text and available
-  references. Preserve tool-result identities, opaque tool text, non-image
-  media and durable attachments. New uploads, parallel tool results and images
-  produced by an explicit reread share the selected model's optional image count
-  limit. With `vision-input`, fit these pending images to the context remaining
-  after text, tools, reserved output and the safety margin.
+  boundary, including single-attempt Responses calls. Vision requests replay
+  user and tool images. Bound ordinary images to 2,000 px on the long edge and
+  5 MiB of base64. Preserve the coordinate grid of interactive screenshots.
+  Above 25 MiB of inline images, omit the oldest until at most 15 MiB remain.
+  Apply the selected model's optional image count limit to the resulting copy.
+  Preserve tool-result identities, opaque tool text and durable attachments.
   A gateway HTTP 413 stops retries of the same body. An explicit model context
   error keeps its token-overflow classification.
-  Verify with `cargo test --locked -p openbitfun-ai-adapters --features vision-input --lib -- client::image_budget vision_tokens oversized_http_body`.
+  Verify with `cargo test --locked --manifest-path third_party/agent-sdk/Cargo.toml -p obf-agent-providers --features vision-input --lib -- client::image_budget vision_tokens oversized_http_body`.
 - Normalize explicitly reported response models into the typed stream
   `response_model` observation. Responses/Codex lifecycle metadata is emitted
   before an associated error, and Chat Completions model identifiers remain

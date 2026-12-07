@@ -123,8 +123,7 @@ impl ContextCompressor {
         let turn_start =
             current_turn_id.map_or(0, |turn| Message::image_turn_start(runtime_messages, turn));
         let pending_start = Message::fresh_image_start(runtime_messages, turn_start);
-        let pending_conversation_start = pending_start.saturating_sub(system_message_count);
-        let units = Self::atomic_message_units(conversation, pending_conversation_start);
+        let units = Self::atomic_message_units(conversation);
         if units.is_empty() {
             return Ok(None);
         }
@@ -195,11 +194,8 @@ impl ContextCompressor {
         let summary_pending_image_start = pending_start.min(summary_request_messages.len());
 
         let retained_user_token_budget = (context_window / 10).min(Self::MAX_RETAINED_USER_TOKENS);
-        let (retained_user_messages, retained_user_tokens) = Self::retain_historical_user_messages(
-            &summary_messages,
-            retained_user_token_budget,
-            pending_conversation_start,
-        );
+        let (retained_user_messages, retained_user_tokens) =
+            Self::retain_historical_user_messages(&summary_messages, retained_user_token_budget);
         debug!(
             "Compression plan: session_id={}, retained_user_token_budget={}, retained_user_tokens={}, retained_user_messages={}, recent_target_tokens={}, recent_tail_tokens={}, cutoff_message_index={}, summary_messages={}, recent_tail_messages={}, next_recent_target_tokens={:?}",
             session_id,
@@ -298,15 +294,7 @@ impl ContextCompressor {
         latest
     }
 
-    fn message_tokens(message: &Message, images_pending: bool) -> usize {
-        if images_pending {
-            message.estimate_tokens_with_reasoning(true)
-        } else {
-            message.estimate_non_image_tokens_with_reasoning(true)
-        }
-    }
-
-    fn atomic_message_units(messages: &[Message], pending_start: usize) -> Vec<AtomicMessageUnit> {
+    fn atomic_message_units(messages: &[Message]) -> Vec<AtomicMessageUnit> {
         let mut units = Vec::new();
         let mut index = 0usize;
 
@@ -320,10 +308,7 @@ impl ContextCompressor {
             }
             let tokens = messages[start..index]
                 .iter()
-                .enumerate()
-                .map(|(offset, message)| {
-                    Self::message_tokens(message, start + offset >= pending_start)
-                })
+                .map(|message| message.estimate_tokens_with_reasoning(true))
                 .sum();
             units.push(AtomicMessageUnit { start, tokens });
         }
@@ -334,18 +319,16 @@ impl ContextCompressor {
     fn retain_historical_user_messages(
         summary_messages: &[Message],
         token_budget: usize,
-        pending_start: usize,
     ) -> (Vec<Message>, usize) {
         let mut retained = Vec::new();
         let mut retained_tokens = 0usize;
 
-        for (index, message) in summary_messages
+        for message in summary_messages
             .iter()
-            .enumerate()
             .rev()
-            .filter(|(_, message)| message.is_actual_user_message())
+            .filter(|message| message.is_actual_user_message())
         {
-            let message_tokens = Self::message_tokens(message, index >= pending_start);
+            let message_tokens = message.estimate_tokens_with_reasoning(true);
             if retained_tokens.saturating_add(message_tokens) > token_budget {
                 break;
             }
@@ -368,11 +351,7 @@ impl ContextCompressor {
         let conversation = Self::canonical_conversation(runtime_messages)
             .cloned()
             .collect::<Vec<_>>();
-        let pending_start = Message::fresh_image_start(
-            &conversation,
-            Message::image_turn_start(&conversation, current_turn_id),
-        );
-        let units = Self::atomic_message_units(&conversation, pending_start);
+        let units = Self::atomic_message_units(&conversation);
         let cutoff = plan.summary_messages.len();
         if !Self::has_message_id_prefix(
             &conversation,
@@ -1464,11 +1443,8 @@ mod tests {
             .map(|message| message.estimate_tokens_with_reasoning(true))
             .sum();
 
-        let (retained, retained_tokens) = ContextCompressor::retain_historical_user_messages(
-            &messages,
-            total_tokens,
-            messages.len(),
-        );
+        let (retained, retained_tokens) =
+            ContextCompressor::retain_historical_user_messages(&messages, total_tokens);
 
         assert_eq!(retained.len(), 25);
         assert_eq!(retained_tokens, total_tokens);
@@ -1508,7 +1484,6 @@ mod tests {
         let (retained, retained_tokens) = ContextCompressor::retain_historical_user_messages(
             &[oldest, too_large, newest.clone()],
             budget,
-            3,
         );
 
         assert_eq!(retained.len(), 1);
@@ -1522,7 +1497,7 @@ mod tests {
         let newest = Message::user("newest".repeat(500));
 
         let (retained, retained_tokens) =
-            ContextCompressor::retain_historical_user_messages(&[older, newest], 1, 2);
+            ContextCompressor::retain_historical_user_messages(&[older, newest], 1);
 
         assert!(retained.is_empty());
         assert_eq!(retained_tokens, 0);

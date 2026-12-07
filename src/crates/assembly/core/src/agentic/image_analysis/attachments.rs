@@ -162,6 +162,20 @@ pub(crate) async fn prepare_input_attachments(
             false,
         )
         .await?;
+        // Once the mutable source is frozen this record only carries a path.
+        // Keep its dimensions for context estimates without opening workspace files.
+        if let Ok(reader) =
+            image::ImageReader::new(std::io::Cursor::new(&bytes)).with_guessed_format()
+        {
+            if let Ok((width, height)) = reader.into_dimensions() {
+                let metadata = image.metadata.get_or_insert_with(|| serde_json::json!({}));
+                if !metadata.is_object() {
+                    *metadata = serde_json::json!({ "raw_metadata": metadata.take() });
+                }
+                metadata["width"] = width.into();
+                metadata["height"] = height.into();
+            }
+        }
         image.image_path = Some(reference);
     }
     prepare_inline_image_attachments(images, context).await
@@ -304,6 +318,8 @@ mod tests {
         tokio::fs::remove_file(source).await.unwrap();
         let reference = image.image_path.as_deref().unwrap();
         assert!(is_saved_image(reference, &context));
+        assert_eq!(image.metadata.as_ref().unwrap()["width"], 8);
+        assert_eq!(image.metadata.as_ref().unwrap()["height"], 6);
         assert_eq!(
             super::super::image_processing::read_image_in_context(reference, &context)
                 .await

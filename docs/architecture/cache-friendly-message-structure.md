@@ -302,14 +302,14 @@ Important exceptions:
   context and older persisted context snapshots
 - context compression intentionally rewrites conversation history into a shorter
   summary form, then invalidates prompt cache and starts a new stable prefix
-- Each request sends pixels from pending user uploads and new tool observations,
-  including parallel tool results. After an assistant response, those messages
-  carry text and available image references on later requests. A vision route
-  without `view_image` keeps the most recent user upload within the request
-  budget. Reopening a reference supplies a new observation and changes the
-  provider cache prefix at the first replaced image. Session-scoped tool image
-  snapshots follow session deletion. A fork copies the snapshots referenced by
-  the history it retains.
+- Vision requests replay user uploads and tool images across assistant replies.
+  The outgoing copy bounds each ordinary image to a 2,000 px long edge and
+  5 MiB of base64. Coordinate-sensitive screenshots retain their pixel grid.
+  Whenever replayed inline images exceed 25 MiB, the oldest are replaced with
+  text until the remaining images fit in 15 MiB. The resulting prefix stays
+  stable between cuts. The selected model's optional image count limit also
+  applies. Session deletion removes tool snapshots and forks copy the snapshots
+  referenced by their retained history.
 
 ## Session Storage Layout
 

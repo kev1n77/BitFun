@@ -225,7 +225,7 @@ impl CompressionJob {
             self.workspace_services.clone(),
         );
         image_context.session_id = Some(self.session_id.clone());
-        let (mut messages, image_turn_start) = ExecutionEngine::build_ai_message_prefix_for_send(
+        let mut messages = ExecutionEngine::build_ai_message_prefix_for_send(
             &plan.summary_request_messages,
             &self.client.config.format,
             image_context,
@@ -251,15 +251,11 @@ impl CompressionJob {
             );
         }
         messages.push(AIMessage::user(self.compressor.build_compact_prompt()));
-        let context = ModelRequestContext {
-            image_turn_start: Some(image_turn_start),
-            ..self.request_context.clone()
-        };
         super::super::compression_request::request_summary(
             self.client.clone(),
             messages,
             self.tools.clone(),
-            &context,
+            &self.request_context,
             self.trace.clone(),
         )
         .await

@@ -87,13 +87,9 @@ impl TokenAnchor {
     /// Whether this anchor's prefix can be reused as a text-only baseline.
     ///
     /// A provider count over a prefix that carries pixels mixes text and pixels
-    /// that cannot be separated after the fact, and the outgoing request only
-    /// keeps pixels for the active turn: historical images are projected to text
-    /// placeholders, and a text-only model request drops them entirely. Reusing
-    /// such a count would therefore charge the prefix for pixels the provider
-    /// never received. Earlier anchors may still calibrate a shorter image-free
-    /// prefix, so selection continues past a rejected anchor instead of
-    /// abandoning provider calibration for the session.
+    /// that cannot be separated after the fact. History trimming, model-specific
+    /// image limits and text-only routes can change which pixels reach the next
+    /// request. An earlier image-free prefix is still usable for calibration.
     pub fn prefix_is_text_only(&self, messages: &[Message]) -> bool {
         let Some(prefix) = messages.get(..self.prefix_message_count) else {
             return false;
