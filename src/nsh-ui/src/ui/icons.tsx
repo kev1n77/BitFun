@@ -21,15 +21,11 @@ export function agentModeIcon(id: string): HarnessId | "bot" | "user" {
   return canonicalHarnessId(id) ?? "user";
 }
 
-export function workspaceIconName(name: IconName): IconName {
-  return name === "settings" ? "gear" : name;
-}
-
 export function Icon(props: IconProps) {
   const ink = () => isHarnessId(props.name)
     ? designTokens[resolvedScheme()].harness[props.name]
     : props.color ?? palette().textSecondary;
-  return <LibraryIcon name={workspaceIconName(props.name)} size={props.size ?? 18} tint={ink()} strokeWidth={props.strokeWidth}
+  return <LibraryIcon name={props.name} size={props.size ?? 18} tint={ink()} strokeWidth={props.strokeWidth}
     testID={props.testID} style={props.style} />;
 }
 

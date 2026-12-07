@@ -1,4 +1,5 @@
 import { DesignSystemProvider } from "../../../../design-system/packages/nsh-ui/src/appearance";
+import { ActionItem } from "../../../../design-system/packages/nsh-ui/src/actions";
 import { DataGrid } from "../../../../design-system/packages/nsh-ui/src/dataTable";
 import { PopupOverlay, PopupPresence } from "../ui/popupPresence";
 import { FileMediaPlayer } from "../ui/FileMediaPlayer";
@@ -165,6 +166,7 @@ import type { MarkdownImageWorkspace } from "../ui/markdownDocumentImage";
 import {
   compactLayout,
   componentAppearance,
+  componentWorkbenchAppearance,
   elevationShadow,
   fontMono,
   layout,
@@ -1180,85 +1182,63 @@ function ChangedFileRow(props: { path: string }) {
   const relPath = computed(() => relativeDisplayPath(props.path, activeWorkspaceRoot()));
   const parentHint = computed(() => parentHintOf(props.path, activeWorkspaceRoot()));
   return (
-    <View
-      role="button"
-      tooltip={<TooltipBubble text={relPath()} />}
-      accessibilityLabel={`changed-${basename(props.path)}`}
-      accessibilityState={{ selected: openFile()?.path === props.path }}
-      onPress={() => void openDiffReview(props.path)}
-      style={{
-        minHeight: compactLayout() ? WORKBENCH_TOUCH_MIN : 28,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: space.xs,
-        paddingHorizontal: space.sm,
-        paddingVertical: space.xs,
-        borderRadius: radii.xs,
-        borderCurve: "continuous",
-        backgroundColor: openFile()?.path === props.path ? palette().accentSoft : "transparent",
-        cursor: "pointer",
-        userSelect: "none",
-        ...paintTransition(MOTION_DURATION.fast),
-      }}
-      hoverStyle={{
-        backgroundColor:
-          openFile()?.path === props.path ? palette().accentSoft : palette().panelHover,
-      }}
-      activeStyle={{ opacity: 0.88 }}
-      focusVisibleStyle={focusRingStyle()}
-    >
-      <Icon
-        name={fileIconForPath(props.path, false, false)}
-        size={14}
-        color={fileIconColor(props.path, false, openFile()?.path === props.path)}
-      />
-      <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space.xs }}>
-        <Text
+    <DesignSystemProvider appearance={componentWorkbenchAppearance()}>
+      <ActionItem layout="row" touch={compactLayout()} tooltip={<TooltipBubble text={relPath()} />}
+        label={`changed-${basename(props.path)}`} selected={openFile()?.path === props.path}
+        onPress={() => void openDiffReview(props.path)}>
+        <Icon
+          name={fileIconForPath(props.path, false, false)}
+          size={14}
+          color={fileIconColor(props.path, false, openFile()?.path === props.path)}
+        />
+        <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space.xs }}>
+          <Text
+            style={{
+              ...textStyle("caption", { color: palette().text }),
+              fontWeight: openFile()?.path === props.path ? "600" : "500",
+              flexShrink: 1,
+              minWidth: 0,
+              numberOfLines: 1,
+              textOverflow: "ellipsis-middle",
+            }}
+          >
+            {basename(props.path)}
+          </Text>
+          <If when={parentHint()}>
+            {dir => (
+              <Text
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  ...textStyle("caption", { color: palette().textMuted }),
+                  numberOfLines: 1,
+                  textOverflow: "ellipsis-start",
+                }}
+              >
+                {dir()}
+              </Text>
+            )}
+          </If>
+        </View>
+        <View
           style={{
-            ...textStyle("caption", { color: palette().text }),
-            fontWeight: openFile()?.path === props.path ? "600" : "500",
-            flexShrink: 1,
-            minWidth: 0,
-            numberOfLines: 1,
-            textOverflow: "ellipsis-middle",
+            minWidth: space.lg,
+            alignItems: "center",
+            justifyContent: "center",
+            flexShrink: 0,
           }}
         >
-          {basename(props.path)}
-        </Text>
-        <If when={parentHint()}>
-          {dir => (
-            <Text
-              style={{
-                flex: 1,
-                minWidth: 0,
-                ...textStyle("caption", { color: palette().textMuted }),
-                numberOfLines: 1,
-                textOverflow: "ellipsis-start",
-              }}
-            >
-              {dir()}
-            </Text>
-          )}
-        </If>
-      </View>
-      <View
-        style={{
-          minWidth: space.lg,
-          alignItems: "center",
-          justifyContent: "center",
-          flexShrink: 0,
-        }}
-      >
-        <Text
-          style={{
-            ...textStyle("mono", { color: decorationColor(decoration()?.letter) }),
-            fontWeight: "600",
-          }}
-        >
-          {decoration()?.letter ?? "M"}
-        </Text>
-      </View>
-    </View>
+          <Text
+            style={{
+              ...textStyle("mono", { color: decorationColor(decoration()?.letter) }),
+              fontWeight: "600",
+            }}
+          >
+            {decoration()?.letter ?? "M"}
+          </Text>
+        </View>
+      </ActionItem>
+    </DesignSystemProvider>
   );
 }
 
@@ -1284,50 +1264,35 @@ function SearchMatchRow(props: { hit: SearchHit; onOpen: () => void }) {
     ...textStyle("mono"),
   });
   return (
-    <View
-      role="button"
-      accessibilityLabel={`search-hit-${props.hit.name}:${props.hit.line ?? 0}`}
-      onPress={props.onOpen}
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: space.sm,
-        minHeight: compactLayout() ? WORKBENCH_TOUCH_MIN : 24,
-        paddingLeft: space.xxl,
-        paddingRight: space.sm,
-        borderRadius: radii.xs,
-        cursor: "pointer",
-        userSelect: "none",
-        ...paintTransition(MOTION_DURATION.fast),
-      }}
-      hoverStyle={{ backgroundColor: palette().panelHover }}
-      focusVisibleStyle={focusRingStyle()}
-    >
-      <Text
-        style={{
-          minWidth: 28,
-          ...textStyle("mono", { color: palette().textMuted, tabular: true }),
-          textAlign: "right",
-          flexShrink: 0,
-        }}
-      >
-        {String(props.hit.line ?? "")}
-      </Text>
-      <Text style={{ flex: 1, minWidth: 0, numberOfLines: 1, textOverflow: "ellipsis", ...style(), color: palette().textSecondary }}>
-        {props.hit.previewBefore ?? ""}
+    <DesignSystemProvider appearance={componentWorkbenchAppearance()}>
+      <ActionItem layout="indented-row" touch={compactLayout()}
+        label={`search-hit-${props.hit.name}:${props.hit.line ?? 0}`} onPress={props.onOpen}>
         <Text
           style={{
-            ...style(),
-            color: palette().text,
-            fontWeight: "600",
-            backgroundColor: palette().accentSoft,
+            minWidth: 28,
+            ...textStyle("mono", { color: palette().textMuted, tabular: true }),
+            textAlign: "right",
+            flexShrink: 0,
           }}
         >
-          {props.hit.preview ?? ""}
+          {String(props.hit.line ?? "")}
         </Text>
-        {props.hit.previewAfter ?? ""}
-      </Text>
-    </View>
+        <Text style={{ flex: 1, minWidth: 0, numberOfLines: 1, textOverflow: "ellipsis", ...style(), color: palette().textSecondary }}>
+          {props.hit.previewBefore ?? ""}
+          <Text
+            style={{
+              ...style(),
+              color: palette().text,
+              fontWeight: "600",
+              backgroundColor: palette().accentSoft,
+            }}
+          >
+            {props.hit.preview ?? ""}
+          </Text>
+          {props.hit.previewAfter ?? ""}
+        </Text>
+      </ActionItem>
+    </DesignSystemProvider>
   );
 }
 

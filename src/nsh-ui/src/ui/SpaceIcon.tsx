@@ -1,9 +1,7 @@
 import { Text } from "nsh";
-import { Icon as LibraryIcon } from "../../../../design-system/packages/nsh-ui/src/icon";
 import { iconSvgMarkup } from "../../../../design-system/packages/nsh-ui/src/iconArtwork";
-import { miniAppIconPaths, miniAppIconSvg } from "../../../../design-system/packages/nsh-ui/src/miniAppArtwork";
 import { textLineHeight, textSize } from "../theme";
-import { Icon, workspaceIconName, type IconName } from "./icons";
+import { Icon, type IconName } from "./icons";
 import { firstAvatarGrapheme } from "./studio";
 
 /**
@@ -51,11 +49,7 @@ export function spaceIconName(icon: string): IconName {
 export function SpaceIcon(props: { icon: string; color: string; size?: number }) {
   const emoji = () => (/\p{Extended_Pictographic}/u.test(props.icon) ? firstAvatarGrapheme(props.icon) : "");
   return (
-    <If when={emoji()} else={
-      <If when={miniAppIconPaths(props.icon)} else={<Icon name={spaceIconName(props.icon)} size={props.size ?? 16} color={props.color} />}>
-        {paths => <LibraryIcon paths={paths()} size={props.size ?? 16} tint={props.color} strokeWidth={1.5} />}
-      </If>
-    }>
+    <If when={emoji()} else={<Icon name={spaceIconName(props.icon)} size={props.size ?? 16} color={props.color} />}>
       {glyph => (
         <Text style={{ flexShrink: 0, fontSize: textSize(props.size ?? 13), lineHeight: textLineHeight(props.size ?? 13, 1.2), textAlign: "center" }}>
           {glyph()}
@@ -66,7 +60,6 @@ export function SpaceIcon(props: { icon: string; color: string; size?: number })
 }
 
 export function spaceSystemIconSvg(icon: string): string {
-  if (miniAppIconPaths(icon)) return miniAppIconSvg(icon, "white");
-  const svg = iconSvgMarkup(workspaceIconName(spaceIconName(icon))) ?? iconSvgMarkup("package")!;
+  const svg = iconSvgMarkup(spaceIconName(icon), 1.6) ?? iconSvgMarkup("package", 1.6)!;
   return svg.replaceAll("currentColor", "white");
 }

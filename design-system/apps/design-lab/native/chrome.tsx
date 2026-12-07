@@ -1,4 +1,4 @@
-import { Image, View, type JSX } from "nsh";
+import { Image, View, type JSX, type StyleProp, type TextStyle } from "nsh";
 import { Link, TextLabel, token, type LibraryIconName } from "@openbitfun/nsh-ui";
 import brandMark from "./.nsh/lab-mark.png";
 import type { LabTranslate } from "../src/nativeLabContract";
@@ -10,7 +10,7 @@ export const icons = {
   close: "xmark",
   sun: "sun",
   moon: "moon",
-  settings: "gear",
+  settings: "sliders",
   arrow: "arrow-right",
   external: "arrow-up-right",
   contrast: "contrast",
@@ -57,6 +57,7 @@ export function LabText(props: {
   chrome?: boolean;
   strong?: boolean;
   lines?: number;
+  style?: StyleProp<TextStyle>;
   children?: JSX.Element;
 }) {
   const type = () => `type.${props.role}`;
@@ -68,11 +69,11 @@ export function LabText(props: {
     <TextLabel heading={props.heading} tone={props.tone} size={size(`${type()}.fontSize`)}
       lineHeight={size(`${type()}.lineHeight`) * size(`${type()}.fontSize`)}
       weight={props.strong ? "700" : size(`${type()}.fontWeight`)}
-      style={{
+      style={[{
         fontFamily: props.chrome ? labFont : token(`${type()}.fontFamily`), letterSpacing: tracking(),
         flexShrink: props.lines ? 1 : undefined,
         numberOfLines: props.lines, textOverflow: props.lines ? "ellipsis" : undefined, minWidth: 0,
-      }}>
+      }, props.style]}>
       {props.children}
     </TextLabel>
   );

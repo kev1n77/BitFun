@@ -12,10 +12,15 @@ import { requestMarket } from "./marketUi";
 
 const fontFamily = "'PingFang SC', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif";
 const monospace = "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
-const themes = {
-  light: { tokens: { ...systemTokens, ...themeData.light }, fontFamily, monospace },
-  dark: { tokens: { ...systemTokens, ...themeData.dark }, fontFamily, monospace },
-};
+function marketAppearance(theme: Theme) {
+  const paint = themeData[theme];
+  return { tokens: { ...systemTokens, ...paint,
+    "component.button.primaryBackground": paint["color.action.primary.background"],
+    "component.button.primaryBackgroundHover": paint["color.action.primary.hover"],
+    "component.button.primaryBackgroundPressed": paint["color.action.primary.pressed"],
+  }, fontFamily, monospace };
+}
+const themes = { light: marketAppearance("light"), dark: marketAppearance("dark") };
 const locales = [
   { value: "en-US", title: "English" }, { value: "zh-CN", title: "简体中文" }, { value: "zh-TW", title: "繁體中文" },
 ] as const;

@@ -3,7 +3,7 @@ import { signal, View } from "nsh";
 import { ComposerInput } from "@openbitfun/nsh-ui";
 import { Glyph, token } from "@openbitfun/nsh-ui";
 import * as mobile from "@openbitfun/nsh-ui/mobile";
-import { componentRegistry, type ComponentMeta } from "@openbitfun/ui/registry";
+import { componentRegistry, type ComponentMeta } from "@openbitfun/nsh-ui/catalog";
 import type { MessageKey } from "../src/i18n/messages";
 import type { LabAppearance, LabTranslate } from "../src/nativeLabContract";
 import imageSample from "./.nsh/lab-mark.png";

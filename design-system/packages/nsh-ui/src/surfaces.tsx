@@ -17,7 +17,7 @@ export function overlayFrameStyle(kind: "menu" | "dialog", appearance = useAppea
     borderRadius: sizeToken(`overlay.${kind}.surfaceRadius`, appearance),
     borderCurve: "continuous",
     borderWidth: sizeToken("border.width.default", appearance),
-    borderColor: token("color.border.subtle", appearance),
+    borderColor: token(kind === "menu" ? "color.border.default" : "color.border.subtle", appearance),
     backgroundColor: token(kind === "menu" ? "color.surface.panel" : "color.surface.raised", appearance),
     boxShadow: token(kind === "menu" ? "shadow.menu" : "shadow.overlay", appearance),
   };

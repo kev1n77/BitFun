@@ -70,6 +70,7 @@ import { McpImportDialog } from "./McpImportDialog";
 import { ExternalMcpImportGroup } from "./ExternalMcpImports";
 import { Bar, Grid, Plot, PlotAxis } from "nsh/base/plot";
 import { UsageCalendar, usageCalendarColors } from "../ui/UsageCalendar";
+import { CalendarHeatmapLegend } from "../../../../design-system/packages/nsh-ui/src/calendar";
 import {
   EXTERNAL_SESSION_NAMES,
   canSetSessionDiscovery,
@@ -496,8 +497,9 @@ import {
   appearanceId,
   appearanceMode,
   compactLayout,
-  componentAppearance,
   componentChromeAppearance,
+  componentAppearance,
+  componentWorkbenchAppearance,
   concentricRadius,
   controlHeight,
   designControlColors,
@@ -519,8 +521,10 @@ import {
   type AppearanceId,
 } from "../theme";
 import { UiTheme } from "../../../../design-system/packages/nsh-ui/src/appearance";
+import { Button as SharedButton, FIELD_SAVE_MIN_WIDTH } from "../../../../design-system/packages/nsh-ui/src/controls";
 import { AppearancePreviewCard, PageHeader } from "../../../../design-system/packages/nsh-ui/src/content";
-import { ConfirmDialog, Empty } from "../../../../design-system/packages/nsh-ui/src/feedback";
+import { Empty } from "../../../../design-system/packages/nsh-ui/src/feedback";
+import { FieldChoiceRow } from "../../../../design-system/packages/nsh-ui/src/formLayout";
 import { NavigationHeading, NavigationItem } from "../../../../design-system/packages/nsh-ui/src/navigation";
 import { applyAppearance, chooseAppearancePreset, currentAppearanceSelection, setFollowSystemAppearance } from "../themeStore";
 import { rendererAssets } from "../documentRenderers";
@@ -751,7 +755,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         id: "input",
         labelKey: "settings.page.input",
         descriptionKey: "settings.page.inputDesc",
-        icon: "keyboard",
+        icon: "command",
         keywords: ["selection", "send", "queue", "btw", "输入", "选区", "发送", "队列", "顺便问"],
         anchors: [
           { id: "input", labelKey: "settings.section.input" },
@@ -771,7 +775,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         id: "pet",
         labelKey: "settings.page.pet",
         descriptionKey: "settings.page.petDesc",
-        icon: "paw-print",
+        icon: "bot",
         keywords: ["pet", "companion", "desktop", "cards", "桌宠", "宠物", "桌面", "卡片"],
         // Listed everywhere; phones and browsers say "Desktop only" (wave22-p3).
         anchors: [],
@@ -837,7 +841,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         id: "permissions",
         labelKey: "settings.page.permissions",
         descriptionKey: "settings.page.permissionsDesc",
-        icon: "shield-check",
+        icon: "shield",
         keywords: ["permission", "approval", "rules", "allow", "deny", "full access", "openbitfun", "权限", "审批", "规则", "允许", "拒绝", "完全访问"],
         anchors: [],
       },
@@ -856,7 +860,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         id: "session-memory",
         labelKey: "settings.page.sessionMemory",
         descriptionKey: "settings.page.sessionMemoryDesc",
-        icon: "brain",
+        icon: "sparkles",
         keywords: ["session", "memory", "title", "remember", "recall", "task model", "commit message", "会话", "记忆", "标题", "任务模型", "提交信息"],
         anchors: [
           { id: "session", labelKey: "settings.section.session" },
@@ -891,7 +895,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         id: "workspace",
         labelKey: "settings.page.workspace",
         descriptionKey: "settings.page.workspaceDesc",
-        icon: "folder-git-2",
+        icon: "git-branch",
         keywords: ["workspace", "git", "worktree", "isolation", "branch", "search", "commit", "工作区", "分支", "隔离", "搜索", "提交"],
         anchors: [
           { id: "workspace", labelKey: "settings.section.workspace" },
@@ -922,7 +926,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         id: "desktop-control",
         labelKey: "settings.page.desktopControl",
         descriptionKey: "settings.page.desktopControlDesc",
-        icon: "mouse-pointer-click",
+        icon: "monitor",
         keywords: ["computer use", "browser", "desktop", "chrome", "HTTP", "token", "桌面控制", "浏览器", "接管"],
         anchors: [{ id: "external-control", labelKey: "externalControl.title" }],
       },
@@ -930,7 +934,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         id: "external-import",
         labelKey: "settings.page.externalImport",
         descriptionKey: "settings.page.externalImportDesc",
-        icon: "file-input",
+        icon: "download",
         keywords: ["external import", "opencode", "claude code", "codex", "外部导入", "导入", "迁移"],
         anchors: [],
       },
@@ -938,7 +942,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         id: "usage",
         labelKey: "settings.page.usage",
         descriptionKey: "settings.page.usageDesc",
-        icon: "chart-no-axes-combined",
+        icon: "bar-chart",
         keywords: ["usage", "tokens", "cost", "statistics", "用量", "统计", "费用", "消耗"],
         anchors: [],
       },
@@ -956,7 +960,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         id: "archived",
         labelKey: "settings.page.archived",
         descriptionKey: "settings.page.archivedDesc",
-        icon: "archive",
+        icon: "folder",
         keywords: ["archived", "archive", "restore", "session", "归档", "恢复", "历史会话"],
         anchors: [],
       },
@@ -964,7 +968,7 @@ export const SETTINGS_PAGE_GROUPS: readonly SettingsPageGroup[] = [
         id: "diagnostics",
         labelKey: "settings.page.diagnostics",
         descriptionKey: "settings.page.diagnosticsDesc",
-        icon: "stethoscope",
+        icon: "activity",
         keywords: ["log", "diagnostics", "debug", "export", "日志", "诊断", "调试", "导出"],
         anchors: [],
       },
@@ -1569,7 +1573,6 @@ const SETTINGS_LIST_WIDTH = layout.navMediumWidth;
 // ConfigPageLayout uses the content panel, not the application window, as its container.
 const SETTINGS_FORM_STACK_WIDTH = 560;
 const SETTINGS_FIELD_WIDTH = designTokens.metrics.menu.width;
-const SETTINGS_SAVE_BUTTON_WIDTH = 64;
 const settingsNavigationMetrics = designTokens.metrics.navigationPanel;
 
 /** The scene's own laid-out width (used to tune list width and gutters at narrow desktop sizes). */
@@ -1808,53 +1811,21 @@ function SettingsSection(props: {
  */
 function RowSaveButton(props: { spec: FieldSpec; dirty: boolean; onPress: () => void }) {
   const spec = props.spec;
-  const active = (): boolean => props.dirty && !fieldSaving(spec);
   return (
-    <View
-      role="button"
-      testID={`${spec.id}-save`}
-      accessibilityLabel={tr("settings.field.saveField", { label: fieldLabel(spec) })}
-      accessibilityState={{ disabled: !active(), busy: fieldSaving(spec) }}
-      disabled={!active()}
-      hitSlop={touchSlop(controlHeight.sm)}
-      onPress={() => {
-        if (active()) props.onPress();
-      }}
-      style={{
-        boxSizing: "border-box",
-        minHeight: compactLayout() ? layout.touchTarget : controlHeight.sm,
-        minWidth: SETTINGS_SAVE_BUTTON_WIDTH,
-        paddingHorizontal: space.md,
-        flexShrink: 0,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: space.xs,
-        borderRadius: radii.md,
-        borderCurve: "continuous",
-        borderWidth: 1,
-        borderColor: props.dirty ? "transparent" : palette().borderSubtle,
-        backgroundColor: props.dirty ? palette().actionPrimaryBg : palette().buttonSecondaryBg,
-        cursor: active() ? "pointer" : "default",
-        userSelect: "none",
-        ...pressTransition(MOTION_DURATION.fast),
-      }}
-      hoverStyle={props.dirty ? { backgroundColor: palette().actionPrimaryHover } : undefined}
-      activeStyle={tactileActiveStyle()}
-      focusVisibleStyle={focusRingStyle()}
-    >
-      <If when={fieldSaving(spec)}>
-        <Spinner size={11} color={props.dirty ? palette().actionPrimaryFg : palette().textMuted} />
-      </If>
-      <Text
-        style={{
-          ...textStyle("caption", { color: props.dirty ? palette().actionPrimaryFg : palette().textMuted }),
-          fontWeight: "600",
-        }}
-      >
-        {tr("settings.field.saveShort")}
-      </Text>
-    </View>
+    <UiTheme.Provider value={componentWorkbenchAppearance()}>
+      <SharedButton
+        variant="field-save"
+        size="sm"
+        touch={compactLayout()}
+        label={tr("settings.field.saveShort")}
+        testID={`${spec.id}-save`}
+        accessibilityLabel={tr("settings.field.saveField", { label: fieldLabel(spec) })}
+        disabled={!props.dirty}
+        loading={fieldSaving(spec)}
+        hitSlop={touchSlop(controlHeight.sm)}
+        onPress={props.onPress}
+      />
+    </UiTheme.Provider>
   );
 }
 
@@ -2433,7 +2404,7 @@ function FieldRow(props: { spec: FieldSpec; first?: boolean; disabled?: boolean;
   const disabled = () => props.disabled || props.unsupported;
   const controlWidth = () => {
     if (spec.kind === "boolean" || (spec.kind === "select" && segmentedFits(spec))) return undefined;
-    if (spec.kind === "text") return SETTINGS_FIELD_WIDTH + SETTINGS_SAVE_BUTTON_WIDTH + space.sm;
+    if (spec.kind === "text") return SETTINGS_FIELD_WIDTH + FIELD_SAVE_MIN_WIDTH + space.sm;
     return SETTINGS_FIELD_WIDTH;
   };
   return (
@@ -2647,94 +2618,13 @@ function SelectableChip(props: {
   );
 }
 
-/** A choice drawn as a list row with a trailing check when it is the current one. */
-function ChoiceRow(props: {
-  label: string;
-  detail?: string;
-  icon?: IconName;
-  selected: boolean;
-  /** The check and label take the warning color (a risky choice). */
-  warning?: boolean;
-  first: boolean;
-  disabled?: boolean;
-  accessibilityLabel: string;
-  onPress: () => void;
-}) {
-  return (
-    <View
-      role="button"
-      accessibilityLabel={props.accessibilityLabel}
-      accessibilityState={{ selected: props.selected, disabled: Boolean(props.disabled) }}
-      onPress={() => {
-        if (!props.disabled) props.onPress();
-      }}
-      style={{
-        position: "relative",
-        minHeight: SETTINGS_ROW_MIN,
-        paddingHorizontal: SETTINGS_ROW_INSET,
-        paddingVertical: props.detail ? space.md : space.xs,
-        ...configInlineRowStyle,
-        gap: space.md,
-        cursor: props.disabled ? undefined : "pointer",
-        userSelect: "none",
-        opacity: props.disabled ? 0.5 : 1,
-        ...paintTransition(MOTION_DURATION.fast),
-      }}
-      hoverStyle={props.disabled ? undefined : { backgroundColor: palette().panelHover }}
-      activeStyle={props.disabled ? undefined : tactileActiveStyle(0.985)}
-      focusVisibleStyle={focusRingStyle()}
-    >
-      <If when={!props.first}>
-        <RowSeparator edge="top" inset={props.icon ? 44 : SETTINGS_ROW_INSET} />
-      </If>
-      {/* Glyph and check sit on the label line; the detail hangs under the label. */}
-      <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "flex-start", gap: space.md }}>
-        <If when={props.icon ?? ""}>
-          {icon => (
-            <View style={{ height: settingsRowLabelLineHeight(), flexShrink: 0, justifyContent: "center" }}>
-              <Icon
-                name={icon() as IconName}
-                size={16}
-                color={props.selected && props.warning ? stateColor("needs_you") : palette().textMuted}
-              />
-            </View>
-          )}
-        </If>
-        <View style={{ flex: 1, minWidth: 0, gap: space.hair }}>
-          <Text
-            style={{
-              ...textStyle("body", {
-                color: props.selected && props.warning ? stateColor("needs_you") : palette().text,
-              }),
-              fontWeight: props.selected ? "500" : "400",
-            }}
-          >
-            {props.label}
-          </Text>
-          <If when={props.detail ?? ""}>
-            {detail => (
-              <Text style={textStyle("caption")}>
-                {detail()}
-              </Text>
-            )}
-          </If>
-        </View>
-        <View style={{ width: 16, height: settingsRowLabelLineHeight(), alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-          <If when={props.selected}>
-            <Icon name="check" size={14} color={props.warning ? stateColor("needs_you") : palette().accent} />
-          </If>
-        </View>
-      </View>
-    </View>
-  );
-}
-
 /** Line height of a settings row's label (`body`); glyphs and the check centre on it. */
 function settingsRowLabelLineHeight(): number {
   return textStyle("body").lineHeight as number;
 }
 
 function PermissionsSection() {
+  cleanup(cancelFullAccess);
   useDeviceScopedLoad("permissions", ensurePermissions, () => {
     void loadPermissions();
   });
@@ -2754,34 +2644,31 @@ function PermissionsSection() {
           notice={permissionsNotice()}
           onDismissNotice={() => permissionsNotice.set("")}
         >
-          <ConfigRow label={tr("settings.permissions.defaultMode")}
-            description={permissionMode() === null ? undefined : modeHint(permissionMode()!)}
-            controlWidth={settingsCompact() ? undefined : SETTINGS_FIELD_WIDTH} controlAlign="stretch">
-            <SelectDropdown<PermissionMode> size="sm" align="end" fullWidth testID="settings-permission-mode"
-              accessibilityLabel={tr("settings.permissions.defaultMode")}
-              placeholder={tr("settings.permissions.reading")}
-              value={permissionMode()} disabled={permissionMode() === null || pendingFullAccess()}
-              options={PERMISSION_MODES.map(({ value }) => ({
-                value, label: modeLabel(value), accessibilityLabel: `permission-mode-${value}`,
-              }))}
-              onChange={mode => { if (mode !== permissionMode()) void choosePermissionMode(mode); }}
-            />
-          </ConfigRow>
-          <If when={permissionModeControl() !== null}>
-            <ConfigRow
-              label={permissionModeControl() === true
-                ? tr("settings.permissions.composerSwitchOn")
-                : tr("settings.permissions.composerSwitchOff")}
-              description={tr("settings.permissions.composerSwitchHint")}
-              divider={true}
-            >
-              <ToggleSwitch
-                value={permissionModeControl() === true}
-                accessibilityLabel="permission-mode-control"
-                onChange={next => void setPermissionModeControl(next)}
-              />
-            </ConfigRow>
-          </If>
+          <UiTheme.Provider value={componentAppearance()}>
+            <Each of={PERMISSION_MODES} key={entry => entry.value}>
+              {(entry, index) => <FieldChoiceRow
+                label={modeLabel(entry().value)} description={modeHint(entry().value)}
+                icon={PERMISSION_MODE_META[entry().value].icon}
+                selected={permissionMode() === entry().value} divider={index() > 0}
+                disabled={permissionMode() === null || pendingFullAccess()}
+                accessibilityLabel={`permission-mode-${entry().value}`}
+                onPress={() => { if (permissionMode() !== entry().value) void choosePermissionMode(entry().value); }}
+              />}
+            </Each>
+            <If when={pendingFullAccess()}>
+              <View style={{ position: "relative" }}>
+                <RowSeparator edge="top" />
+                <InlineConfirmBar variant="plain" message={tr("settings.permissions.fullAccessWarning")}
+                  leading={<Icon name="info" size={14} color={palette().textSecondary} />}
+                  cancelTestID="cancel-full-access" confirmTestID="confirm-full-access"
+                  confirmLabel={tr("settings.permissions.allowEverything")}
+                  onCancel={cancelFullAccess} onConfirm={() => void choosePermissionMode("full_access")} />
+              </View>
+            </If>
+          </UiTheme.Provider>
+        </SettingsSection>
+
+        <SettingsSection title={tr("settings.polish.globalRules")} flush={true}>
           <ConfigRow
             label={tr("settings.permissions.globalRulesTitle")}
             description={formatPlural(
@@ -2789,7 +2676,7 @@ function PermissionsSection() {
               "settings.permissions.rulesInForceOne",
               "settings.permissions.rulesInForceOther",
             )}
-            divider={false}
+            divider={permissionModeControl() !== null}
             descriptionTabular={true}
           >
             <Button
@@ -2800,17 +2687,17 @@ function PermissionsSection() {
               onPress={() => beginRulesDraft()}
             />
           </ConfigRow>
+          <If when={permissionModeControl() !== null}>
+            <ConfigRow
+              label={permissionModeControl() === true
+                ? tr("settings.permissions.composerSwitchOn")
+                : tr("settings.permissions.composerSwitchOff")}
+              description={tr("settings.permissions.composerSwitchHint")} divider={false}>
+              <ToggleSwitch value={permissionModeControl() === true} accessibilityLabel="permission-mode-control"
+                onChange={next => void setPermissionModeControl(next)} />
+            </ConfigRow>
+          </If>
         </SettingsSection>
-
-        <UiTheme.Provider value={componentAppearance()}>
-          <ConfirmDialog open={pendingFullAccess()} type="danger" title={modeLabel("full_access")}
-            message={tr("settings.permissions.fullAccessWarning")}
-            cancelText={tr("common.cancel")} cancelTestID="cancel-full-access"
-            confirmText={tr("settings.permissions.allowEverything")} confirmTestID="confirm-full-access"
-            onOpenChange={open => { if (!open) cancelFullAccess(); }}
-            onConfirm={() => choosePermissionMode("full_access")}
-          />
-        </UiTheme.Provider>
 
         <ModalDialog
           open={rulesModalOpen()}
@@ -4306,17 +4193,24 @@ function UsageSection() {
   };
   const distributionPeak = (): number =>
     usageVisibleRows().rows.reduce((max, row) => Math.max(max, row.tokens), 0);
+  const activitySpan = () => {
+    const activity = usageActivity();
+    return activity?.startDate && activity.endDate
+      ? activity.startDate + " – " + activity.endDate
+      : tr("settings.usage.lastSixMonths");
+  };
 
   return (
     <View style={{ gap: layout.sectionGap }}>
       <If when={usageActivityLoading() || usageActivity() || (!usageUnsupported() && usageActivityNotice())}>
         <ConfigSection
-          title={tr("settings.usage.activityHeading")}
+          title={tr("settings.usage.activityHeading", { span: activitySpan() })}
           bodyPadding={space.lg}
           bodyStyle={{ gap: space.md }}
           extra={
             <If when={Boolean(usageActivity())}>
               <Text
+                tooltip={usageActivity()?.timeZone ? tr("settings.usage.activityPeriod", { zone: usageActivity()!.timeZone }) : undefined}
                 style={{
                   ...textStyle("caption", {
                     color: hoveredActivityDay() ? palette().text : palette().textMuted,
@@ -4330,16 +4224,14 @@ function UsageSection() {
                       date: hoveredActivityDay()!.key,
                       tokens: formatTokens(hoveredActivityDay()!.tokens) || "0",
                     })
-                  : usageActivity()?.timeZone
-                    ? tr("settings.usage.activityPeriod", { zone: usageActivity()!.timeZone })
-                    : tr("settings.usage.lastSixMonths")}
+                  : tr("settings.usage.hoverToInspect")}
               </Text>
             </If>
           }
         >
           <If when={usageActivityLoading() && !usageActivity()}><UsageLoadingLine /></If>
           <If when={usageActivity()}>
-            {activity => <UsageCalendar activity={activity()} label="usage-activity-heatmap" onHoverDay={hoveredActivityDay.set} />}
+            {activity => <UsageCalendar compact activity={activity()} label="usage-activity-heatmap" onHoverDay={hoveredActivityDay.set} />}
           </If>
           <If when={usageActivity()}>
             <View
@@ -4360,22 +4252,9 @@ function UsageSection() {
                     ? tr("settings.usage.heatmapCaptionLight")
                     : tr("settings.usage.heatmapCaptionDark")}
               </Text>
-              <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0, gap: space.xs }}>
-                <Text style={textStyle("micro")}>{tr("common.less")}</Text>
-                <Each of={[0, 1, 2, 3, 4]} key={lvl => String(lvl)}>
-                  {lvl => (
-                    <View
-                      style={{
-                        width: 10,
-                        height: 10,
-                        borderRadius: radii.pill,
-                        backgroundColor: usageCalendarColors()[lvl()],
-                      }}
-                    />
-                  )}
-                </Each>
-                <Text style={textStyle("micro")}>{tr("common.more")}</Text>
-              </View>
+              <UiTheme.Provider value={componentAppearance()}>
+                <CalendarHeatmapLegend compact colors={usageCalendarColors(true)} start={tr("common.less")} end={tr("common.more")} />
+              </UiTheme.Provider>
             </View>
           </If>
           <If when={usageActivityNotice()}>
@@ -6739,8 +6618,7 @@ function PoolRow(props: { pool: () => ModelPool; first: boolean }) {
 
 function LanguageRow() {
   return (
-    <SettingsRow label={tr("settings.language.title")} first={true}
-      controlWidth={settingsCompact() ? undefined : SETTINGS_FIELD_WIDTH}>
+    <SettingsRow label={tr("settings.language.title")} first={true}>
       <SelectDropdown
         size="sm"
         testID="app-language-select"
@@ -7182,7 +7060,7 @@ function MemorySettingsSection() {
   const advanced = memoryProcessingOpen;
   const menuOpen = signal(false);
   const confirm = signal<"settings" | "memories" | null>(null);
-  let menuAnchor: ViewRef | null = null;
+  const menuAnchor = signal<ViewRef | null>(null);
   effect(() => {
     deviceContext();
     untracked(() => { menuOpen.set(false); confirm.set(null); setSectionNotice("memory", ""); });
@@ -7232,12 +7110,12 @@ function MemorySettingsSection() {
         {field => <FieldRow spec={field()} disabled={disabled()} />}
       </Each>
       <SettingsRow label={tr("settings.memory.actions")} description={tr("settings.memory.actionsDesc")}>
-        <View ref={node => { menuAnchor = node; }}>
+        <View ref={menuAnchor.set}>
           <Button label={tr("common.manage")} variant="outline" size="sm" trailingIcon="chevron-down"
             accessibilityLabel="memory-manage" loading={memoryActionBusy() !== null && memoryActionBusy() !== "enabled"}
             disabled={actionsDisabled()} onPress={() => menuOpen.set(!menuOpen())} />
         </View>
-        <DropdownMenu open={menuOpen()} anchor={menuAnchor} align="end" onClose={() => menuOpen.set(false)} items={[
+        <DropdownMenu open={menuOpen()} anchor={menuAnchor()} align="end" onClose={() => menuOpen.set(false)} items={[
           { id: "memory-open-folder",
             label: !isDeviceOnThisMachine() ? tr("settings.memory.browseFolder") : tr("settings.memory.openFolder"),
             icon: "folder-open",
@@ -10092,7 +9970,7 @@ function ExternalControlSection() {
   const origin = signal("");
   const selected = signal<string[]>([]);
   const menuOpen = signal(false);
-  let menuAnchor: ViewRef | null = null;
+  const menuAnchor = signal<ViewRef | null>(null);
   const workspaces = () => settings()?.workspaces ?? [];
   const allSelected = () => workspaces().length > 0 && selected().length === workspaces().length;
   const selectionLabel = () => {
@@ -10157,12 +10035,12 @@ function ExternalControlSection() {
             <TextField size="sm" style={{ width: 220, maxWidth: "100%" }} value={name()} onChange={value => name.set(value)} accessibilityLabel="external-control-name" />
           </SettingsRow>
           <SettingsRow wrap={false} label={tr("externalControl.workspaces")}>
-            <View ref={el => { menuAnchor = el; }} style={{ maxWidth: "100%" }}>
+            <View ref={menuAnchor.set} style={{ maxWidth: "100%" }}>
               <Button label={selectionLabel()} variant="outline" size="sm" trailingIcon="chevron-down"
                 accessibilityLabel="external-control-workspaces" disabled={busy() || !workspaces().length}
                 onPress={() => menuOpen.set(!menuOpen())} />
             </View>
-            <DropdownMenu open={menuOpen()} anchor={menuAnchor} align="end" onClose={() => menuOpen.set(false)}
+            <DropdownMenu open={menuOpen()} anchor={menuAnchor()} align="end" onClose={() => menuOpen.set(false)}
               items={[
                 {
                   id: "all", label: tr("shell.menu.selectAll"), active: allSelected(), keepOpenOnSelect: true,

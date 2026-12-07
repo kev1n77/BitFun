@@ -27,6 +27,21 @@ test("confirmation runs the pending action and dismisses the dialog", async () =
   await app.waitFor("text:Workspace removed");
 });
 
+test("the native action menu stays near its trigger and confirms in place", async () => {
+  const app = await openSpecimen("DropdownMenu");
+  const trigger = app.layout("Workspace actions");
+  expect(trigger).not.toBeNull();
+  await app.press("Workspace actions");
+  await app.waitFor("role:menuitem[Rename]");
+  const firstRow = app.layout("role:menuitem[Rename]");
+  expect(firstRow).not.toBeNull();
+  expect(Math.abs(firstRow!.x - trigger!.x)).toBeLessThan(32);
+  await app.press("role:menuitem[Remove workspace]");
+  await app.waitFor("remove-inline-confirm");
+  await app.press("remove-confirm");
+  await app.waitFor("text:Workspace removed");
+});
+
 test("the mobile select opens a choice sheet and updates the selected item", async () => {
   const app = await openSpecimen("MobileSelect", 430);
   await app.press("id:demo-mobile-select");

@@ -30,7 +30,7 @@ import { CaptionActionStrip, SceneAtWindowTop, SceneCaptionInset, SceneLeadingNa
 import { backendConnection, fleetActive, fleetDeviceContext, invokeCommand } from "../bridge";
 import { errorMessageOf } from "../backendConnection";
 import { bindPickerNavigation } from "../ui/pickerNavigation";
-import { WelcomeGreeting } from "../../../../design-system/packages/nsh-ui/src/welcome";
+import { ConversationGreeting, WelcomeGreeting } from "../../../../design-system/packages/nsh-ui/src/welcome";
 import { bindShortcutById } from "../shortcutsStore";
 import { captureSessionDraft, primaryComposerDraft, secondaryComposerDraft, stageComposerChange, type ComposerDraft, type ComposerDraftTarget } from "../composerDraftStore";
 import {
@@ -503,7 +503,7 @@ import { filterModelPickerCatalog, findModelPickerMatches, modelPickerCatalog, m
 import { composerReferenceDisplayText, mergeSessionReferences, sessionReferenceKey, type SessionReferenceCandidate,
   type SessionReferenceDraft } from "../sessionReferences";
 import { openImageLightboxFromRef } from "../ui/ImageLightbox";
-import { AssistantAvatar, OpenBitFunLogoMark } from "../ui/studio";
+import { AssistantAvatar } from "../ui/studio";
 import { boardOwnerForPane, requestedBoardReview, openSessionDiagram, openSessionReview, openSessionWhiteboard, chatBoardReview } from "../sessionWhiteboard";
 import { MERMAID_MARKDOWN_EXTENSIONS, renderMarkdownDiagram } from "../ui/markdownEditor";
 import { externalSessionSourceLabel } from "../externalSession";
@@ -1872,6 +1872,7 @@ function headerTitle(): string {
   return row?.title || activeWorkspace()?.name || tr("sessions.newConversation");
 }
 
+
 const desktopWelcome = () => !compactLayout() && !activeSessionId();
 
 function ThreadMenuTrigger() {
@@ -2284,7 +2285,7 @@ const copiedBlock = signal("");
 const flowMetadata = designTokens.metrics.flowChat;
 
 
-function CopyChip(props: { partKey: string; text: string; iconOnly?: boolean }) {
+function CopyChip(props: { partKey: string; text: string }) {
   const copied = computed(() => copiedBlock() === props.partKey);
   let copyTimer: ReturnType<typeof setTimeout> | null = null;
   cleanup(() => {
@@ -2303,59 +2304,16 @@ function CopyChip(props: { partKey: string; text: string; iconOnly?: boolean }) 
       }, 1500);
     });
   };
-  if (props.iconOnly) {
-    return (
-      <IconButton
-        icon={copied() ? "check" : "copy"}
-        boxSize={flowMetadata.metadataActionSize}
-        iconSize={flowMetadata.metadataIconSize}
-        iconColor={copied() ? palette().success : palette().textMuted}
-        accessibilityLabel={`copy-user-message-${props.partKey}`}
-        tooltip={copied() ? tr("common.copied") : tr("common.copy")}
-        onPress={copy}
-      />
-    );
-  }
   return (
-    <View
-      role="button"
+    <IconButton
+      icon={copied() ? "check" : "copy"}
+      boxSize={flowMetadata.metadataActionSize}
+      iconSize={flowMetadata.metadataIconSize}
+      iconColor={copied() ? palette().success : palette().textMuted}
+      accessibilityLabel={`copy-user-message-${props.partKey}`}
+      tooltip={copied() ? tr("common.copied") : tr("common.copy")}
       onPress={copy}
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        flexShrink: 0,
-        minWidth: compactLayout() ? layout.touchTarget : undefined,
-        minHeight: compactLayout() ? layout.touchTarget : undefined,
-        gap: space.xs,
-        paddingHorizontal: compactLayout() ? space.sm : space.chip,
-        paddingVertical: space.hair,
-        borderRadius: radii.xs,
-        borderCurve: "continuous",
-        cursor: "pointer",
-        userSelect: "none",
-        ...pressTransition(MOTION_DURATION.fast),
-      }}
-      hoverStyle={{ backgroundColor: palette().surfaceSubtle }}
-      activeStyle={tactileActiveStyle(0.97)}
-      focusVisibleStyle={focusRingStyle()}
-    >
-      <Icon
-        name={copied() ? "check" : "copy"}
-        size={12}
-        color={copied() ? palette().success : palette().textMuted}
-      />
-      <Text
-        style={{
-          color: copied() ? palette().success : palette().textMuted,
-          fontSize: textSize(12),
-          lineHeight: textLineHeight(12, 1.3),
-          fontWeight: "500",
-        }}
-      >
-        {copied() ? tr("common.copied") : tr("common.copy")}
-      </Text>
-    </View>
+    />
   );
 }
 
@@ -2696,7 +2654,7 @@ function UserBubble(props: {
             {stamp => <Text style={{ ...textStyle("caption", { tabular: true }), marginRight: space.xs }}>{stamp()}</Text>}
           </If>
           <If when={props.showCopy !== false}>
-            <CopyChip partKey={props.partKey} text={composerReferenceDisplayText(props.referenceDraft, props.text)} iconOnly={true} />
+            <CopyChip partKey={props.partKey} text={composerReferenceDisplayText(props.referenceDraft, props.text)} />
           </If>
           <If when={props.historyAction ? props.turnId : ""}>
             {turnId => (
@@ -3988,7 +3946,7 @@ function TurnFailureNotice(props: { turn: unknown; failure: TurnFailure; pane?: 
       testID={`${isSecondary ? "secondary-" : ""}turn-notice-${turnKeyOf(props.turn)}`}
       detailsLabel={showDetails() ? tr("common.details") : undefined}
       facts={facts()} diagnostic={props.failure.message}
-      diagnosticAction={<CopyChip iconOnly partKey={`failure-${isSecondary ? "sec-" : ""}${turnKeyOf(props.turn)}`} text={raw()} />}>
+      diagnosticAction={<CopyChip partKey={`failure-${isSecondary ? "sec-" : ""}${turnKeyOf(props.turn)}`} text={raw()} />}>
       <If when={guidance()?.constraint}>
         {constraint => <Text style={textStyle("caption")}>{constraint()}</Text>}
       </If>
@@ -4115,31 +4073,20 @@ function WelcomeStudio(props: {
       width={props.width}
       maxWidth={showAssistant() ? 640 : 520}
     >
-      <If when={showAssistant()} else={
-        <View style={{ alignItems: "center", gap: space.lg }}>
-          <OpenBitFunLogoMark size={narrow() ? 48 : 64} color={palette().text} />
-          <Text
-            style={{
-              color: props.loading ? palette().textMuted : palette().text,
-              fontSize: textSize(narrow() ? 18 : 22),
-              lineHeight: textLineHeight(narrow() ? 18 : 22, 1.28),
-              fontWeight: "600",
-              letterSpacing: textTracking(narrow() ? 18 : 22),
-              textAlign: "center",
-            }}
-          >
-            {tr(props.loading ? "common.loading" : "sessions.welcomeTitle")}
-          </Text>
-        </View>
-      }>
-        <View style={{ flexDirection: "row", alignItems: "center", alignSelf: narrow() ? "stretch" : "center",
-          gap: narrow() ? space.md : space.lg, minWidth: 0, maxWidth: "100%", transform: [{ translateY: space.sm }] }}>
-          <AssistantAvatar size={narrow() ? 40 : 56} />
-          <Text role="header" testID={props.greetingTestID ?? "assistant-welcome-greeting"} style={{ ...textStyle("welcome"), flexShrink: 1, minWidth: 0 }}>
-            {props.loading ? tr("common.loading") : greeting()}
-          </Text>
-        </View>
-      </If>
+      <ConversationGreeting
+        title={props.loading ? tr("common.loading") : showAssistant() ? greeting() : tr("sessions.welcomeTitle")}
+        loading={props.loading}
+        narrow={narrow()}
+        avatar={showAssistant() ? <AssistantAvatar size={narrow() ? 40 : 56} /> : undefined}
+        markColor={palette().text}
+        titleTestID={props.greetingTestID ?? "assistant-welcome-greeting"}
+        titleStyle={showAssistant() ? textStyle("welcome") : {
+          color: props.loading ? palette().textMuted : palette().text,
+          fontSize: textSize(narrow() ? 18 : 22),
+          lineHeight: textLineHeight(narrow() ? 18 : 22, 1.28),
+          letterSpacing: textTracking(narrow() ? 18 : 22),
+        }}
+      />
     </SessionEmptyFrame>
   );
 }
@@ -5073,7 +5020,7 @@ function SessionTranscriptList(props: SessionTranscriptListProps) {
       } else if (currentStage === "loading-shown") {
         const staysWelcome = Boolean(untracked(() => props.empty?.())) && Boolean(props.emptyView);
         if (staysWelcome) {
-          // Blank session confirmed: keep WelcomeStudio anchored at identical bounds
+          // Blank session confirmed: keep the welcome view anchored at identical bounds
           // and let its caption switch calmly from "Loading..." to the welcome title.
           stage.set("settled");
         } else if (fadeInRaf !== null) {
@@ -5557,7 +5504,7 @@ function Transcript() {
         <If when={desktopWelcome()} else={<ConversationWelcome loading={loading()} />}>
           <DesktopWelcome />
         </If>
-            )}
+      )}
       notice={transcriptNotice}
       noticeAccessibilityLabel="transcript-host-update"
       loadEarlierAccessibilityLabel="load-earlier-turns"
@@ -7248,6 +7195,7 @@ function ComposerAttachmentStrip(props: {
                   <View
                     ref={el => { thumbRef = el; }}
                     role="button"
+                    testID={`${prefix}attachment-image-preview`}
                     accessibilityLabel={`${prefix}attachment-preview-${entry().id}`}
                     onPress={() => void openImageLightboxFromRef({ src: () => src(), title: entry().name }, thumbRef)}
                     style={{

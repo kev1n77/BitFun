@@ -5,13 +5,13 @@ import { currentLocale, tr } from "../i18n";
 import { componentAppearance, palette, radii, space, textStyle } from "../theme";
 import { DesignSystemProvider } from "../../../../design-system/packages/nsh-ui/src/appearance";
 import { CalendarCell, CalendarGrid } from "../../../../design-system/packages/nsh-ui/src/calendar";
+import { calendarDateKey, calendarDayAt, calendarPeriod, calendarViews as views, moveCalendarPeriod,
+  type CalendarView } from "../../../../design-system/packages/nsh-ui/src/calendarPeriod";
 import { figurePaint } from "./figurePaint";
 import type { FigureWidget } from "./figurePreviewDocument";
 import { SelectDropdown } from "./overlays";
 import { focusRingStyle, IconButton } from "./primitives";
 
-const views = ["day", "week", "month"] as const;
-type CalendarView = (typeof views)[number];
 type CalendarData = FigureWidget<"calendar">["data"];
 type FigureEvent = CalendarData["events"][number];
 interface AgendaEntry {
@@ -31,34 +31,8 @@ function minutes(time: string): number {
   return Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 }
 
-function dateKey(date: Date): string {
-  return [
-    String(date.getFullYear()).padStart(4, "0"),
-    String(date.getMonth() + 1).padStart(2, "0"),
-    String(date.getDate()).padStart(2, "0"),
-  ].join("-");
-}
-
 function currentView(value: string, fallback: CalendarView): CalendarView {
   return views.find(view => view === value) ?? fallback;
-}
-
-function dayAt(date: Date, offset: number): Date {
-  const next = new Date(date);
-  next.setDate(next.getDate() + offset);
-  return next;
-}
-
-function calendarPeriod(value: string, fallback: string, view: CalendarView, weekStartsOnSunday: boolean) {
-  const base = new Date(value + "T12:00");
-  const start = /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(base.getTime()) && dateKey(base) === value
-    ? base : new Date(fallback + "T12:00");
-  if (view === "week") start.setDate(start.getDate() - ((start.getDay() + (weekStartsOnSunday ? 0 : 6)) % 7));
-  if (view !== "month") return { start, days: view === "day" ? 1 : 7 };
-  start.setDate(1);
-  const end = new Date(start);
-  end.setMonth(start.getMonth() + 1, 0);
-  return { start, days: end.getDate() };
 }
 
 function eventLabel(event: FigureEvent) {
@@ -89,16 +63,13 @@ export function FigureCalendar(props: { figure: FigureWidget<"calendar">; showCa
   const selected = () => selection().event ? data().events[Number(selection().event)] : undefined;
 
   function move(step: number) {
-    const { start, days } = period();
-    const next = dayAt(start, timed() ? step * days : 0);
-    if (!timed()) next.setMonth(next.getMonth() + step);
-    update({ date: dateKey(next), event: "" });
+    update({ date: moveCalendarPeriod(period(), view(), step), event: "" });
   }
 
   const days = computed(() => {
     const { start, days } = period();
-    const dates = Array.from({ length: days }, (_, offset) => dayAt(start, offset));
-    const byDate = new Map(dates.map(date => [dateKey(date), { date, items: [] as AgendaEntry[] }]));
+    const dates = Array.from({ length: days }, (_, offset) => calendarDayAt(start, offset));
+    const byDate = new Map(dates.map(date => [calendarDateKey(date), { date, items: [] as AgendaEntry[] }]));
     data().events.forEach((event, index) => {
       const day = byDate.get(event.date ?? data().date);
       const begin = Math.max(from(), minutes(event.start));

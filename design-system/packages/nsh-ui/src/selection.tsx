@@ -1,6 +1,7 @@
-import { View, type JSX, type StyleProp, type TextStyle, type ViewStyle } from "nsh";
+import { Text, View, type JSX, type StyleProp, type TextStyle, type ViewRef, type ViewStyle } from "nsh";
 import { Button as NativeButton, Collapsible, Radio, RadioGroup } from "nsh/base";
-import { Glyph, sizeToken, space, TextLabel, token, useAppearance } from "./appearance";
+import { focusPaint, Glyph, sizeToken, space, TextLabel, textRecipe, token, useAppearance, type GlyphArtwork } from "./appearance";
+import { pressTransition } from "./motion";
 
 export interface RadioOption<T extends string> {
   value: T;
@@ -58,23 +59,44 @@ export function Disclosure(props: {
   );
 }
 
-export function KeyHint(props: { label: string; style?: StyleProp<ViewStyle> }) {
+export function KeyHint(props: { label: string; outlined?: boolean; style?: StyleProp<ViewStyle>; labelStyle?: StyleProp<TextStyle> }) {
   const fontSize = () => {
-    const base = sizeToken("type.micro.fontSize");
+    const base = props.outlined ? 11 : sizeToken("type.micro.fontSize");
     return useAppearance().scaleText?.(base) ?? base;
   };
   return (
     <View style={[{
       alignItems: "center", justifyContent: "center", flexShrink: 0,
-      paddingHorizontal: space(1), paddingVertical: space(1) / 2,
+      paddingHorizontal: space(1), paddingVertical: props.outlined ? 1 : space(1) / 2,
       borderRadius: sizeToken("radius.xs"), borderCurve: "continuous", backgroundColor: token("color.keyHint.background"),
+      borderWidth: props.outlined ? 1 : undefined, borderColor: props.outlined ? token("color.border.default") : undefined,
     }, props.style]}>
-      <TextLabel size={fontSize()} lineHeight={fontSize() * sizeToken("type.modifier.leading.none.lineHeight")}
-        weight={String(sizeToken("type.micro.fontWeight")) as TextStyle["fontWeight"]}
-        style={{ color: token("color.keyHint.content"), numberOfLines: 1,
-          letterSpacing: fontSize() * sizeToken("type.micro.letterSpacing") }}>{props.label}</TextLabel>
+      <TextLabel mono={props.outlined} size={fontSize()} lineHeight={props.outlined ? Math.round(fontSize() * 14 / 11)
+        : fontSize() * sizeToken("type.modifier.leading.none.lineHeight")}
+        weight={props.outlined ? "500" : String(sizeToken("type.micro.fontWeight")) as TextStyle["fontWeight"]}
+        style={[{ color: token("color.keyHint.content"), numberOfLines: 1,
+          fontVariant: props.outlined ? ["tabular-nums"] : undefined,
+          letterSpacing: props.outlined ? undefined : fontSize() * sizeToken("type.micro.letterSpacing") }, props.labelStyle]}>{props.label}</TextLabel>
     </View>
   );
+}
+
+export type StatusDotVariant = "solid" | "ring" | "half";
+
+export function StatusDot(props: { color?: string; size?: number; pulse?: boolean; variant?: StatusDotVariant;
+  accessibilityLabel?: string; testID?: string }) {
+  const size = () => props.size ?? 6;
+  const color = () => props.color ?? token("color.accent.default");
+  const variant = () => props.variant ?? "solid";
+  return <View testID={props.testID} accessibilityLabel={props.accessibilityLabel} style={{
+    boxSizing: "border-box", width: size(), height: size(), flexShrink: 0, overflow: "hidden",
+    borderRadius: sizeToken("radius.pill"), borderWidth: variant() === "solid" ? 0 : 1.5,
+    borderColor: color(), backgroundColor: variant() === "solid" ? color() : "transparent", flexDirection: "row",
+    animationName: props.pulse ? "pulse" : "none", animationDuration: 1600,
+    animationTimingFunction: "ease-in-out", animationIterationCount: props.pulse ? "infinite" : 1,
+  }}>
+    <If when={variant() === "half"}><View style={{ width: "50%", height: "100%", backgroundColor: color() }} /></If>
+  </View>;
 }
 
 export function OptionRow(props: { label: string; selected: boolean; onPress: () => void; style?: StyleProp<ViewStyle>; children: JSX.Element; disabled?: boolean }) {
@@ -89,6 +111,46 @@ export function OptionRow(props: { label: string; selected: boolean; onPress: ()
   );
 }
 
+export function SearchResultRow(props: {
+  label: string;
+  description?: string;
+  icon: GlyphArtwork;
+  stacked?: boolean;
+  selected?: boolean;
+  selectionColor?: string;
+  testID?: string;
+  onPress: () => void;
+  onHover?: () => void;
+  viewRef?: (view: ViewRef | null) => void;
+}) {
+  const selection = () => props.selectionColor ?? token("color.action.neutral.surfaceHover");
+  const stacked = () => props.stacked && Boolean(props.description);
+  const title = () => <Text style={{ ...textRecipe("type.body.md"), color: token("color.content.primary"),
+    flexShrink: 0, maxWidth: stacked() || !props.description ? "100%" : "62%", numberOfLines: 1,
+    textOverflow: "ellipsis" }}>{props.label}</Text>;
+  return <View ref={node => props.viewRef?.(node)} role="option" testID={props.testID} accessibilityLabel={props.label}
+    accessibilityDescription={props.description} accessibilityState={{ selected: props.selected }}
+    onPress={props.onPress} onMouseEnter={props.onHover} hoverStyle={{ backgroundColor: selection() }} focusVisibleStyle={focusPaint()}
+    style={{ flexDirection: "row", alignItems: stacked() ? "flex-start" : "center", gap: space(3),
+      minWidth: 0, minHeight: sizeToken("control.height.md"), paddingHorizontal: space(3), paddingVertical: space(2),
+      borderRadius: sizeToken("radius.md"), borderCurve: "continuous", backgroundColor: props.selected ? selection() : "transparent",
+      cursor: "pointer", ...pressTransition() }}>
+    <View style={{ width: space(4), height: useAppearance().scaleText?.(space(5)) ?? space(5), flexShrink: 0,
+      alignItems: "center", justifyContent: "center" }}>
+      <Glyph paths={props.icon} size={space(4) - 1} tone={props.selected ? "default" : "muted"} />
+    </View>
+    <View style={{ flex: 1, minWidth: 0, flexDirection: stacked() ? "column" : "row",
+      alignItems: stacked() ? "stretch" : "baseline", gap: stacked() ? sizeToken("border.width.default") * 2 : space(2) }}>
+      {title()}
+      <If when={props.description}>{description => <Text
+        style={{ ...textRecipe("type.label.sm", "type.body.md.lineHeight"), color: token("color.content.muted"),
+          flex: stacked() ? undefined : 1, minWidth: 0, numberOfLines: stacked() ? 2 : 1, textOverflow: "ellipsis" }}>
+        {description()}
+      </Text>}</If>
+    </View>
+  </View>;
+}
+
 type StatusTone = "neutral" | "accent" | "success" | "warning" | "danger" | "info";
 const pill = (name: string) => sizeToken(`control.statusPill.${name}`);
 
@@ -100,12 +162,17 @@ export function StatusPill(props: {
   emphasis?: boolean;
   compact?: boolean;
   shape?: "pill" | "rounded";
+  appearance?: "status" | "badge";
+  surface?: "canvas" | "chrome";
   bordered?: boolean;
   accessibilityLabel?: string;
   labelStyle?: StyleProp<TextStyle>;
   style?: StyleProp<ViewStyle>;
 }) {
   const tone = () => props.tone ?? "neutral";
+  const badge = () => props.appearance === "badge";
+  const chrome = () => props.surface === "chrome";
+  const bordered = () => props.bordered ?? (badge() && tone() !== "neutral" && (tone() !== "accent" || !chrome()));
   const fontSize = () => {
     const base = sizeToken("type.meta.fontSize");
     return useAppearance().scaleText?.(base) ?? base;
@@ -113,6 +180,11 @@ export function StatusPill(props: {
   const color = (part: "content" | "surface" | "border"): string => {
     if (tone() === "neutral") return token({ content: "color.content.secondary", surface: "color.action.neutral.surface", border: "color.border.subtle" }[part]);
     if (tone() === "accent") {
+      if (badge() && chrome()) {
+        return token({ content: "color.focus.ring", surface: "color.selection.surface", border: "color.field.border" }[part]);
+      }
+      const accentSurface = useAppearance().tokens["color.accent.surfaceSubtle"];
+      if (badge() && part === "surface" && typeof accentSurface === "string") return accentSurface;
       if (part === "surface") return `color-mix(in srgb, ${token("color.accent.default")} 12%, transparent)`;
       return token(part === "content" ? "color.accent.default" : "color.accent.borderSubtle");
     }
@@ -121,12 +193,12 @@ export function StatusPill(props: {
   return (
     <View accessibilityLabel={props.accessibilityLabel} accessibilityLiveRegion={props.live ? "polite" : undefined} style={[{
       flexDirection: "row", alignItems: "center", justifyContent: "center", flexShrink: 0, maxWidth: "100%",
-      alignSelf: "flex-start", gap: pill("gap"), borderCurve: "continuous",
+      alignSelf: badge() ? undefined : "flex-start", gap: pill("gap"), borderCurve: "continuous",
       borderRadius: props.shape === "rounded" ? sizeToken(props.compact ? "radius.xs" : "radius.sm") : pill("radius"),
-      paddingHorizontal: pill("paddingInline") - (props.compact ? 1 : 0),
+      paddingHorizontal: badge() ? (props.compact ? space(1) + 1 : space(2) - 1) : pill("paddingInline") - (props.compact ? 1 : 0),
       paddingVertical: pill("paddingBlock") - (props.compact ? 1 : 0),
-      borderWidth: props.bordered ? sizeToken("border.width.default") : 0,
-      borderColor: props.bordered ? color("border") : undefined,
+      borderWidth: bordered() ? sizeToken("border.width.default") : 0,
+      borderColor: bordered() ? color("border") : undefined,
       backgroundColor: color("surface"),
     }, props.style]}>
       <If when={props.leading != null}>

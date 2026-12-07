@@ -27,6 +27,7 @@ import { clearComposer, composerValue, showDevices,
   DEFAULT_USAGE,
   createBackend,
   createDeviceBackend,
+  fixtureUsageActivity,
   openSession,
   openSessionRow,
   openToolScene,
@@ -2649,7 +2650,6 @@ test("settings reads the permission policy and writes the mode back as the deskt
   await app.waitFor("Composer switch on");
 
   // Auto approves through a model: the strategy is what selects it.
-  await app.press("id:settings-permission-mode");
   await app.press("permission-mode-auto");
   const auto = backend.settingsWrites.filter(entry => entry.path === "tool_permissions").pop();
   expect(auto?.value).toMatchObject({
@@ -2659,7 +2659,6 @@ test("settings reads the permission policy and writes the mode back as the deskt
   });
 
   // Full access asks once more before it is applied, and keeps the rules.
-  await app.press("id:settings-permission-mode");
   await app.press("permission-mode-full_access");
   expect(backend.settingsWrites.filter(entry => entry.path === "tool_permissions").length).toBe(1);
   await app.waitFor(
@@ -2769,7 +2768,6 @@ test("approval model roles follow the interface language", async () => {
   const app = await open("./App.tsx", { ...DESKTOP, host: { handlers: backend.handlers } });
   await app.press("Settings");
   await app.press("nav-settings-page-permissions");
-  await app.press("id:settings-permission-mode");
   await app.press("permission-mode-auto");
   for (const [locale, fast, primary] of [
     ["zh-CN", "快速模型", "主模型"],
@@ -2799,7 +2797,6 @@ test("automatic approval picks a model, its fallbacks, and the decision model ke
   await app.waitFor(
     "Choose Auto above to let a model assess tool calls; these settings decide how it does that.",
   );
-  await app.press("id:settings-permission-mode");
   await app.press("permission-mode-auto");
 
   // The workspace's primary role and the configured model are both offered.
@@ -2983,7 +2980,7 @@ test("usage draws the host's totals for the chosen range", async () => {
 });
 
 test("usage draws the fixed six-month activity grid beside the range", async () => {
-  const backend = createBackend();
+  const backend = createBackend({ usageActivity: fixtureUsageActivity(new Date("2026-06-01T00:00:00Z")) });
   const app = await open("./App.tsx", { ...DESKTOP, host: { handlers: backend.handlers } });
 
   await app.press("Settings");
@@ -2991,9 +2988,12 @@ test("usage draws the fixed six-month activity grid beside the range", async () 
   await app.waitFor("Usage");
   // The grid is the host's view model: its total, not a sum of trend buckets.
   await app.waitFor("Each cell is one day; the busiest day is darkest. 4.0K tokens over the window.");
-  expect(app.texts().indexOf("Daily usage over the last six months")).toBeLessThan(
+  const heading = "Activity · 2025-12-01 – 2026-06-01, by day";
+  await app.waitFor(heading);
+  expect(app.texts().indexOf(heading)).toBeLessThan(
     app.texts().indexOf("Selected period"),
   );
+  expect(app.layout("usage-activity-heatmap")?.height).toBe(96);
 
   // One read of the host's day-keyed activity, in this surface's zone.
   const window = backend.usageRequests.find(call => call.command === "get_token_usage_activity");
@@ -3369,6 +3369,19 @@ test("settings carries the input and workspace groups as leaf writes", async () 
 
   await app.press("nav-settings-page-workspace");
   await app.waitFor("Worktree folder");
+  const branchPrefix = "id:worktree-branch-prefix";
+  const saveBranchPrefix = "id:worktree-branch-prefix-save";
+  await app.waitFor(saveBranchPrefix);
+  expect(app.enabled(saveBranchPrefix)).toBe(false);
+  const saveWidth = app.layout(saveBranchPrefix)?.width;
+  await app.clear(branchPrefix);
+  await app.type(branchPrefix, "work/");
+  await app.waitUntil(() => app.enabled(saveBranchPrefix));
+  expect(app.layout(saveBranchPrefix)?.width).toBe(saveWidth);
+  await app.press(saveBranchPrefix);
+  await app.waitUntil(() => !app.enabled(saveBranchPrefix));
+  expect(backend.settingsWrites).toContainEqual({ path: "app.worktrees.branchPrefix", value: "work/" });
+
   await app.press("worktree-auto-delete");
   expect(backend.settingsWrites).toContainEqual({
     path: "app.worktrees.autoDeleteEnabled",

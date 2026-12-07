@@ -1,0 +1,355 @@
+import {
+  Animated, View, cleanup, createAnimatedValue, effect, reduceMotion, signal, untracked,
+  type Align, type AnimatedNode, type CompositeAnimation, type Easing as EasingType,
+  type Placement, type ViewRef, type ViewStyle,
+} from "nsh";
+import { sizeToken } from "./appearance";
+
+/** Standard strong ease-out cubic-bezier tuple for NSH `createMotion` / `Animated`. */
+export const MOTION_EASE_STANDARD_BEZIER: [number, number, number, number] = [0.23, 1, 0.32, 1];
+
+/** Smooth symmetrical cubic-bezier tuple for on-screen moves & morphs. */
+export const MOTION_EASE_SMOOTH_BEZIER: [number, number, number, number] = [0.77, 0, 0.175, 1];
+
+/** iOS-style drawer / sheet deceleration tuple. */
+export const MOTION_EASE_DRAWER_BEZIER: [number, number, number, number] = [0.32, 0.72, 0, 1];
+
+/** Standard decelerating ease-out curve (`--ease-standard`). */
+export const MOTION_EASE_STANDARD = "cubic-bezier(0.23, 1, 0.32, 1)" as const;
+
+/** Smooth symmetrical curve for folds, accordions, and on-screen morphs (`--ease-smooth`). */
+export const MOTION_EASE_SMOOTH = "cubic-bezier(0.77, 0, 0.175, 1)" as const;
+
+/** iOS-like sheet / drawer deceleration curve (`--ease-drawer`). */
+export const MOTION_EASE_DRAWER = "cubic-bezier(0.32, 0.72, 0, 1)" as const;
+
+/** Crisp decelerating exit curve (never `ease-in`; pairs with shorter exit durations). */
+export const MOTION_EASE_EXIT = "cubic-bezier(0.23, 1, 0.32, 1)" as const;
+
+/** Duration (ms) for calm opacity-only transitions under OS Reduce Motion. */
+export const REDUCED_MOTION_FADE_MS = 150;
+
+/**
+ * Reactive system Reduce Motion flag. When enabled, all motion helpers strip
+ * spatial displacement and scaling, keeping state clarity via a calm ~150ms
+ * opacity fade instead of abrupt cuts.
+ */
+export function motionReduced(): boolean {
+  return reduceMotion();
+}
+
+/** Shared duration scale in milliseconds across desktop and mobile surfaces. */
+export const MOTION_DURATION = {
+  instant: 80,
+  fast: 140,
+  reducedFade: REDUCED_MOTION_FADE_MS,
+  popover: 200,
+  menuIn: 240,
+  menuInMobile: 360,
+  menuOut: 170,
+  drawerOut: 220,
+  base: 200,
+  contentSwap: 200,
+  drawerIn: 280,
+  sheetInDesktop: 240,
+  sheetOutDesktop: 160,
+  sheetInMobile: 420,
+  sheetOutMobile: 260,
+  capsuleDesktop: 280,
+  capsuleMobile: 410,
+  lightboxDesktop: 280,
+  lightboxMobile: 420,
+  lightboxOut: 190,
+  staggerStep: 25,
+  toast: 220,
+  slow: 360,
+  loop: 680,
+} as const;
+
+export type PaintTransitionStyle = Pick<
+  ViewStyle,
+  "transitionProperty" | "transitionDuration" | "transitionTimingFunction"
+>;
+
+/**
+ * Paint-only transition style for sweeping rows, inputs, and non-scaling surfaces.
+ * Intentionally excludes `box-shadow` (avoids per-frame shadow repaints).
+ */
+export function paintTransition(
+  ms: number = MOTION_DURATION.fast,
+  easing: ViewStyle["transitionTimingFunction"] = MOTION_EASE_STANDARD,
+): PaintTransitionStyle {
+  return {
+    transitionProperty: "background-color, border-color, color, opacity",
+    transitionDuration: Math.max(0, ms),
+    transitionTimingFunction: easing,
+  };
+}
+
+/**
+ * GPU-friendly transition style for discrete pressable controls (`Button`,
+ * `IconButton`, `PillChip`, `SegmentedTabs`, etc.) pairing color/opacity fades
+ * with tactile `transform` press response (drops `transform` under Reduce Motion).
+ */
+export function pressTransition(
+  ms: number = MOTION_DURATION.fast,
+  easing: ViewStyle["transitionTimingFunction"] = MOTION_EASE_STANDARD,
+): PaintTransitionStyle {
+  if (motionReduced()) {
+    return paintTransition(Math.min(ms, REDUCED_MOTION_FADE_MS), easing);
+  }
+  return {
+    transitionProperty: "transform, background-color, border-color, color, opacity",
+    transitionDuration: Math.max(0, ms),
+    transitionTimingFunction: easing,
+  };
+}
+
+/**
+ * Tactile `:active` press style (`scale(0.97)` by default).
+ * Under Reduce Motion, preserves color/paint feedback without scaling.
+ */
+export function tactileActiveStyle(scale = 0.97, extra?: ViewStyle): ViewStyle {
+  if (motionReduced()) return extra ? { ...extra } : {};
+  return { transform: [{ scale }], ...extra };
+}
+
+/** Keeps an in-tree popup mounted until its native opacity/progress animation finishes. */
+export function createPopupFade(
+  isOpen: () => boolean,
+  enterDuration: number | (() => number) = MOTION_DURATION.base,
+  exitDuration: number | (() => number) = MOTION_DURATION.fast,
+  easing: EasingType = MOTION_EASE_STANDARD_BEZIER,
+) {
+  const present = signal(false);
+  // Closed row menus should not allocate a native animation node until first use.
+  let opacity: ReturnType<typeof createAnimatedValue> | undefined;
+  const fadeValue = () => opacity ??= createAnimatedValue(0);
+  effect(() => {
+    const opening = isOpen();
+    if (opening) present.set(true);
+    else if (!untracked(present)) return;
+    const reduced = motionReduced();
+    const enterMs = typeof enterDuration === "function" ? enterDuration() : enterDuration;
+    const exitMs = typeof exitDuration === "function" ? exitDuration() : exitDuration;
+    const fade = Animated.timing(fadeValue(), {
+      toValue: opening ? 1 : 0,
+      duration: reduced ? REDUCED_MOTION_FADE_MS : opening ? enterMs : exitMs,
+      easing: reduced ? MOTION_EASE_STANDARD_BEZIER : easing,
+    });
+    void fade.start(({ finished }) => {
+      if (finished && !opening && !isOpen()) present.set(false);
+    });
+    return () => fade.stop();
+  });
+  return { present, get opacity() { return fadeValue(); } };
+}
+
+/**
+ * Trigger-anchored menu/select transform derived from a single `0 -> 1 -> 0`
+ * popup progress value so opening and closing trace the exact same corner path
+ * and stay 100% interruptible mid-flight. Returns `undefined` under Reduce Motion.
+ */
+export function popupMenuTransform(
+  progress: AnimatedNode | null | undefined,
+  placement: Placement = "bottom",
+): ViewStyle["transform"] | undefined {
+  if (!progress || motionReduced()) return undefined;
+  const scale = progress.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] });
+  if (placement === "top") {
+    return [
+      { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
+      { scale },
+    ];
+  }
+  if (placement === "left") {
+    return [
+      { translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
+      { scale },
+    ];
+  }
+  if (placement === "right") {
+    return [
+      { translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) },
+      { scale },
+    ];
+  }
+  return [
+    { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) },
+    { scale },
+  ];
+}
+
+/**
+ * Lightweight per-row opacity fade for menu/select rows emerging shortly after
+ * the panel expands (~55% visual progress, 25ms intervals, capped at first 8
+ * rows so long menus stay snappy and never delay pointer clicks).
+ */
+export function createMenuItemStaggerOpacity(
+  index: () => number,
+  open: () => boolean,
+  skip?: () => boolean,
+): () => number | AnimatedNode {
+  let value: ReturnType<typeof createAnimatedValue> | undefined;
+  let startedForOpen = false;
+  const ensure = (initial: number) => (value ??= createAnimatedValue(initial));
+
+  effect(() => {
+    const isOpen = open();
+    const shouldSkip = Boolean(skip?.()) || motionReduced();
+    const idx = untracked(index);
+    if (!isOpen) {
+      startedForOpen = false;
+      return;
+    }
+    if (shouldSkip || idx >= 8) {
+      if (value) value.set(1);
+      startedForOpen = true;
+      return;
+    }
+    if (startedForOpen) return;
+    startedForOpen = true;
+    const node = ensure(0);
+    node.set(0);
+    const delay = 80 + idx * MOTION_DURATION.staggerStep;
+    const anim = Animated.sequence([
+      Animated.delay(delay),
+      Animated.timing(node, {
+        toValue: 1,
+        duration: 110,
+        easing: MOTION_EASE_STANDARD_BEZIER,
+      }),
+    ]);
+    void anim.start();
+    return () => anim.stop();
+  });
+
+  return () => {
+    if (motionReduced() || Boolean(skip?.()) || index() >= 8) return 1;
+    return value ?? 1;
+  };
+}
+
+/**
+ * Shared gliding row highlight pill behind menu / select items.
+ * Tracks hover and keyboard focus via GPU `translateY` (`ease-in-out`) so the
+ * highlight glides fluidly between rows instead of snapping row-by-row.
+ */
+export function SlidingRowHighlight(props: {
+  activeRect: () => { y: number; height: number } | null;
+  backgroundColor: () => string;
+  radius?: number;
+  instant?: boolean;
+}) {
+  const pillY = createAnimatedValue(0);
+  const pillOpacity = createAnimatedValue(0);
+  const pillHeight = signal(0);
+  const pillRef = signal<ViewRef | null>(null);
+  let hadVisible = false;
+  let activeMove: CompositeAnimation | null = null;
+  let activeFade: CompositeAnimation | null = null;
+
+  cleanup(() => {
+    activeMove?.stop();
+    activeFade?.stop();
+  });
+
+  effect(() => {
+    const rect = props.activeRect();
+    const instant = motionReduced() || props.instant;
+    if (!rect || rect.height <= 0) {
+      hadVisible = false;
+      activeFade?.stop();
+      if (instant) {
+        pillOpacity.set(0);
+      } else {
+        activeFade = Animated.timing(pillOpacity, {
+          toValue: 0,
+          duration: 80,
+          easing: MOTION_EASE_STANDARD_BEZIER,
+        });
+        void activeFade.start();
+      }
+      return;
+    }
+
+    if (!hadVisible || instant) {
+      activeMove?.stop();
+      activeFade?.stop();
+      pillY.set(rect.y);
+      pillHeight.set(rect.height);
+      pillOpacity.set(1);
+      hadVisible = true;
+      return;
+    }
+
+    activeMove?.stop();
+    activeMove = Animated.timing(pillY, {
+      toValue: rect.y,
+      duration: 115,
+      easing: MOTION_EASE_SMOOTH_BEZIER,
+    });
+    void activeMove.start();
+
+    if (untracked(pillHeight) !== rect.height) {
+      pillRef()?.animateLayout({
+        type: "easeInEaseOut",
+        duration: 115,
+      });
+      pillHeight.set(rect.height);
+    }
+
+    activeFade?.stop();
+    pillOpacity.set(1);
+  });
+
+  return (
+    <View
+      ref={el => pillRef.set(el)}
+      focusable={false}
+      accessibilityElementsHidden
+      style={{
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        height: pillHeight(),
+        borderRadius: props.radius ?? sizeToken("radius.sm"),
+        borderCurve: "continuous",
+        backgroundColor: props.backgroundColor(),
+        opacity: pillOpacity,
+        transform: [{ translateY: pillY }],
+        pointerEvents: "none",
+        ...paintTransition(115),
+      }}
+    />
+  );
+}
+
+/**
+ * Resolves the trigger-anchored CSS `transformOrigin` for a popover or menu
+ * based on its effective `<Overlay>` `placement` and `align`.
+ */
+export function popoverOrigin(
+  placement: Placement = "bottom",
+  align: Align = "start",
+): string {
+  if (placement === "top") {
+    if (align === "end") return "bottom right";
+    if (align === "center") return "bottom center";
+    return "bottom left";
+  }
+  if (placement === "left") {
+    if (align === "end") return "right bottom";
+    if (align === "start") return "right top";
+    return "right center";
+  }
+  if (placement === "right") {
+    if (align === "end") return "left bottom";
+    if (align === "start") return "left top";
+    return "left center";
+  }
+  if (align === "end") return "top right";
+  if (align === "center") return "top center";
+  return "top left";
+}

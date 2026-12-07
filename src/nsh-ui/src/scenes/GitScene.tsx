@@ -4,6 +4,7 @@ import { ensureWorkspaceWatch, openFileAt } from "../fileStore";
 import { isRemoteWorkspace as isRemoteWorkspaceRecord, joinWorkspacePath } from "../shared/workspaceUtils";
 import { DiffView } from "nsh/base";
 import { DesignSystemProvider } from "../../../../design-system/packages/nsh-ui/src/appearance";
+import { ActionItem } from "../../../../design-system/packages/nsh-ui/src/actions";
 import { TabGroup } from "../../../../design-system/packages/nsh-ui/src/controls";
 import { basename, formatCount, formatPlural, formatRelativeTime } from "../format";
 import { currentLocale, localizeHostError, tr } from "../i18n";
@@ -116,6 +117,7 @@ import { navigateScene, openInAuxPane } from "../state";
 import {
   compactLayout,
   componentAppearance,
+  componentWorkbenchAppearance,
   fontMono,
   layout,
   palette,
@@ -578,62 +580,41 @@ function GitGroupRows<T>(props: {
  * action IconButtons (never nesting interactive controls inside role="button").
  */
 function GitFileRow(props: GitFileRowProps) {
-  const hovered = signal(false);
-  // A virtualized group recycles the row for another file: its hover is not the new file's.
-  effect(() => {
-    void props.rowLabel;
-    hovered.set(false);
-  });
-
   return (
-    <View
-      onMouseEnter={() => hovered.set(true)}
-      onMouseLeave={() => hovered.set(false)}
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: space.sm,
-        paddingLeft: space.sm,
-        paddingRight: space.xs,
-        paddingVertical: space.xs,
-        minHeight: props.touch ? WORKBENCH_TOUCH_MIN : 32,
-        borderRadius: radii.xs,
-        borderCurve: "continuous",
-        backgroundColor: props.selected ? palette().accentSoft : "transparent",
-        ...paintTransition(MOTION_DURATION.fast),
-      }}
-      hoverStyle={{
-        backgroundColor: props.selected ? palette().accentSoft : palette().panelHover,
-      }}
-    >
-      <If when={props.checkPath}>
-        {checkPath => (
-          <RowCheckbox
-            path={checkPath()}
-            label={props.displayPath}
-          />
-        )}
-      </If>
-      <View
-        role="button"
+    <DesignSystemProvider appearance={componentWorkbenchAppearance()}>
+      <ActionItem
+        layout="row"
+        touch={props.touch}
         tooltip={<TooltipBubble text={props.displayPath} />}
-        accessibilityLabel={props.rowLabel}
-        accessibilityState={{ selected: props.selected }}
+        label={props.rowLabel}
+        selected={props.selected}
         onPress={props.onSelect}
-        style={{
-          flex: 1,
-          minWidth: 0,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: space.sm,
-          paddingVertical: space.xs,
-          borderRadius: radii.xs,
-          cursor: "pointer",
-          userSelect: "none",
-          ...paintTransition(MOTION_DURATION.fast),
-        }}
-        activeStyle={{ opacity: 0.88 }}
-        focusVisibleStyle={focusRingStyle()}
+        accessory={
+          <If when={props.checkPath}>
+            {checkPath => <RowCheckbox path={checkPath()} label={props.displayPath} />}
+          </If>
+        }
+        actions={<>
+          <IconButton
+            icon={props.primaryIcon}
+            size={props.touch ? "md" : "xs"}
+            iconSize={props.touch ? undefined : 12}
+            accessibilityLabel={props.primaryLabel}
+            tooltip={props.primaryTooltip}
+            disabled={props.disabled}
+            onPress={props.onPrimaryAction}
+          />
+          <IconButton
+            icon={props.discardIcon ?? "undo"}
+            size={props.touch ? "md" : "xs"}
+            iconSize={props.touch ? undefined : 12}
+            tone="danger"
+            accessibilityLabel={props.discardLabel}
+            tooltip={props.discardTooltip}
+            disabled={props.disabled}
+            onPress={props.onDiscard}
+          />
+        </>}
       >
         <View
           style={{
@@ -686,38 +667,8 @@ function GitFileRow(props: GitFileRowProps) {
             )}
           </If>
         </View>
-      </View>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: space.xs,
-          flexShrink: 0,
-          opacity: props.touch || props.selected || hovered() ? 1 : 0.72,
-          ...paintTransition(MOTION_DURATION.fast),
-        }}
-      >
-        <IconButton
-          icon={props.primaryIcon}
-          size={props.touch ? "md" : "xs"}
-          iconSize={props.touch ? undefined : 12}
-          accessibilityLabel={props.primaryLabel}
-          tooltip={props.primaryTooltip}
-          disabled={props.disabled}
-          onPress={props.onPrimaryAction}
-        />
-        <IconButton
-          icon={props.discardIcon ?? "undo"}
-          size={props.touch ? "md" : "xs"}
-          iconSize={props.touch ? undefined : 12}
-          tone="danger"
-          accessibilityLabel={props.discardLabel}
-          tooltip={props.discardTooltip}
-          disabled={props.disabled}
-          onPress={props.onDiscard}
-        />
-      </View>
-    </View>
+      </ActionItem>
+    </DesignSystemProvider>
   );
 }
 

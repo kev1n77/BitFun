@@ -1,5 +1,5 @@
 import { signal, View, windowSize, type JSX } from "nsh";
-import { componentRegistry, type ComponentMeta } from "@openbitfun/ui/registry";
+import { componentRegistry, type ComponentMeta } from "@openbitfun/nsh-ui/catalog";
 import { Button, Glyph, Select, TabGroup, token } from "@openbitfun/nsh-ui";
 import { getComponentCategoryLabel, getComponentDescription } from "../src/i18n/componentMetadata";
 import type { MessageKey } from "../src/i18n/messages";

@@ -3,7 +3,7 @@ import { signal, View } from "nsh";
 import { ActionCard, ActionItem, ActivityItem, Alert, Avatar, AvatarGroup, Button, Card, CardFooter, Checkbox, Disclosure, Empty,
   Field, FieldGroup, Glyph, IconButton, Input, KeyHint, LauncherButton, Listbox, LoadingState, NumberBadge, NumberInput, PageHeader,
   Radio, SearchField, Select, Spinner, StatusPill, Switch, Textarea, TextLabel, token } from "@openbitfun/nsh-ui";
-import type { ComponentMeta } from "@openbitfun/ui/registry";
+import type { ComponentMeta } from "@openbitfun/nsh-ui/catalog";
 import type { MessageKey } from "../src/i18n/messages";
 import type { LabAppearance, LabTranslate } from "../src/nativeLabContract";
 import imageSample from "./.nsh/lab-mark.png";

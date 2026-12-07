@@ -1,6 +1,7 @@
 import { context, Text, View, type JSX, type StyleProp, type ViewRef, type ViewStyle } from "nsh";
-import { focusPaint, sizeToken, space, textRecipe, token, useAppearance } from "./appearance";
+import { focusPaint, Glyph, sizeToken, space, textRecipe, token, useAppearance, type GlyphArtwork } from "./appearance";
 import { controlPaintTransition } from "./controlPaint";
+import { tactileActiveStyle } from "./motion";
 
 const FieldGroupInset = context(0);
 const FieldControlWidth = context<number | undefined>(undefined);
@@ -43,7 +44,7 @@ export function FormSectionHeader(props: FormSectionHeadingProps) {
           gap: sizeToken("layout.formSection.titleDescriptionGap") }}>
         <If when={props.title}><Text role="header" style={{ ...textRecipe(props.inline ? "type.label.md" : "type.heading.section"),
           color: token(props.inline ? "color.content.secondary" : "color.content.primary") }}>{props.title}</Text></If>
-        <If when={props.description}><Text style={{ ...textRecipe("type.body.sm", "type.formDescription.lineHeight"),
+        <If when={props.description}><Text style={{ ...textRecipe("type.body.sm"),
           color: token("color.content.primary"), maxWidth: 600 }}>{props.description}</Text></If>
       </View>
     </If>
@@ -85,6 +86,52 @@ export function FormSection(props: FormSectionProps) {
           <FieldSurfaceMode.Provider value={props.fieldSurface ?? FieldSurfaceMode()}>{props.children}</FieldSurfaceMode.Provider>
         </FieldControlWidth.Provider>
       </FieldGroupInset.Provider>
+    </View>
+  </View>;
+}
+
+export function FieldChoiceRow(props: {
+  label: string;
+  description?: string;
+  icon?: GlyphArtwork;
+  accessibilityLabel?: string;
+  selected: boolean;
+  disabled?: boolean;
+  divider?: boolean;
+  onPress: () => void;
+}) {
+  const labelStyle = () => textRecipe("type.body.md");
+  const lineHeight = () => labelStyle().lineHeight;
+  const iconSize = () => space(4);
+  return <View role="button" accessibilityLabel={props.accessibilityLabel ?? props.label}
+    accessibilityState={{ selected: props.selected, disabled: props.disabled }}
+    disabled={props.disabled} onPress={props.onPress} focusVisibleStyle={focusPaint(-2)}
+    hoverStyle={props.disabled ? undefined : { backgroundColor: token("color.action.neutral.surfaceHover") }}
+    activeStyle={props.disabled ? undefined : tactileActiveStyle(0.985)}
+    style={{ ...fieldInlineRowStyle, position: "relative", minHeight: space(12),
+      paddingHorizontal: space(4), paddingVertical: props.description ? space(3) : space(1),
+      opacity: props.disabled ? 0.5 : 1, cursor: props.disabled ? undefined : "pointer",
+      userSelect: "none", ...controlPaintTransition() }}>
+    <If when={props.divider}>
+      <View style={{ position: "absolute", top: 0, right: 0, left: space(4) + (props.icon ? iconSize() + space(3) : 0),
+        height: sizeToken("border.width.default"), backgroundColor: token("color.border.subtle"), pointerEvents: "none" }} />
+    </If>
+    <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "flex-start", gap: space(3) }}>
+      <If when={props.icon}>{icon =>
+        <View style={{ height: lineHeight(), flexShrink: 0, justifyContent: "center" }}>
+          <Glyph paths={icon()} size={iconSize()} tone="muted" />
+        </View>
+      }</If>
+      <View style={{ flex: 1, minWidth: 0, gap: sizeToken("border.width.default") * 2 }}>
+        <Text style={{ ...labelStyle(), color: token("color.content.primary"), fontWeight: props.selected ? "500" : "400" }}>{props.label}</Text>
+        <If when={props.description}>{description =>
+          <Text style={{ ...textRecipe("type.label.sm", "type.body.md.lineHeight"),
+            color: token("color.content.muted"), fontWeight: "400" }}>{description()}</Text>
+        }</If>
+      </View>
+      <View style={{ width: iconSize(), height: lineHeight(), alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+        <If when={props.selected}><Glyph paths="check" size={sizeToken("control.icon.sizeSm")} tone="accent" /></If>
+      </View>
     </View>
   </View>;
 }

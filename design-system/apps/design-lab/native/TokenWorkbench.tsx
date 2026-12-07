@@ -1,5 +1,5 @@
 import { computed, effect, host, List, Scroll, signal, View, windowSize, type JSX, type ListRef } from "nsh";
-import { componentRegistry } from "@openbitfun/ui/registry";
+import { componentRegistry } from "@openbitfun/nsh-ui/catalog";
 import { Button, Field, Glyph, OptionRow, Select, StatusPill, TabGroup, TextLabel, token } from "@openbitfun/nsh-ui";
 import { tokenRoute } from "../src/labRouting";
 import { themeDataName, type NativeLabState } from "../src/nativeLabContract";

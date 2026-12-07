@@ -1,6 +1,5 @@
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { libraryIconArtwork } from "../../../apps/design-lab/vite/native-icons.mjs";
 import { readNativeArtwork, vectorArtwork } from "../../../apps/design-lab/vite/native-artwork.mjs";
 import { writeNativeAsset } from "../../../apps/design-lab/vite/native-asset.mjs";
 
@@ -10,7 +9,7 @@ const preview = path.resolve(import.meta.dirname, "../.nsh");
 const check = process.argv.includes("--check");
 const loadingMark = vectorArtwork(await readFile(path.join(brand, "assets/openbitfun-loading-mark.svg"), "utf8"));
 await mkdir(assets, { recursive: true });
-for (const [name, data] of Object.entries({ "icon-catalog": await libraryIconArtwork(), "brand-artwork": await readNativeArtwork(brand), "loading-mark": loadingMark })) {
+for (const [name, data] of Object.entries({ "brand-artwork": await readNativeArtwork(brand), "loading-mark": loadingMark })) {
   const destination = path.join(assets, `${name}.json`);
   const serialized = `${JSON.stringify(data)}\n`;
   if (!check) await writeNativeAsset(destination, serialized);

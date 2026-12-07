@@ -2,11 +2,11 @@ import { expect, open, test } from "nsh/test";
 
 const PREVIEW = "./fixtures/designSystemControls.tsx";
 
-test("shared controls lay out at the main design-system sizes", async () => {
+test("shared controls lay out at the native design-system sizes", async () => {
   const app = await open(PREVIEW, { platform: "windows", width: 840, height: 620 });
   await app.waitFor("id:reference-button");
   expect(app.layout("id:reference-button")?.height).toBe(40);
-  expect(app.layout("id:reference-icon-xs")?.height).toBe(22);
+  expect(app.layout("id:reference-icon-xs")?.height).toBe(24);
   expect(app.layout("id:reference-icon-standard")?.width).toBe(30);
   expect(app.layout("id:reference-field")?.height).toBe(32);
   expect(app.layout("id:reference-clear")?.width).toBe(22);

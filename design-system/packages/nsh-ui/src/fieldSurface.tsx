@@ -16,6 +16,7 @@ export function FieldSurface(props: {
   shape?: "field" | "pill";
   disabled?: boolean;
   invalid?: boolean;
+  focusShadow?: string;
   children?: JSX.Element;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -40,7 +41,7 @@ export function FieldSurface(props: {
     hoverStyle={interactive() ? {
       borderColor: border("borderHover"), backgroundColor: kind() === "field" && !ambient() ? token("color.field.backgroundHover") : background(),
     } : undefined}
-    focusWithinStyle={interactive() ? { borderColor: border("borderActive") } : undefined}>
+    focusWithinStyle={interactive() ? { borderColor: border("borderActive"), boxShadow: props.focusShadow } : undefined}>
     {props.children}
   </View>;
 }

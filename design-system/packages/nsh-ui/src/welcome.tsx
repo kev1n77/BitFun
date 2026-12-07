@@ -1,6 +1,7 @@
-import { effect, lifecycle, reduceMotion, signal, View } from "nsh";
+import { effect, lifecycle, reduceMotion, signal, Text, View, type JSX, type TextStyle } from "nsh";
 import { OpenBitFunMark } from "./brand";
-import { sizeToken, space, TextLabel, token, useAppearance } from "./appearance";
+import { OpenBitFunLogoMark } from "./brandArtwork";
+import { sizeToken, space, TextLabel, textRecipe, token, useAppearance } from "./appearance";
 
 const densityStyles = {
   regular: { mark: 56, heading: "type.heading.welcome" },
@@ -79,4 +80,37 @@ export function WelcomeGreeting(props: {
       </View>
     </View>
   </View>;
+}
+
+/** Greeting shown inside a new or empty conversation. */
+export function ConversationGreeting(props: {
+  title: string;
+  loading?: boolean;
+  narrow?: boolean;
+  avatar?: JSX.Element;
+  markColor?: string;
+  titleStyle?: TextStyle;
+  titleTestID?: string;
+}) {
+  const appearance = useAppearance();
+  const fontSize = () => {
+    const size = props.narrow ? 18 : 22;
+    return appearance.scaleText?.(size) ?? size;
+  };
+  const color = () => token(props.loading ? "color.content.muted" : "color.content.primary");
+
+  return <If when={props.avatar} else={
+    <View style={{ alignItems: "center", gap: space(4) }}>
+      <OpenBitFunLogoMark size={props.narrow ? 48 : 64} color={props.markColor ?? token("color.content.primary")} />
+      <Text style={{ color: color(), fontSize: fontSize(), lineHeight: Math.round(fontSize() * 1.28),
+        fontWeight: "600", textAlign: "center", ...props.titleStyle }}>{props.title}</Text>
+    </View>
+  }>{avatar => (
+    <View style={{ flexDirection: "row", alignItems: "center", alignSelf: props.narrow ? "stretch" : "center",
+      gap: props.narrow ? space(3) : space(4), minWidth: 0, maxWidth: "100%", transform: [{ translateY: space(2) }] }}>
+      {avatar()}
+      <Text role="header" testID={props.titleTestID} style={{ ...textRecipe("type.heading.welcome"),
+        color: color(), flexShrink: 1, minWidth: 0, ...props.titleStyle }}>{props.title}</Text>
+    </View>
+  )}</If>;
 }

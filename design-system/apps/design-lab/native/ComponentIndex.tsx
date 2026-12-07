@@ -1,5 +1,5 @@
 import { computed, effect, List, signal, View, windowSize, type ListRef } from "nsh";
-import { componentRegistry, type ComponentMeta } from "@openbitfun/ui/registry";
+import { componentRegistry, type ComponentMeta } from "@openbitfun/nsh-ui/catalog";
 import { Button, Field, Glyph, IconButton, Link, token } from "@openbitfun/nsh-ui";
 import { getComponentCategoryLabel, getComponentDescription } from "../src/i18n/componentMetadata";
 import { icons, LabText, size, space, type LabNavigationProps } from "./chrome";

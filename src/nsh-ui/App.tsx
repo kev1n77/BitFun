@@ -62,6 +62,7 @@ import { CaptionActionStrip, SceneAtWindowTop, SceneCaptionInset, SceneLeadingNa
 import { ToolbarSeparator } from "./src/ui/Toolbar";
 import { closeActiveWorkbenchTab, moveWorkbenchSelection, trackWorkbenchTabs, workbenchTabCount, WorkbenchTabs } from "./src/ui/workbenchTabs";
 import { UiTheme } from "../../design-system/packages/nsh-ui/src/appearance";
+import { WorkbenchCanvas } from "../../design-system/packages/nsh-ui/src/workbench";
 import { ScrollArea } from "../../design-system/packages/nsh-ui/src/content";
 import { SideDrawer } from "../../design-system/packages/nsh-ui/src/mobile";
 import { NavigationItem, NavigationLabel, NavigationPanel, PillTabs, SplitViewSurface, ToolbarGroup } from "../../design-system/packages/nsh-ui/src/navigation";
@@ -3797,35 +3798,13 @@ function StudioApp() {
         </SurfaceContext.Provider>
       </If>
 
-      {/* The Windows scene rounds into the sidebar and meets the other frame edges. */}
-      <View
+      <WorkbenchCanvas
         testID="shell-canvas"
-        style={{
-          flex: 1,
-          minWidth: 0,
-          minHeight: 0,
-          marginTop: canvasTopInset(),
-          marginRight: canvasEdgeInset(),
-          marginBottom: canvasEdgeInset(),
-          marginLeft: canvasLeftInset(),
-          paddingLeft: compactShell() ? safeArea().left : 0,
-          paddingRight: compactShell() ? safeArea().right : 0,
-          // Reserve room for the entire composer, including its toolbar.
-          paddingBottom: platform.os === "ios" && compactShell() && activeScene() === "sessions"
-            ? keyboardFrame().height
-            : 0,
-          borderTopLeftRadius: floatingCanvas() || joinedWindowsCanvas() ? layout.canvasRadius : 0,
-          borderBottomLeftRadius: floatingCanvas() || joinedWindowsCanvas() ? layout.canvasRadius : 0,
-          borderTopRightRadius: floatingCanvas() ? layout.canvasRadius : 0,
-          borderBottomRightRadius: floatingCanvas() ? layout.canvasRadius : 0,
-          borderCurve: floatingCanvas() ? "continuous" : "circular",
-          borderWidth: canvasFrameWidth(),
-          borderColor: palette().borderSubtle,
-          backgroundColor: palette().canvas,
-          boxShadow: floatingCanvas() || joinedWindowsCanvas() ? palette().shadowSceneEdge : undefined,
-          overflow: "hidden",
-          flexDirection: "column",
-        }}
+        floating={floatingCanvas()} joinsSidebar={joinedWindowsCanvas()}
+        insetTop={canvasTopInset()} insetOutside={canvasEdgeInset()} insetLeading={canvasLeftInset()}
+        paddingLeft={compactShell() ? safeArea().left : 0} paddingRight={compactShell() ? safeArea().right : 0}
+        paddingBottom={platform.os === "ios" && compactShell() && activeScene() === "sessions" ? keyboardFrame().height : 0}
+        radius={layout.canvasRadius} fill={palette().canvas} border={palette().borderSubtle} shadow={palette().shadowSceneEdge}
       >
         <If
           when={!compactShell()}
@@ -3949,7 +3928,7 @@ function StudioApp() {
         <If when={compactShell() && phoneTabScenes().includes(activeScene())}>
           <PhoneTabs />
         </If>
-      </View>
+      </WorkbenchCanvas>
 
       <If when={auxAsSheet()}>
         <AuxPaneSheet />

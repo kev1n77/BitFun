@@ -10,7 +10,9 @@
     "./color-picker": "./src/colorPicker.tsx",
     "./flow-chat": "./src/flowChatEntry.ts",
     "./brand": "./src/brand.tsx",
-    "./registry": "./src/registry.ts"
+    "./calendar-web": "./src/calendarWeb.ts",
+    "./registry": "./src/registry.ts",
+    "./catalog": "./src/catalog.mjs"
   },
   "scripts": {
     "generate:artwork": "node scripts/prepare-artwork.mjs",

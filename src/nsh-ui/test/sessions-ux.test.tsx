@@ -2790,9 +2790,10 @@ test("image attachments render immediately in live bubbles and persist across re
   await app.waitFor("Stop");
 
   await app.paste("composer", { uris: ["file:///tmp/pasted-shot.png"] });
-  const composerHasPreview = () => app.accessibility("id:chat-composer-surface")?.children
-    .some(node => node.label?.startsWith("attachment-preview-")) === true;
-  await app.waitUntil(composerHasPreview);
+  const previewSelector = "id:chat-composer-surface >> id:attachment-image-preview";
+  await app.waitFor(previewSelector);
+  const pastedPreview = app.accessibility(previewSelector)?.label;
+  expect(pastedPreview).toMatch(/^attachment-preview-attachment-drop-\d+$/u);
   expect(app.texts()).not.toContain("pasted-shot.png");
   expect(app.texts().join("\n")).not.toContain("from clipboard");
   expect(app.texts().join("\n")).not.toContain("Attached 1 image");
@@ -2805,7 +2806,7 @@ test("image attachments render immediately in live bubbles and persist across re
   // Edit the queued message: composer gets both the text AND the image thumbnail back.
   await app.press("label:queued-panel >> label:Edit");
   await app.waitUntil(() => composerValue(app) === "Queued follow-up with image");
-  await app.waitUntil(composerHasPreview);
+  await app.waitUntil(() => app.accessibility(previewSelector)?.label === pastedPreview);
 
   // Settle the running turn so we can test live UserBubble image + Edit & Rerun.
   await app.host.send("openbitfun.event", {

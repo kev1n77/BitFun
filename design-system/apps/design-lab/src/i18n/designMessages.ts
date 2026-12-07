@@ -24,6 +24,9 @@ export const designEn = {
   "design.character.robot-20": "Oat",
 
   "design.components": "Components",
+  "components.preview.activityHeatmap": "Activity heatmap",
+  "components.preview.activityLess": "Less",
+  "components.preview.activityMore": "More",
   "design.componentIndex": "Component index",
   "design.foundations": "Foundations",
   "design.brand": "Brand resources",
@@ -35,7 +38,7 @@ export const designEn = {
   /* The line under the brand line, in the same English in every locale: it explains the sentence
      above it (what the blocks are) and what this site is for, in the register the reference
      products use for the same job. */
-  "design.sloganSupport": "Tokens, components, and motion every OpenBitFun surface is assembled from. Neutral by default, connected across surfaces, live in this Lab.",
+  "design.sloganSupport": "Tokens, components, and motion every OpenBitFun surface is assembled from.\nNeutral by default, connected across surfaces, live in this Lab.",
   /* Homepage product picture. The showcase frame repeats the product's own welcome screen, so its
      chrome labels stay English in every locale — the same rule as the brand line above. Sample data
      inside that frame (session and repository names, machine, version, model) is not copy: it lives
@@ -163,6 +166,9 @@ export const designZhCN = {
   "design.character.robot-20": "燕麦",
 
   "design.components": "组件库",
+  "components.preview.activityHeatmap": "活跃度热图",
+  "components.preview.activityLess": "少",
+  "components.preview.activityMore": "多",
   "design.componentIndex": "组件索引",
   "design.foundations": "设计规范",
   "design.brand": "品牌资源",
@@ -170,7 +176,7 @@ export const designZhCN = {
   /* Brand line; kept English in every locale on purpose. See designEn above. */
   "design.slogan": "Neutral, connected, intelligent AI Core Blocks.",
   /* Support line; kept English in every locale on purpose. See designEn above. */
-  "design.sloganSupport": "Tokens, components, and motion every OpenBitFun surface is assembled from. Neutral by default, connected across surfaces, live in this Lab.",
+  "design.sloganSupport": "Tokens, components, and motion every OpenBitFun surface is assembled from.\nNeutral by default, connected across surfaces, live in this Lab.",
   /* Homepage product picture; kept English in every locale on purpose. See designEn above. */
   "design.homePreview.search": "Search",
   "design.homePreview.newSession": "New session",
@@ -292,6 +298,9 @@ export const designZhTW = {
   "design.character.robot-20": "燕麥",
 
   "design.components": "元件庫",
+  "components.preview.activityHeatmap": "活躍度熱圖",
+  "components.preview.activityLess": "少",
+  "components.preview.activityMore": "多",
   "design.componentIndex": "元件索引",
   "design.foundations": "設計規範",
   "design.brand": "品牌資源",
@@ -299,7 +308,7 @@ export const designZhTW = {
   /* Brand line; kept English in every locale on purpose. See designEn above. */
   "design.slogan": "Neutral, connected, intelligent AI Core Blocks.",
   /* Support line; kept English in every locale on purpose. See designEn above. */
-  "design.sloganSupport": "Tokens, components, and motion every OpenBitFun surface is assembled from. Neutral by default, connected across surfaces, live in this Lab.",
+  "design.sloganSupport": "Tokens, components, and motion every OpenBitFun surface is assembled from.\nNeutral by default, connected across surfaces, live in this Lab.",
   /* Homepage product picture; kept English in every locale on purpose. See designEn above. */
   "design.homePreview.search": "Search",
   "design.homePreview.newSession": "New session",

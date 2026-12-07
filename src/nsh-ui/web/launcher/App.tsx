@@ -7,6 +7,7 @@ import { Alert, Dialog, LoadingState } from "../../../../design-system/packages/
 import { Icon } from "../../../../design-system/packages/nsh-ui/src/icon";
 import { ProgressBar } from "../../../../design-system/packages/nsh-ui/src/progress";
 import { designTokens } from "../../src/generated/designTokens";
+import browserSignIn from "../../../../design-system/packages/theme-openbitfun/src/browser-sign-in.json";
 
 type LauncherView = {
   locale: string;
@@ -37,10 +38,10 @@ type ActionName = "email" | "requestCode" | "code" | "verifyCode" | "resend" | "
 type Action = (name: ActionName, value?: string) => void;
 
 function SignInHeader(props: { title: string; description: string }) {
-  return <View style={{ gap: space(2), minWidth: 0, marginBottom: space(3) }}>
+  return <View style={{ gap: space(2), minWidth: 0, marginBottom: 22 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: space(2) + space(1) / 2, marginBottom: space(2) + space(1) / 2 }}>
       <OpenBitFunAppIcon source="/favicon.svg" size={28} style={{ borderRadius: 7 }} />
-      <TextLabel size={15} weight="600">OpenBitFun</TextLabel>
+      <TextLabel size={15} weight="600" style={{ letterSpacing: -0.15 }}>OpenBitFun</TextLabel>
     </View>
     <TextLabel heading={1} size={22} lineHeight={28} weight="600" style={{ letterSpacing: -0.44 }}>{props.title}</TextLabel>
     <TextLabel size={14} lineHeight={21} tone="secondary">{props.description}</TextLabel>
@@ -49,30 +50,35 @@ function SignInHeader(props: { title: string; description: string }) {
 
 function AuthError(props: { message: string }) {
   return <If when={props.message}>
-    {message => <Alert tone="danger" message={message()} testID="launcher-error" />}
+    {message => <Alert tone="danger" message={message()} testID="launcher-error" presentation="inline"
+      style={{ marginBottom: 14 }} />}
   </If>;
 }
 
-const signInFieldStyle = () => ({ minHeight: 40, paddingHorizontal: space(3),
-  backgroundColor: token("color.surface.subtle"), borderColor: token("color.field.border") });
+const signInFieldStyle = { minHeight: 40, paddingHorizontal: 12 };
+const scheme = () => colorScheme() === "dark" ? "dark" : "light";
+const fieldFocusShadow = () => `0 0 0 3px ${browserSignIn[scheme()].focusRing}`;
+const actionStyle = { height: 40, borderRadius: 8 };
 
 function EmailStep(props: { view: LauncherView; send: Action }) {
   const email = signal(props.view.email);
-  return <View accessibilityLabel="controller-email" style={{ gap: space(2) }}>
+  return <View accessibilityLabel="controller-email">
     <SignInHeader title={props.view.labels.signInTitle} description={props.view.labels.signInBody} />
-    <TextLabel size={13} tone="secondary" weight="500">{props.view.labels.emailLabel}</TextLabel>
-    <Field testID="controller-email-input" label={props.view.labels.emailLabel} keyboardType="email-address" autoComplete="email" maxLength={254}
-      autoFocus={!props.view.disclaimerOpen} value={email()} placeholder={props.view.labels.emailPlaceholder}
-      style={signInFieldStyle()}
-      disabled={props.view.busy} onSubmit={() => props.send("requestCode", email())}
-      onChange={value => { email.set(value); props.send("email", value); }} />
-    <TextLabel size={12} tone="muted" style={{ marginTop: space(1), marginBottom: space(1) }}>{props.view.labels.codeNote}</TextLabel>
+    <View style={{ gap: 6, marginBottom: 10 }}>
+      <TextLabel size={13} tone="secondary" weight="500">{props.view.labels.emailLabel}</TextLabel>
+      <Field testID="controller-email-input" label={props.view.labels.emailLabel} keyboardType="email-address" autoComplete="email" maxLength={254}
+        autoFocus={!props.view.disclaimerOpen} value={email()} placeholder={props.view.labels.emailPlaceholder}
+        style={signInFieldStyle} focusShadow={fieldFocusShadow()} inputStyle={{ minHeight: 38, fontSize: 14 }}
+        disabled={props.view.busy} onSubmit={() => props.send("requestCode", email())}
+        onChange={value => { email.set(value); props.send("email", value); }} />
+    </View>
+    <TextLabel size={12} tone="muted" style={{ marginBottom: 14 }}>{props.view.labels.codeNote}</TextLabel>
     <AuthError message={props.view.error} />
     <Button label={props.view.labels.continue} testID="controller-continue" variant="primary"
-      fullWidth pill={false} loading={props.view.busy} onPress={() => props.send("requestCode", email())} />
+      fullWidth pill={false} style={actionStyle} loading={props.view.busy} onPress={() => props.send("requestCode", email())} />
     <If when={props.view.githubAvailable}>
       <Button label={props.view.labels.gitHub} testID="controller-github" variant="secondary" fullWidth pill={false}
-        disabled={props.view.busy} onPress={() => props.send("github")} />
+        style={{ ...actionStyle, marginTop: space(2) }} disabled={props.view.busy} onPress={() => props.send("github")} />
     </If>
   </View>;
 }
@@ -83,7 +89,8 @@ function CodeStep(props: { view: LauncherView; send: Action }) {
     <SignInHeader title={props.view.labels.codeTitle} description={props.view.labels.codeBody} />
     <Field testID="controller-code-input" label={props.view.labels.codeTitle} keyboardType="number-pad" autoComplete="one-time-code"
       autoFocus value={code()} placeholder={"0".repeat(props.view.codeLength)} disabled={props.view.busy}
-      style={signInFieldStyle()} inputStyle={{ fontFamily: designTokens.fonts.mono, fontSize: 16, letterSpacing: 2.56, textAlign: "center" }}
+      style={signInFieldStyle} focusShadow={fieldFocusShadow()}
+      inputStyle={{ minHeight: 38, fontFamily: designTokens.fonts.mono, fontSize: 16, letterSpacing: 2.56, textAlign: "center" }}
       onSubmit={() => props.send("verifyCode", code())} onChange={value => { code.set(value); props.send("code", value); }} />
     <AuthError message={props.view.error} />
     <Button label={props.view.labels.signIn} testID="controller-sign-in" fullWidth pill={false} variant="primary"
@@ -169,8 +176,24 @@ function Launcher() {
   };
   cleanup(host.on<LauncherView>("launcher.view", view.set));
   load();
-  const appearance = () => ({ tokens: { ...designTokens.componentTokens, ...designTokens[colorScheme() === "dark" ? "dark" : "light"].skinPaintDefaults },
-    fontFamily: designTokens.fonts.sans, monospace: designTokens.fonts.mono });
+  const appearance = () => {
+    const paint = browserSignIn[scheme()];
+    return { tokens: { ...designTokens.componentTokens, ...designTokens[scheme()].skinPaintDefaults,
+      "color.surface.scene": paint.background, "color.surface.raised": paint.dialog,
+      "color.content.primary": paint.text, "color.content.secondary": paint.secondary,
+      "color.content.muted": paint.muted, "color.accent.default": paint.text,
+      "color.field.background": paint.field, "color.field.backgroundHover": paint.field,
+      "color.field.placeholder": paint.muted, "color.field.border": paint.borderStrong,
+      "color.field.borderHover": paint.borderStrong, "color.field.borderActive": paint.text,
+      "color.border.default": paint.borderStrong, "color.border.subtle": paint.border,
+      "color.status.danger.content": paint.error, "color.action.primary.background": paint.button,
+      "color.action.primary.hover": paint.buttonHover, "color.action.primary.pressed": paint.buttonHover,
+      "color.action.primary.content": paint.buttonText, "component.button.primaryBackground": paint.button,
+      "component.button.primaryBackgroundHover": paint.buttonHover, "component.button.primaryBackgroundPressed": paint.buttonHover,
+      "component.button.fillBackground": paint.field,
+      "component.button.fillBackgroundHover": paint.fieldHover,
+    }, fontFamily: browserSignIn.fontFamily, monospace: designTokens.fonts.mono };
+  };
   const opening = () => !view() || view()?.phase === "starting" || view()?.phase === "opening";
   return <DesignSystemProvider appearance={appearance()}>
     <ScrollArea style={{ flex: 1, backgroundColor: token("color.surface.scene") }} contentStyle={{ minHeight: windowSize().height,

@@ -1,4 +1,4 @@
-import { componentRegistry, type ComponentMeta } from "@openbitfun/ui/registry";
+import { componentRegistry, type ComponentMeta } from "@openbitfun/nsh-ui/catalog";
 import { defaultComponent } from "./componentNavigation";
 import { nativeComponentName } from "./nativeComponentNames";
 

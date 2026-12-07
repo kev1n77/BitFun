@@ -3,8 +3,8 @@ import { ComposerInput } from "@openbitfun/nsh-ui";
 import { Alert, Button, Capsule, Card, Combobox, Composer, ConfirmDialog, Dialog, Field, Glyph, IconButton, KeyHint, MenuSurface,
   MultiSelect, NavigationItem, NavigationPanel, NavigationPanelSection, ScrollArea, SegmentedControl, SetupWizard, Sheet,
   SplitView, StatusPill, TabGroup, TextLabel, token, Toolbar, Tooltip } from "@openbitfun/nsh-ui";
-import { ColorPicker } from "@openbitfun/nsh-ui/color-picker";
-import type { ComponentMeta } from "@openbitfun/ui/registry";
+import { ColorPicker, colorPickerInitialHex } from "@openbitfun/nsh-ui/color-picker";
+import type { ComponentMeta } from "@openbitfun/nsh-ui/catalog";
 import type { MessageKey } from "../src/i18n/messages";
 import type { LabAppearance, LabTranslate } from "../src/nativeLabContract";
 import { icons, LabText, size, space, type LabNavigationProps } from "./chrome";
@@ -12,7 +12,6 @@ import { FormDisclosure, FormGroup, FormRow, PatternHeading } from "./PatternCon
 import { LabSwitch, rule } from "./SpecimenTools";
 import { ReferenceWorkbench } from "./ReferenceWorkbench";
 import { NestedMenu } from "./Patterns";
-import { hslToHex } from "../../../packages/ui/src/components/ColorPicker/color";
 
 const plus = ["M12 5v14M5 12h14"];
 const more = ["M5 12h.01M12 12h.01M19 12h.01"];
@@ -88,7 +87,7 @@ function CapsuleExample(props: Sample) {
 
 function ColorExample(props: Sample) {
   const t = props.t;
-  const value = signal(props.state === "invalid" ? "#12" : hslToHex({ hue: 45, saturation: 90, lightness: 60 }));
+  const value = signal(props.state === "invalid" ? "#12" : colorPickerInitialHex);
   return <ColorPicker value={value()} onChange={value.set} initialOpen={props.state === "expanded"} disabled={props.state === "disabled"}
     labels={{ color: t("colorPicker.color"), palette: t("colorPicker.palette"), edit: t("colorPicker.edit"), apply: t("colorPicker.apply"), lightness: t("colorPicker.lightness") }} />;
 }

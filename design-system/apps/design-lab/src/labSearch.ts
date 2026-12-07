@@ -1,4 +1,4 @@
-import { componentRegistry } from "@openbitfun/ui/registry";
+import { componentRegistry } from "@openbitfun/nsh-ui/catalog";
 import { SUBAGENT_AVATAR_CATALOG } from "./assets/subagentAvatars";
 import { getComponentCategoryLabel, getComponentDescription } from "./i18n/componentMetadata";
 import type { TranslateParams } from "./i18n/core.mjs";

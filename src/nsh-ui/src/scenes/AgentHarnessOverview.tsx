@@ -176,7 +176,7 @@ function PreviewStage(props: { profile: HarnessId }) {
   </NavigationItem>;
 }
 
-export function AgentHarnessOverview(props: { agents: readonly AgentCatalogItem[]; scope: string; loading: boolean }) {
+export function AgentHarnessOverview(props: { agents: readonly AgentCatalogItem[]; scope: string; loading: boolean; onManage?: () => void }) {
   const preview = signal<{ profile: HarnessId; scope: string }>();
   const modes = computed(() => new Map(props.agents.flatMap(agent => {
     const id = agent.kind === "mode" && agent.source === "builtin" ? canonicalHarnessId(agent.id) : null;
@@ -217,6 +217,7 @@ export function AgentHarnessOverview(props: { agents: readonly AgentCatalogItem[
               const agent = selected();
               if (!agent) return;
               preview.set(undefined);
+              props.onManage?.();
               void openAgentInspector(agent);
             }} />
         </View>

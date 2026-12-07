@@ -25,6 +25,10 @@ export function Overview(props: { nav: LabNavigationProps; scrollTop: number }) 
   };
   const heroArt = () => stacked() ? Math.min(space(16) * (compact() ? 2 : 3), heroWidth() * (compact() ? 0.35 : 0.4)) * 0.64
     : Math.min(256, Math.max(0, heroWidth() - space(12)) * 0.4 / 1.4 * 0.64);
+  const heroTextWidth = () => {
+    const available = Math.min(heroWidth() || Infinity, Math.max(0, windowSize().width - 2 * inset()));
+    return stacked() ? available : Math.max(0, (available - space(12)) / 1.4);
+  };
   const action = () => ({ minHeight: size("control.height.md"), borderRadius: size("radius.pill"), paddingHorizontal: space(4) });
   return <View style={{ paddingTop: space(compact() ? 8 : 16) * 2, gap: rhythm() }}>
     <View style={{ paddingHorizontal: inset(), gap: rhythm() }}>
@@ -32,13 +36,18 @@ export function Overview(props: { nav: LabNavigationProps; scrollTop: number }) 
         display: "grid", gridTemplateColumns: stacked() ? "minmax(0,1fr)" : "minmax(0,1fr) minmax(0,.4fr)",
         alignItems: "center", gap: space(stacked() ? 6 : 12), paddingBottom: stacked() ? space(compact() ? 10 : 12) * 2 : 0,
       }}>
-        <View style={{ gridRow: 1, minWidth: 0 }}>
+        <View style={{ gridRow: 1, minWidth: 0, maxWidth: heroTextWidth() }}>
           <TextLabel heading={1} size={headline()} lineHeight={headline() * size("type.display.fluidTitle.lineHeight")}
-            weight={size("type.display.sm.fontWeight")} style={{ fontFamily: labFont, maxWidth: 840,
+            weight={size("type.display.sm.fontWeight")} style={{ fontFamily: labFont, maxWidth: Math.min(headline() * 17, heroTextWidth()),
               letterSpacing: headline() * size("type.display.fluidTitle.letterSpacing") / 16 }}>
             {t("design.slogan")}
           </TextLabel>
-          <View style={{ marginTop: space(4) * 2, maxWidth: 728 }}><LabText role="body.lg" tone="secondary" chrome>{t("design.sloganSupport")}</LabText></View>
+          <View style={{ marginTop: space(4) * 2 }}>
+            <LabText role="body.lg" tone="secondary" chrome
+              style={{ width: "100%", maxWidth: Math.min(stacked() ? 620 : 728, heroTextWidth()), flexShrink: 1 }}>
+              {t("design.sloganSupport")}
+            </LabText>
+          </View>
           <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space(3), marginTop: space(8) * 2 }}>
             <Button label={t("design.components")} onPress={() => props.nav.navigate("#components")} variant="primary" style={action()}>
               <TextLabel size={size("type.label.md.fontSize")} style={{ color: token("color.action.primary.content") }}>{t("design.components")}</TextLabel>

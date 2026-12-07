@@ -21,6 +21,7 @@ import {
   type Theme,
 } from "nsh";
 import { Scrollbar } from "nsh/base";
+import { workbenchLayout } from "../../../design-system/packages/nsh-ui/src/workbench";
 import { designTokens } from "./generated/designTokens";
 import { currentLocale } from "./i18n";
 
@@ -993,6 +994,31 @@ export const resolvedAppearanceId = computed<AppearanceId>(() => {
 
 export const palette = computed(() => PRESET_MAP[resolvedAppearanceId()].palette);
 
+/** Workbench content colors used by library controls as well as native scene layouts. */
+const workbenchControlPaint = computed(() => {
+  const colors = palette();
+  return {
+    "color.surface.raised": colors.panelRaised,
+    "color.surface.subtle": colors.surfaceSubtle,
+    "color.border.default": colors.border,
+    "color.border.subtle": colors.borderSubtle,
+    "color.focus.ring": colors.borderFocus,
+    "color.content.primary": colors.text,
+    "color.content.secondary": colors.textSecondary,
+    "color.content.muted": colors.textMuted,
+    "color.action.neutral.surfaceHover": colors.panelHover,
+    "color.action.primary.content": colors.actionPrimaryFg,
+    "component.button.primaryBackground": colors.actionPrimaryBg,
+    "component.button.primaryBackgroundHover": colors.actionPrimaryHover,
+    "component.button.fillBackground": colors.buttonSecondaryBg,
+    "color.accent.default": colors.accent,
+    "color.accent.surfaceSubtle": colors.accentSoft,
+    "color.status.success.content": colors.success,
+    "color.status.warning.content": colors.warning,
+    "color.status.danger.content": colors.danger,
+  };
+});
+
 /** Resolves the component library tokens against the product's active canvas appearance. */
 export const componentAppearance = computed(() => {
   const scheme = resolvedScheme();
@@ -1000,19 +1026,12 @@ export const componentAppearance = computed(() => {
   const colors = palette();
   const tokens = resolvedAppearanceId() === `openbitfun-${scheme}` ? base : {
     ...base,
+    ...workbenchControlPaint(),
     "color.surface.scene": colors.canvas,
     "color.surface.workbench": colors.canvasSubtle,
     "color.surface.panel": colors.canvasSubtle,
-    "color.surface.raised": colors.panelRaised,
-    "color.surface.subtle": colors.surfaceSubtle,
     "color.surface.tertiary": colors.surfaceTertiary,
-    "color.border.default": colors.border,
     "color.border.strong": colors.borderStrong,
-    "color.border.subtle": colors.borderSubtle,
-    "color.focus.ring": colors.borderFocus,
-    "color.content.primary": colors.text,
-    "color.content.secondary": colors.textSecondary,
-    "color.content.muted": colors.textMuted,
     "color.field.background": colors.inputBg,
     "color.field.backgroundHover": colors.inputBg,
     "color.field.border": colors.border,
@@ -1021,33 +1040,23 @@ export const componentAppearance = computed(() => {
     "color.field.borderFocus": colors.fieldFocusBorder,
     "color.selection.surface": colors.chromeActive,
     "color.action.neutral.surface": colors.surfaceSubtle,
-    "color.action.neutral.surfaceHover": colors.panelHover,
     "color.action.neutral.surfacePressed": colors.surfaceTertiary,
     "color.action.primary.background": colors.actionPrimaryBg,
     "color.action.primary.hover": colors.actionPrimaryHover,
     "color.action.primary.pressed": colors.actionPrimaryPressed,
-    "color.action.primary.content": colors.actionPrimaryFg,
     "component.button.content": colors.text,
-    "component.button.primaryBackground": colors.actionPrimaryBg,
-    "component.button.primaryBackgroundHover": colors.actionPrimaryHover,
     "component.button.primaryBackgroundPressed": colors.actionPrimaryPressed,
-    "component.button.fillBackground": colors.buttonSecondaryBg,
     "component.button.fillBackgroundHover": colors.buttonSecondaryHover,
     "component.button.fillBackgroundPressed": colors.buttonSecondaryPressed,
     "color.action.quiet.hover": colors.userBubble,
-    "color.accent.default": colors.accent,
     "color.accent.borderSubtle": colors.accentBorder,
-    "color.accent.surfaceSubtle": colors.accentSoft,
     "color.composer.border": colors.border,
     "color.status.danger.emphasis": colors.danger,
-    "color.status.danger.content": colors.danger,
     "color.status.danger.border": colors.dangerBorder,
     "color.status.danger.surface": colors.dangerSoft,
     "color.status.warning.emphasis": colors.warning,
-    "color.status.warning.content": colors.warning,
     "color.status.warning.border": colors.warningBorder,
     "color.status.warning.surface": colors.warningSoft,
-    "color.status.success.content": colors.success,
     "color.status.success.border": colors.successBorder,
     "color.status.success.surface": colors.successSoft,
     "color.keyHint.background": colors.surfaceTertiary,
@@ -1060,6 +1069,11 @@ export const componentAppearance = computed(() => {
   return { tokens: { ...designTokens.componentTokens, ...tokens,
     "radius.md": String(designTokens.metrics.radius.md), "radius.lg": String(designTokens.metrics.radius.lg) },
     fontFamily: fontSans(), monospace: fontMono(), scaleText: textSize };
+});
+
+export const componentWorkbenchAppearance = computed(() => {
+  const appearance = componentAppearance();
+  return { ...appearance, tokens: { ...appearance.tokens, ...workbenchControlPaint() } };
 });
 
 /** Component recipes for the shared light and dark appearances. */
@@ -1300,26 +1314,12 @@ export type SpaceStep = keyof typeof space;
 /** The scale as numbers, for tests and for snapping a measured value. */
 export const SPACE_SCALE: ReadonlyArray<number> = [space.hair, ...Object.values(designTokens.metrics.space)];
 
-/** Shell, width and rhythm constants of visual spec §2.2. */
 export const layout = {
-  /** Wide (>= 1200): desktop shell geometry without the medium-width constraints. */
-  wideMinWidth: 1200,
-  /** At 960 px the navigation drawer can dock beside the scene. */
-  mediumDockMinWidth: 960,
-  /** Below 720 the phone layout (`compactLayout`) applies. */
-  phoneMaxWidth: 719,
-  navDefaultWidth: 300,
-  navMinWidth: 216,
-  navMaxWidth: 480,
-  navMediumWidth: 240,
-  /** 720–959: the sidebar is an overlay drawer this wide. */
-  navDrawerWidth: 264,
+  ...workbenchLayout,
   /** Desktop left-sidebar button height (shared navigation panel item height, 30 px). */
   navItemHeight: designTokens.metrics.navigationPanel.itemHeight,
   /** Vertical gap between adjacent left-sidebar buttons (1 px). */
   navItemGap: 1,
-  canvasInset: 6,
-  chromeBorderWidth: 1,
   canvasRadius: designTokens.metrics.radius.scene,
   inspectorWidth: 420,
   inspectorMinWidth: 360,
@@ -1329,7 +1329,6 @@ export const layout = {
   canvasMinWidth: 560,
   /** The inspector becomes a sheet when dual split / BTW panes would drop below this combined width. */
   splitCanvasMinWidth: 680,
-  topBarHeight: 44,
   phoneTopBarHeight: 56,
   phoneLargeTitleBarHeight: 96,
   /** Fallback clearance for the compact chat window's macOS traffic lights. */

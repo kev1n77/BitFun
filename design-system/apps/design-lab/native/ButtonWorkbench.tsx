@@ -1,12 +1,12 @@
-import type { GlyphArtwork } from "@openbitfun/nsh-ui";
+import type { LibraryIconName } from "@openbitfun/nsh-ui";
 import { computed, Scroll, signal, View, windowSize } from "nsh";
-import { componentRegistry } from "@openbitfun/ui/registry";
-import { Button, Glyph, Select, TabGroup, TextLabel, token, type ButtonSize, type ButtonVariant } from "@openbitfun/nsh-ui";
+import { componentRegistry } from "@openbitfun/nsh-ui/catalog";
+import { Button, Select, TabGroup, token, type ButtonSize, type ButtonVariant } from "@openbitfun/nsh-ui";
 import { getComponentCategoryLabel, getComponentDescription } from "../src/i18n/componentMetadata";
 import type { MessageKey } from "../src/i18n/messages";
 import type { LabAppearance, LabTranslate } from "../src/nativeLabContract";
 import { tokenRoute } from "../src/labRouting";
-import { icons, LabText, size, space, type LabNavigationProps } from "./chrome";
+import { LabText, size, space, type LabNavigationProps } from "./chrome";
 import { FormDisclosure } from "./PatternConfiguration";
 import { Code, compact, CopyAction, LabSwitch, rule } from "./SpecimenTools";
 
@@ -16,12 +16,12 @@ type Variant = typeof variants[number];
 type State = "default" | "hover" | "active" | "disabled";
 const states: readonly State[] = ["default", "hover", "active", "disabled"];
 const sizes: readonly ButtonSize[] = ["sm", "md", "lg"];
-const cue = ["m9 18 6-6-6-6"];
+const cue = "chevron-right";
 const responsiveInspector = () => windowSize().width <= 1100;
 const line = () => ({ flexDirection: "row" as const, alignItems: "center" as const, flexWrap: "wrap" as const, gap: space(2) });
 const optionNames = {
   default: "detail.option.default", hover: "detail.option.hover", active: "detail.option.active", disabled: "detail.option.disabled",
-  outline: "detail.option.outline", fill: "detail.option.fill", secondary: undefined, primary: "detail.option.primary",
+  outline: "detail.option.outline", fill: "detail.option.fill", secondary: "detail.option.secondary", primary: "detail.option.primary",
   quiet: "detail.option.quiet", text: "detail.option.text", xs: undefined, sm: "detail.option.sm", md: "detail.option.md",
   lg: "detail.option.lg", left: "detail.option.left", right: "detail.option.right", none: "detail.option.none", chevron: "detail.option.chevron",
 } as const satisfies Readonly<Record<string, MessageKey | undefined>>;
@@ -31,63 +31,15 @@ function optionLabel(value: keyof typeof optionNames, t: LabTranslate) {
   return key ? t(key) : value;
 }
 
-type DemoOptions = { variant: Variant; state: State; size: ButtonSize; leading?: GlyphArtwork; trailing?: GlyphArtwork; disabled?: boolean; loading?: boolean };
-
-function colorFor(variant: Variant, state: State) {
-  if (state === "disabled") return token(variant === "primary" ? "component.button.primaryContentDisabled"
-    : variant === "text" ? "component.button.textContentDisabled" : "color.action.neutral.contentDisabled");
-  if (variant === "primary") return token("color.action.primary.content");
-  if (variant === "text") return token(state === "hover" ? "component.button.textContentHover" : "component.button.textContent");
-  if (variant === "quiet" && state === "default") return token("color.content.secondary");
-  if (variant === "secondary") return token("color.action.neutral.content");
-  return token("component.button.content");
+function DemoButton(props: { label: string; variant: Variant; state: State; size: ButtonSize;
+  leading?: LibraryIconName; trailing?: LibraryIconName; disabled?: boolean; loading?: boolean }) {
+  const preview = () => props.state === "active" ? "pressed" : props.state === "hover" ? "hover" : undefined;
+  return <Button label={props.label} size={props.size} variant={props.variant}
+    disabled={props.disabled || props.state === "disabled"} loading={props.loading} previewState={preview()}
+    leadingIcon={props.leading} trailingIcon={props.trailing} onPress={() => {}} />;
 }
 
-function surfaceFor(variant: Variant, state: State) {
-  if (variant === "primary" && state !== "disabled") return token(state === "hover" ? "component.button.primaryBackgroundHover"
-    : state === "active" ? "component.button.primaryBackgroundPressed" : "component.button.primaryBackground");
-  if (variant === "secondary") return token("color.surface.tertiary");
-  if (variant === "fill") return token(state === "hover" ? "component.button.fillBackgroundHover"
-    : state === "active" ? "component.button.fillBackgroundPressed" : "component.button.fillBackground");
-  if (variant === "primary" || (variant === "outline" && (state === "hover" || state === "active"))) return token("component.button.fillBackground");
-  return "transparent";
-}
-
-function borderFor(variant: Variant, state: State) {
-  if (variant === "outline") return token(state === "hover" || state === "active" ? "component.button.outlineBorderInteractive" : "component.button.outlineBorder");
-  if (state === "hover" && (variant === "secondary" || variant === "quiet")) return token("color.border.default");
-  if (state === "active" && (variant === "secondary" || variant === "quiet")) return token(variant === "secondary" ? "color.border.strong" : "color.border.default");
-  return "transparent";
-}
-
-function DemoButton(props: DemoOptions & { label: string; specimen?: boolean }) {
-  const hover = signal(false);
-  const held = signal(false);
-  const disabled = () => props.disabled || props.state === "disabled";
-  const state = () => disabled() || props.loading ? "disabled" : held() ? "active" : hover() ? "hover" : props.state;
-  const role = () => `type.label.${props.size === "xs" ? "sm" : props.size}`;
-  const tint = () => colorFor(props.variant, state());
-  const plate = (state: State) => ({ backgroundColor: surfaceFor(props.variant, state), borderColor: borderFor(props.variant, state) });
-  return <View onMouseEnter={() => hover.set(true)} onMouseLeave={() => { hover.set(false); held.set(false); }}>
-    <Button label={props.label} size={props.size} variant={props.variant} disabled={disabled()} loading={props.loading}
-      onPress={() => {}} onPressDown={() => held.set(true)} onPressUp={() => held.set(false)}
-      style={{ ...plate(state()), minHeight: size(props.size === "xs" ? "control.button.xsHeight" : `control.height.${props.size}`),
-        paddingHorizontal: props.variant === "quiet" ? space(3) : props.size === "xs" ? size("control.button.xsPaddingInline")
-          : space(props.size === "sm" ? 4 : props.size === "lg" ? 6 : 5),
-        borderWidth: size("border.width.default"), borderRadius: props.variant === "text" ? 0 : size(props.variant === "quiet" ? "radius.base" : "radius.pill"),
-        gap: space(1), opacity: 1 }} hoverStyle={plate("hover")} activeStyle={plate("active")} disabledStyle={{ opacity: 1 }}
-      leading={props.leading && <Glyph paths={props.leading} size={props.specimen ? 16 : 14} color={tint()} />}
-      trailing={props.trailing && <Glyph paths={props.trailing} size={12} color={tint()} />}>
-      <TextLabel size={size(`${role()}.fontSize`)} weight={size(`type.label.${state() === "active" ? "selected" : "md"}.fontWeight`)}
-        style={{ color: tint(), fontFamily: token("type.label.md.fontFamily"), userSelect: "none",
-          textDecorationLine: props.variant === "text" && (state() === "hover" || state() === "active") ? "underline" : undefined }}>
-        {props.label}
-      </TextLabel>
-    </Button>
-  </View>;
-}
-
-function ButtonMatrix(props: { t: LabTranslate; size: ButtonSize; variant: Variant; state: State }) {
+function ButtonMatrix(props: { t: LabTranslate; size: ButtonSize }) {
   const t = props.t;
   const width = signal(640);
   const sideInsets = computed(() => space(5) * 2);
@@ -102,9 +54,8 @@ function ButtonMatrix(props: { t: LabTranslate; size: ButtonSize; variant: Varia
             <Each of={states}>{state => <View style={{ alignItems: "center" }}><LabText role="label.sm" tone="secondary">{optionLabel(state(), t)}</LabText></View>}</Each>
             <Each of={variants}>{variant => <>
               <LabText role="label.sm" tone="secondary">{optionLabel(variant(), t)}</LabText>
-              <Each of={states}>{state => <View style={{ minHeight: 64, alignItems: "center", justifyContent: "center", borderRadius: size("radius.md"),
-                backgroundColor: props.variant === variant() && props.state === state() ? token("color.surface.tertiary") : "transparent" }}>
-                <DemoButton label={t("components.preview.session")} variant={variant()} state={state()} size={props.size} leading={icons.chat} trailing={icons.chevronDown} specimen />
+              <Each of={states}>{state => <View style={{ minHeight: 64, alignItems: "center", justifyContent: "center" }}>
+                <DemoButton label={t("components.preview.session")} variant={variant()} state={state()} size={props.size} leading="chat" trailing="chevron-down" />
               </View>}</Each>
             </>}</Each>
           </View>
@@ -196,13 +147,14 @@ export function ButtonWorkbench(props: { nav: LabNavigationProps; appearance: La
 
   return <View style={{ flexDirection: responsiveInspector() ? "column-reverse" : "row", gap: space(6), alignItems: responsiveInspector() ? "stretch" : "flex-start" }}>
     <View style={{ flex: responsiveInspector() ? undefined : 1, minWidth: 0, gap: space(6) }}>
-      <View style={{ gap: space(3), paddingBottom: space(4) }}>
+      <View style={{ gap: space(3), paddingBottom: space(6) }}>
         <LabText role="label.sm" chrome tone="muted">{getComponentCategoryLabel(metadata.category, t)}</LabText>
         <LabText role="heading.page" heading={1}>Button</LabText>
         <LabText role="body.md" tone="secondary">{getComponentDescription(metadata.name, metadata.description, t)}</LabText>
       </View>
       <View style={[rule(), { borderRadius: size("radius.lg"), backgroundColor: token("color.surface.panel"), overflow: "hidden", minWidth: 0 }]}>
-        <View style={[line(), { padding: space(3), paddingHorizontal: space(4), gap: space(3) }]}>
+        <View style={[line(), { padding: space(3), paddingHorizontal: space(4), gap: space(3), justifyContent: "space-between",
+          borderBottomWidth: size("border.width.default"), borderColor: token("color.border.subtle") }]}>
           <LabText role="heading.section" heading={2}>{t("detail.preview")}</LabText>
           <TabGroup label={t("detail.preview")} value={previewMode()} size="sm" variant="surface"
             onChange={mode => { previewMode.set(mode); if (mode === "overview") inspector.set(false); }}
@@ -212,7 +164,7 @@ export function ButtonWorkbench(props: { nav: LabNavigationProps; appearance: La
             if (inspector()) previewMode.set("single");
           }} />
         </View>
-        <If when={previewMode() === "single"} else={<ButtonMatrix t={t} size={extent()} variant={variant()} state={state()} />}>
+        <If when={previewMode() === "single"} else={<ButtonMatrix t={t} size={extent()} />}>
           <View style={[line(), { paddingHorizontal: space(4), paddingBottom: space(3) }]}>
             <InspectorSelect t={t} label={t("detail.state")} value={state()} choices={states} onChange={selectState} />
             <Button label={t(narrow() ? "design.narrowWidth" : "design.fullWidth")} size="sm" variant="text" selected={narrow()} onPress={() => narrow.update(value => !value)} />

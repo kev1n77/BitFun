@@ -1112,6 +1112,7 @@ export function AgentsScene(props: { embedded?: boolean }) {
   const openCreate = () => {
     openCreateBotBuilder("mode");
   };
+  const harnessGalleryOpen = signal(false);
 
   const kindTabs = () => (
     <SegmentedTabs
@@ -1183,6 +1184,8 @@ export function AgentsScene(props: { embedded?: boolean }) {
       onPress={openCreate}
     />
   );
+  const harnessButton = () => <LibraryActionButton label={tr("agents.harness.title")} variant="secondary"
+    leadingIcon="layers" accessibilityLabel="agents-open-harnesses" onPress={() => harnessGalleryOpen.set(true)} />;
 
   return (
     <View
@@ -1190,12 +1193,6 @@ export function AgentsScene(props: { embedded?: boolean }) {
       style={{ flex: 1, minWidth: 0, minHeight: 0, flexDirection: "column", backgroundColor: palette().canvas }}
     >
       <Scroll smoothWheel style={{ flex: 1, minHeight: 0 }}>
-        <If when={props.embedded}>
-          <StudioBody style={{ ...libraryBodyStyle(), gap: space.x5l, paddingBottom: space.x4l }}>
-            <AgentHarnessOverview agents={availableModes()} loading={agentsLoading()}
-              scope={JSON.stringify([deviceContext(), activeWorkspaceId()])} />
-          </StudioBody>
-        </If>
         <If
           when={props.embedded}
           else={
@@ -1206,6 +1203,7 @@ export function AgentsScene(props: { embedded?: boolean }) {
                 <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
                   {reloadButton()}
                   {createButton()}
+                  {harnessButton()}
                 </View>
               }
               extra={<StudioToolbar leading={kindTabs()} trailing={filterControls()} />}
@@ -1220,6 +1218,7 @@ export function AgentsScene(props: { embedded?: boolean }) {
                 <>
                   {reloadButton()}
                   {createButton()}
+                  {harnessButton()}
                 </>
               }
             />
@@ -1310,6 +1309,11 @@ export function AgentsScene(props: { embedded?: boolean }) {
           </If>
         </StudioBody>
       </Scroll>
+      <ModalDialog open={harnessGalleryOpen()} size="lg" accessibilityLabel="agents-harness-gallery"
+        title={tr("agents.harness.title")} onClose={() => harnessGalleryOpen.set(false)}>
+        <AgentHarnessOverview agents={availableModes()} loading={agentsLoading()}
+          scope={JSON.stringify([deviceContext(), activeWorkspaceId()])} onManage={() => harnessGalleryOpen.set(false)} />
+      </ModalDialog>
 
       <AgentBuilderModal />
     </View>

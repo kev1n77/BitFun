@@ -44,8 +44,8 @@ switcher in the main flow.
   row below. A workspace's "Show more" pages further sessions in from the device that
   owns it; a device's ⋯ (`src/deviceActions.tsx`) holds its own actions (new
   workspace, terminal, SSH connections, settings, the jobs this computer sent, rename,
-  copy id, remove, and the update a stale device needs). Native desktop shows Home
-  and Task board above the tree. Browser and compact clients keep the Library entry.
+  copy id, remove, and the update a stale device needs). Native desktop opens Home
+  and Task board from this device menu and shows Library above the tree.
   The app opens on the session
   view (`landingScene()` in `state.ts`); a phone opens on its Sessions tab, the same
   tree with touch-sized rows (`scenes/SessionListScene.tsx`; tabs Sessions and
@@ -67,13 +67,13 @@ switcher in the main flow.
   device in it. A session opens in `sessions`.
 - **Home and Task board** (`overview`, `task-board`): Home reads the current runtime's
   `get_personal_overview`, while Task board uses the schedule and calendar views
-  from `RoutinesScene`. The desktop caption keeps the open sections and conversations
-  as tabs. The tab menu pins or closes the view, and session tabs retain their
+  from `RoutinesScene`. When multiple sections or conversations are open, the desktop
+  workbench shows their tabs. The tab menu pins or closes the view, and session tabs retain their
   device and workspace for routing.
 - **Library** (`library`; `scenes/LibraryScene.tsx` + `LibraryChrome.tsx`): Assistants,
   Agents, Skills, Spaces and Routines of the device in context ("On {device}").
-  The sections share the Library tabs on compact clients and open as workbench
-  tabs on native desktop. Agents shows built-in execution modes with a replayable
+  The sections share the Library tabs across clients. On native desktop the open
+  sections also appear in the workbench tabs. Agents shows built-in execution modes with a replayable
   NSH preview and opens management for the selected runtime's catalog entry.
 - **Settings** (`settings`; `scenes/SettingsScene.tsx`): three scopes. Preferences
   (General, Appearance, Input, Shortcuts; labelled "Synced with your account" only

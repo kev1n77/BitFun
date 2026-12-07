@@ -684,11 +684,14 @@ test("AgentsScene loads catalog with exact raw flags, filters, and Start Thread 
   expect(mock.callFor("list_agent_tool_names")[0]).toMatchObject({ raw: true });
   expect(mock.callFor("get_agent_profile_configs")[0]).toMatchObject({ raw: true });
 
+  await app.press("agents-open-harnesses");
+  await app.waitFor("agents-harness-gallery");
   await app.press("id:agents-harness-Standard");
   await app.waitFor("harness-preview-dialog");
   await app.press("id:harness-preview-replay");
   await app.press("id:harness-preview-manage");
   await app.waitFor("Configure Profile · Standard");
+  await app.waitFor("agents-harness-gallery", { state: "gone" });
   await app.keyboard.press("escape");
 
   // SegmentedTabs filtering

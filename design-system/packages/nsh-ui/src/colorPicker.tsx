@@ -4,6 +4,7 @@ import { Glyph, token, useAppearance } from "./appearance";
 import { colorPetals, hexToHsl, hslToHex, isColorHex, lightnessFromPoint, lightnessPoint, type HslColor } from "../../ui/src/components/ColorPicker/color";
 
 const startingColor = { hue: 45, saturation: 90, lightness: 60 };
+export const colorPickerInitialHex = hslToHex(startingColor);
 const edit = ["m4 16-1 5 5-1L21 7l-4-4zM14 6l4 4"];
 const check = ["m5 12 4 4L19 6"];
 const petals = colorPetals.map((color, index) => {

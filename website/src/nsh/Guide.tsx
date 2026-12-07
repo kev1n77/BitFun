@@ -5,7 +5,7 @@ import { condensed, corner, drawer, KeyHint, KindMark, mobile } from "./Frame";
 import { guideUrl, openGuide, type Entry, type Item, type Playbook, type Schema } from "./model";
 
 function CopyPrompt(props: {
-  ui: Playbook; text: string; label: string; compact?: boolean; success?: boolean; testID?: string;
+  ui: Playbook; text: string; label: string; compact?: boolean; success?: boolean; fullWidth?: boolean; testID?: string;
   style?: import("nsh").StyleProp<import("nsh").ViewStyle>;
 }) {
   const copied = signal(false);
@@ -24,7 +24,7 @@ function CopyPrompt(props: {
   const label = () => copied() ? props.ui.translate("已复制 ✓", "Copied ✓") : props.label;
   return (
     <Button testID={props.testID} label={label()} accessibilityLabel={props.compact ? label() : props.text}
-      size="sm" onPress={copy} style={props.style}>
+      size="sm" fullWidth={props.fullWidth} onPress={copy} style={props.style}>
       <If when={!props.compact}>
         <TextLabel tone="secondary" size={14} style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>{`“${props.text}”`}</TextLabel>
       </If>
@@ -353,7 +353,7 @@ export function Guide(props: { ui: Playbook; entry: Entry }) {
             backgroundColor: token("color.status.success.surface"), padding: 18, gap: 12 }}>
             <TextLabel tone="success" size={12} weight="700">{t("一句话唤醒", "Try in chat")}</TextLabel>
             <TextLabel tone="success" size={13} lineHeight={20.8}>“{prompt()}”</TextLabel>
-            <CopyPrompt compact success ui={ui} text={prompt()} label={t("复制示例指令", "Copy example prompt")}
+            <CopyPrompt compact success fullWidth ui={ui} text={prompt()} label={t("复制示例指令", "Copy example prompt")}
               style={{ ...corner(100), borderColor: token("color.status.success.border"), alignSelf: "stretch", minHeight: 36 }} />
           </View>
           <If when={ui.related(entry()).length > 0}>

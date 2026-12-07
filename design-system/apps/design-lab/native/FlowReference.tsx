@@ -2,7 +2,7 @@ import { signal, View } from "nsh";
 import { ComposerInput } from "@openbitfun/nsh-ui";
 import { Button, Glyph, IconButton, Select, StatusPill, token } from "@openbitfun/nsh-ui";
 import * as flow from "@openbitfun/nsh-ui/flow-chat";
-import { componentRegistry, type ComponentMeta } from "@openbitfun/ui/registry";
+import { componentRegistry, type ComponentMeta } from "@openbitfun/nsh-ui/catalog";
 import { execScenarios, type ExecScenario } from "@openbitfun/flow-chat-presentation/scenarios";
 import { buildContextLoadSummary } from "@openbitfun/flow-chat-presentation/context-load";
 import { formatDesignLabNumber } from "../src/i18n/core.mjs";
