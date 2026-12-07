@@ -62,10 +62,6 @@ export function getInitialPreviewState(component: ComponentMeta) {
   return preferred && component.states.includes(preferred) ? preferred : component.states[0] ?? "default";
 }
 
-export function hasAuthoredPresentation(component: ComponentMeta) {
-  return component.category === "flow-chat" || component.category === "brand" || component.name in presentations;
-}
-
 export function getOverviewStates(component: ComponentMeta) {
   // These mobile controls expose real pointer/focus interactions, without a
   // forced preview-state API. Compare distinct properties; try pointer states

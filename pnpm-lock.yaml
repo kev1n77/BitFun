@@ -275,9 +275,6 @@ importers:
       '@openbitfun/theme-openbitfun':
         specifier: workspace:^
         version: link:../../packages/theme-openbitfun
-      '@openbitfun/ui':
-        specifier: workspace:^
-        version: link:../../packages/ui
     devDependencies:
       '@openbitfun/token-engine':
         specifier: workspace:*
@@ -285,24 +282,6 @@ importers:
       '@types/node':
         specifier: ^20.10.0
         version: 20.19.37
-      '@types/react':
-        specifier: ^18.3.0
-        version: 18.3.27
-      '@types/react-dom':
-        specifier: ^18.3.0
-        version: 18.3.7(@types/react@18.3.27)
-      '@vitejs/plugin-react':
-        specifier: ^4.6.0
-        version: 4.7.0(vite@7.3.1(@types/node@20.19.37)(jiti@2.6.1)(sass@1.97.3)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.2))
-      lucide-react:
-        specifier: ^0.560.0
-        version: 0.560.0(react@18.3.1)
-      react:
-        specifier: ^18.3.1
-        version: 18.3.1
-      react-dom:
-        specifier: ^18.3.1
-        version: 18.3.1(react@18.3.1)
       typescript:
         specifier: ~5.8.3
         version: 5.8.3

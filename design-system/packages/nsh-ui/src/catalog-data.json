@@ -16625,5 +16625,7661 @@
       "color.content.muted",
       "space.4"
     ]
+  },
+  {
+    "name": "ConversationTitle",
+    "category": "flow-chat",
+    "description": "Single-line heading for a conversation.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      },
+      {
+        "name": "lineHeight",
+        "type": "number | undefined"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<TextStyle>"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "type.heading.section.fontSize",
+      "type.heading.section.lineHeight",
+      "type.heading.section.fontWeight"
+    ]
+  },
+  {
+    "name": "ConversationToolbar",
+    "category": "flow-chat",
+    "description": "Conversation heading and trailing controls arranged in one toolbar.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "actions",
+        "type": "Element"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "space.1"
+    ]
+  },
+  {
+    "name": "MessageActionRow",
+    "category": "flow-chat",
+    "description": "A row of message actions that can reveal itself when focused.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "label",
+        "type": "string | undefined"
+      },
+      {
+        "name": "visible",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "live",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "space.1"
+    ]
+  },
+  {
+    "name": "UserMessageSurface",
+    "category": "flow-chat",
+    "description": "The right-aligned message body with conversation width and selection support.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "expanded",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "messageRef",
+        "type": "((view: ViewRef | null) => void) | undefined"
+      },
+      {
+        "name": "onSelectionChange",
+        "type": "((event: TextViewSelectionEvent) => void) | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "space.1",
+      "color.action.quiet.hover"
+    ]
+  },
+  {
+    "name": "FlowBody",
+    "category": "flow-chat",
+    "description": "Transcript text with shared FlowChat typography, tone, and truncation.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "tone",
+        "type": "Tone | undefined"
+      },
+      {
+        "name": "strong",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "lines",
+        "type": "number | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "type.flow.control.fontSize",
+      "type.flow.body.fontSize",
+      "type.flow.body.lineHeight",
+      "type.label.lg.fontWeight",
+      "type.flow.control.fontWeight"
+    ]
+  },
+  {
+    "name": "ChatComposerContext",
+    "category": "flow-chat",
+    "description": "The current workspace or device above a conversation composer.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "leading",
+        "type": "Element"
+      },
+      {
+        "name": "device",
+        "type": "string | undefined"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "type.label.sm.fontSize"
+    ]
+  },
+  {
+    "name": "ChatComposerQueue",
+    "category": "flow-chat",
+    "description": "A collapsible queue of pending messages with a count and host actions.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "title",
+        "type": "string"
+      },
+      {
+        "name": "count",
+        "type": "string | number | undefined"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "actions",
+        "type": "Element"
+      },
+      {
+        "name": "label",
+        "type": "string | undefined"
+      },
+      {
+        "name": "toggleLabel",
+        "type": "string | undefined"
+      },
+      {
+        "name": "leading",
+        "type": "Element"
+      },
+      {
+        "name": "controlHeight",
+        "type": "number | undefined"
+      },
+      {
+        "name": "open",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "defaultOpen",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "onOpenChange",
+        "type": "((open: boolean) => void) | undefined"
+      },
+      {
+        "name": "style",
+        "type": "SurfaceStyle"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "color.action.quiet.hover",
+      "control.chatComposer.controlHeight",
+      "radius.md",
+      "space.1",
+      "space.2"
+    ]
+  },
+  {
+    "name": "ChatComposerQueueItem",
+    "category": "flow-chat",
+    "description": "A pending message row with leading, status, and action slots.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "label",
+        "type": "string | undefined"
+      },
+      {
+        "name": "message",
+        "type": "Element"
+      },
+      {
+        "name": "leading",
+        "type": "Element"
+      },
+      {
+        "name": "actions",
+        "type": "Element"
+      },
+      {
+        "name": "status",
+        "type": "Element"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "control.chatComposer.controlHeight",
+      "border.width.default",
+      "color.border.subtle",
+      "color.surface.subtle",
+      "space.2",
+      "space.1"
+    ]
+  },
+  {
+    "name": "FlowChatMetricDetails",
+    "category": "flow-chat",
+    "description": "Label and value rows for the details of a turn metric.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "rows",
+        "type": "readonly { label: string; value: string; }[]"
+      },
+      {
+        "name": "note",
+        "type": "string | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "space.1",
+      "space.3"
+    ]
+  },
+  {
+    "name": "CardActions",
+    "category": "flow-chat",
+    "description": "Compact actions for a tool card, field, or result.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "actions",
+        "type": "readonly ToolAction[] | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "space.1"
+    ]
+  },
+  {
+    "name": "ToolFields",
+    "category": "flow-chat",
+    "description": "Readable label, value, and control rows in a tool result.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "fields",
+        "type": "readonly ToolField[] | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "control.toolCard.fieldLabelWidth",
+      "type.code.output.fontSize",
+      "space.2"
+    ]
+  },
+  {
+    "name": "ToolCode",
+    "category": "flow-chat",
+    "description": "A labelled and horizontally scrollable monospace tool result.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "label",
+        "type": "string | undefined"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "tone",
+        "type": "Tone | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "radius.sm",
+      "color.surface.scene",
+      "type.code.output.fontSize",
+      "space.1"
+    ]
+  },
+  {
+    "name": "ToolRecords",
+    "category": "flow-chat",
+    "description": "A list of structured tool records with fields and secondary actions.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "records",
+        "type": "readonly ToolRecord[] | undefined"
+      },
+      {
+        "name": "label",
+        "type": "string | undefined"
+      },
+      {
+        "name": "ordered",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "empty",
+        "type": "Element"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "space.1",
+      "space.2"
+    ]
+  },
+  {
+    "name": "ToolCard",
+    "category": "flow-chat",
+    "description": "The common status, summary, disclosure, and actions for a tool invocation.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "action",
+        "type": "string"
+      },
+      {
+        "name": "summary",
+        "type": "string | undefined"
+      },
+      {
+        "name": "resultSummary",
+        "type": "string | undefined"
+      },
+      {
+        "name": "status",
+        "type": "FlowChatToolStatus"
+      },
+      {
+        "name": "statusLabel",
+        "type": "string | undefined"
+      },
+      {
+        "name": "statusDescription",
+        "type": "string | undefined"
+      },
+      {
+        "name": "attention",
+        "type": "CardKind | undefined"
+      },
+      {
+        "name": "outcome",
+        "type": "{ label: string; tone: PillTone; } | undefined"
+      },
+      {
+        "name": "leading",
+        "type": "Element"
+      },
+      {
+        "name": "glyph",
+        "type": "GlyphArtwork | undefined"
+      },
+      {
+        "name": "trailing",
+        "type": "Element"
+      },
+      {
+        "name": "footer",
+        "type": "Element"
+      },
+      {
+        "name": "emptyContent",
+        "type": "Element"
+      },
+      {
+        "name": "notice",
+        "type": "Element"
+      },
+      {
+        "name": "error",
+        "type": "Element"
+      },
+      {
+        "name": "actions",
+        "type": "readonly ToolAction[] | undefined"
+      },
+      {
+        "name": "detailsAvailable",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "isExpanded",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "defaultExpanded",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "requiresConfirmation",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "previewState",
+        "type": "\"hover\" | \"focus\" | \"confirmation\" | undefined"
+      },
+      {
+        "name": "onToggle",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onExpandedChange",
+        "type": "((expanded: boolean) => void) | undefined"
+      },
+      {
+        "name": "onOpen",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "space.1"
+    ]
+  },
+  {
+    "name": "ToolCardSurface",
+    "category": "flow-chat",
+    "description": "The shared ambient or prominent surface for tool results.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "mutedOpacity",
+        "type": "number | undefined"
+      },
+      {
+        "name": "confirmation",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "appearance",
+        "type": "\"ambient\" | \"prominent\" | undefined"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "radius.md",
+      "color.status.warning.border",
+      "color.border.subtle",
+      "color.surface.raised"
+    ]
+  },
+  {
+    "name": "ToolCardDetails",
+    "category": "flow-chat",
+    "description": "An inset area for expanded tool details.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "control.toolCard.expandedPaddingInline",
+      "radius.md",
+      "color.surface.tertiary",
+      "space.2"
+    ]
+  },
+  {
+    "name": "FlowDisclosureRow",
+    "category": "flow-chat",
+    "description": "An accessible expandable row for transcript details.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "hoverStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "activeStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "focusVisibleStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "onPress",
+        "type": "((e: PressEvent) => void) | undefined"
+      },
+      {
+        "name": "onMouseEnter",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onMouseLeave",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onFocus",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onBlur",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "hitSlop",
+        "type": "number | Partial<Edges> | undefined"
+      },
+      {
+        "name": "tooltip",
+        "type": "Element"
+      },
+      {
+        "name": "accessibilityHint",
+        "type": "string | undefined"
+      },
+      {
+        "name": "label",
+        "type": "string"
+      },
+      {
+        "name": "expanded",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "radius.sm",
+      "color.surface.subtle"
+    ]
+  },
+  {
+    "name": "FlowRowIconSlot",
+    "category": "flow-chat",
+    "description": "A sized icon column for a transcript row.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "size",
+        "type": "number | undefined"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "control.icon.sizeMd"
+    ]
+  },
+  {
+    "name": "FlowCard",
+    "category": "flow-chat",
+    "description": "A conversation card with disclosure, summary, status, and a trailing slot.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "label",
+        "type": "string"
+      },
+      {
+        "name": "summary",
+        "type": "string | undefined"
+      },
+      {
+        "name": "glyph",
+        "type": "GlyphArtwork"
+      },
+      {
+        "name": "leading",
+        "type": "Element"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "trailing",
+        "type": "Element"
+      },
+      {
+        "name": "expanded",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "onToggle",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "prominent",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "tone",
+        "type": "Tone | undefined"
+      },
+      {
+        "name": "live",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "previewState",
+        "type": "\"hover\" | \"focus\" | \"confirmation\" | undefined"
+      },
+      {
+        "name": "statusLabel",
+        "type": "string | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "color.action.neutral.surfaceHover",
+      "color.focus.ring"
+    ]
+  },
+  {
+    "name": "Link",
+    "category": "action",
+    "description": "A native link with a URL, accessible label, and an optional app-owned open callback.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "href",
+        "type": "string"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "onOpen",
+        "type": "((href: string) => void) | undefined"
+      },
+      {
+        "name": "current",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "label",
+        "type": "string | undefined"
+      },
+      {
+        "name": "linkRef",
+        "type": "((view: ViewRef | null) => void) | undefined"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "hoverStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "ChangeCount",
+    "category": "action",
+    "description": "Additions and deletions shown inline or as a compact badge.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "additions",
+        "type": "number | undefined"
+      },
+      {
+        "name": "deletions",
+        "type": "number | undefined"
+      },
+      {
+        "name": "format",
+        "type": "((count: number) => string) | undefined"
+      },
+      {
+        "name": "variant",
+        "type": "\"badge\" | \"inline\" | undefined"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "control.changeCount.paddingInline",
+      "control.changeCount.paddingBlock",
+      "control.changeCount.radius",
+      "control.changeCount.gap",
+      "type.meta.fontFamily",
+      "type.meta.fontSize",
+      "type.meta.fontWeight",
+      "type.meta.letterSpacing",
+      "type.meta.lineHeight"
+    ]
+  },
+  {
+    "name": "AlertSurface",
+    "category": "feedback",
+    "description": "The alert frame for a title, message, severity icon, and actions.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "title",
+        "type": "string"
+      },
+      {
+        "name": "message",
+        "type": "string"
+      },
+      {
+        "name": "tone",
+        "type": "\"success\" | \"warning\" | \"danger\" | \"info\""
+      },
+      {
+        "name": "icon",
+        "type": "GlyphArtwork"
+      },
+      {
+        "name": "actions",
+        "type": "Element"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "radius.md"
+    ]
+  },
+  {
+    "name": "Modal",
+    "category": "feedback",
+    "description": "A dismissible NSH dialog frame for a custom composition.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "open",
+        "type": "boolean"
+      },
+      {
+        "name": "label",
+        "type": "string"
+      },
+      {
+        "name": "onClose",
+        "type": "() => void"
+      },
+      {
+        "name": "dismissible",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "color.overlay.scrim"
+    ]
+  },
+  {
+    "name": "ModalHeader",
+    "category": "feedback",
+    "description": "The header of a modal with an optional subtitle, leading content, and close button.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "title",
+        "type": "string"
+      },
+      {
+        "name": "subtitle",
+        "type": "string | undefined"
+      },
+      {
+        "name": "leading",
+        "type": "Element"
+      },
+      {
+        "name": "right",
+        "type": "Element"
+      },
+      {
+        "name": "onClose",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "compact",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "closeHitSlop",
+        "type": "number | Partial<Edges> | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "control.height.sm",
+      "color.content.muted",
+      "type.heading.dialog.fontFamily",
+      "type.heading.dialog.fontSize",
+      "type.heading.dialog.fontWeight",
+      "type.heading.dialog.letterSpacing",
+      "type.heading.dialog.lineHeight",
+      "type.body.xs.fontFamily",
+      "type.body.xs.fontSize",
+      "type.body.xs.fontWeight",
+      "type.body.xs.letterSpacing",
+      "type.body.xs.lineHeight",
+      "space.3",
+      "space.4",
+      "space.1"
+    ]
+  },
+  {
+    "name": "ModalBody",
+    "category": "feedback",
+    "description": "Modal content with shared padding and optional scrolling.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "hasHeader",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "padding",
+        "type": "number | undefined"
+      },
+      {
+        "name": "scrollable",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "compact",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "scrollbarLabel",
+        "type": "string | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "radius.pill",
+      "color.scrollbar.thumbHover",
+      "space.4"
+    ]
+  },
+  {
+    "name": "ModalFooter",
+    "category": "feedback",
+    "description": "The action area of a modal, with an optional measured height callback.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "onHeightChange",
+        "type": "((height: number) => void) | undefined"
+      },
+      {
+        "name": "compact",
+        "type": "boolean | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "color.border.subtle",
+      "color.surface.raised",
+      "space.2",
+      "space.4",
+      "space.3"
+    ]
+  },
+  {
+    "name": "DialogHeader",
+    "category": "feedback",
+    "description": "A dialog heading row with optional leading and trailing content.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "title",
+        "type": "string"
+      },
+      {
+        "name": "description",
+        "type": "string | undefined"
+      },
+      {
+        "name": "actions",
+        "type": "Element"
+      },
+      {
+        "name": "leading",
+        "type": "Element"
+      },
+      {
+        "name": "separator",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "style",
+        "type": "SurfaceStyle"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "overlay.dialog.headerGap",
+      "overlay.dialog.headerPaddingInline",
+      "overlay.dialog.headerPaddingBlockStart",
+      "overlay.dialog.headerPaddingBlockEnd",
+      "color.border.subtle"
+    ]
+  },
+  {
+    "name": "DialogHeading",
+    "category": "feedback",
+    "description": "The flexible column for the title and description in a dialog.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "style",
+        "type": "SurfaceStyle"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "overlay.dialog.descriptionGap"
+    ]
+  },
+  {
+    "name": "DialogTitle",
+    "category": "feedback",
+    "description": "The semantic title and typography of a dialog.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<TextStyle>"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "type.heading.dialog.fontFamily",
+      "type.heading.dialog.fontSize",
+      "type.heading.dialog.fontWeight",
+      "type.heading.dialog.letterSpacing",
+      "type.heading.dialog.lineHeight"
+    ]
+  },
+  {
+    "name": "DialogDescription",
+    "category": "feedback",
+    "description": "Supporting text in the header of a dialog.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<TextStyle>"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "type.body.sm.fontFamily",
+      "type.body.sm.fontSize",
+      "type.body.sm.fontWeight",
+      "type.body.sm.letterSpacing",
+      "type.body.sm.lineHeight"
+    ]
+  },
+  {
+    "name": "DialogHeaderLeading",
+    "category": "feedback",
+    "description": "The leading content slot of a dialog header.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "style",
+        "type": "SurfaceStyle"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "DialogHeaderActions",
+    "category": "feedback",
+    "description": "The trailing actions slot of a dialog header.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "style",
+        "type": "SurfaceStyle"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "space.1"
+    ]
+  },
+  {
+    "name": "DialogClose",
+    "category": "feedback",
+    "description": "The dialog's circular close control.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "tone",
+        "type": "\"danger\" | \"neutral\" | undefined"
+      },
+      {
+        "name": "selected",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "hoverStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "activeStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "onPress",
+        "type": "() => void"
+      },
+      {
+        "name": "hitSlop",
+        "type": "number | Partial<Edges> | undefined"
+      },
+      {
+        "name": "tooltip",
+        "type": "Element"
+      },
+      {
+        "name": "label",
+        "type": "string"
+      },
+      {
+        "name": "accessibilityLabel",
+        "type": "string | undefined"
+      },
+      {
+        "name": "disabled",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "expanded",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "loading",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "focusable",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      },
+      {
+        "name": "buttonRef",
+        "type": "((node: ViewRef | null) => void) | undefined"
+      },
+      {
+        "name": "disabledStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "paths",
+        "type": "GlyphArtwork | undefined"
+      },
+      {
+        "name": "icon",
+        "type": "Element"
+      },
+      {
+        "name": "size",
+        "type": "number | IconButtonSize | undefined"
+      },
+      {
+        "name": "boxSize",
+        "type": "number | undefined"
+      },
+      {
+        "name": "iconSize",
+        "type": "number | undefined"
+      },
+      {
+        "name": "iconColor",
+        "type": "string | undefined"
+      },
+      {
+        "name": "shape",
+        "type": "\"circle\" | \"square\" | undefined"
+      },
+      {
+        "name": "variant",
+        "type": "IconButtonVariant | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "DialogBody",
+    "category": "feedback",
+    "description": "A dialog content viewport with optional scroll ownership.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "scroll",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "style",
+        "type": "SurfaceStyle"
+      },
+      {
+        "name": "contentStyle",
+        "type": "SurfaceStyle"
+      },
+      {
+        "name": "scrollbar",
+        "type": "boolean | ScrollbarTheme | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "DialogFooter",
+    "category": "feedback",
+    "description": "A wrapping, trailing-aligned row for dialog actions.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "separator",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "style",
+        "type": "SurfaceStyle"
+      },
+      {
+        "name": "onLayout",
+        "type": "((e: { bounds: Bounds; }) => void) | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "overlay.dialog.footerGap",
+      "overlay.dialog.footerPaddingInline",
+      "overlay.dialog.footerPaddingBlockStart",
+      "overlay.dialog.footerPaddingBlockEnd",
+      "color.border.subtle"
+    ]
+  },
+  {
+    "name": "Portal",
+    "category": "feedback",
+    "description": "Hosts a surface in the NSH overlay layer, optionally anchored to a trigger.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "ref",
+        "type": "ViewRef | ((node: ViewRef) => void) | undefined"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "ios",
+        "type": "IOSProps | undefined"
+      },
+      {
+        "name": "android",
+        "type": "AndroidProps | undefined"
+      },
+      {
+        "name": "macos",
+        "type": "MacOSProps | undefined"
+      },
+      {
+        "name": "windows",
+        "type": "WindowsProps | undefined"
+      },
+      {
+        "name": "desktop",
+        "type": "DesktopProps | undefined"
+      },
+      {
+        "name": "web",
+        "type": "WebProps | undefined"
+      },
+      {
+        "name": "onTouchStart",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchMove",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchEnd",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchCancel",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchStartCapture",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchMoveCapture",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchEndCapture",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchCancelCapture",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onStartShouldSetResponder",
+        "type": "((e: GestureResponderEvent, gestureState: ResponderGestureState) => boolean) | undefined"
+      },
+      {
+        "name": "onMoveShouldSetResponder",
+        "type": "((e: GestureResponderEvent, gestureState: ResponderGestureState) => boolean) | undefined"
+      },
+      {
+        "name": "onStartShouldSetResponderCapture",
+        "type": "((e: GestureResponderEvent, gestureState: ResponderGestureState) => boolean) | undefined"
+      },
+      {
+        "name": "onMoveShouldSetResponderCapture",
+        "type": "((e: GestureResponderEvent, gestureState: ResponderGestureState) => boolean) | undefined"
+      },
+      {
+        "name": "onResponderGrant",
+        "type": "((e: GestureResponderEvent) => boolean | void) | undefined"
+      },
+      {
+        "name": "onResponderReject",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderStart",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderMove",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderEnd",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderRelease",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderTerminate",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderTerminationRequest",
+        "type": "((e: GestureResponderEvent) => boolean) | undefined"
+      },
+      {
+        "name": "pan",
+        "type": "{ x?: AnimatedValue | undefined; y?: AnimatedValue | undefined; } | undefined"
+      },
+      {
+        "name": "nativeID",
+        "type": "string | undefined"
+      },
+      {
+        "name": "hitSlop",
+        "type": "number | Partial<Edges> | undefined"
+      },
+      {
+        "name": "panActivation",
+        "type": "PanActivation | undefined"
+      },
+      {
+        "name": "class",
+        "type": "string | undefined"
+      },
+      {
+        "name": "classList",
+        "type": "Record<string, boolean | null | undefined> | undefined"
+      },
+      {
+        "name": "delayLongPress",
+        "type": "number | undefined"
+      },
+      {
+        "name": "accessible",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "accessibilityLabel",
+        "type": "string | undefined"
+      },
+      {
+        "name": "accessibilityHint",
+        "type": "string | undefined"
+      },
+      {
+        "name": "accessibilityDescription",
+        "type": "string | undefined"
+      },
+      {
+        "name": "role",
+        "type": "AccessibilityRole | undefined"
+      },
+      {
+        "name": "accessibilityState",
+        "type": "AccessibilityState | undefined"
+      },
+      {
+        "name": "accessibilityValue",
+        "type": "{ min?: number | undefined; max?: number | undefined; now?: number | undefined; text?: string | undefined; } | undefined"
+      },
+      {
+        "name": "accessibilityElementsHidden",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "importantForAccessibility",
+        "type": "\"auto\" | \"yes\" | \"no\" | \"no-hide-descendants\" | undefined"
+      },
+      {
+        "name": "accessibilityLiveRegion",
+        "type": "\"none\" | \"polite\" | \"assertive\" | undefined"
+      },
+      {
+        "name": "accessibilityActions",
+        "type": "{ name: string; label?: string | undefined; }[] | undefined"
+      },
+      {
+        "name": "accessibilityLevel",
+        "type": "number | undefined"
+      },
+      {
+        "name": "accessibilityActiveDescendant",
+        "type": "ViewRef | null | undefined"
+      },
+      {
+        "name": "accessibilityControls",
+        "type": "ViewRef | null | undefined"
+      },
+      {
+        "name": "accessibilityDescribedBy",
+        "type": "ViewRef | null | undefined"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      },
+      {
+        "name": "copyText",
+        "type": "string | undefined"
+      },
+      {
+        "name": "tooltip",
+        "type": "Element"
+      },
+      {
+        "name": "focusable",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "captureKeys",
+        "type": "readonly string[] | \"none\" | \"text\" | \"all\" | undefined"
+      },
+      {
+        "name": "pinch",
+        "type": "{ scale?: AnimatedValue | undefined; } | undefined"
+      },
+      {
+        "name": "rotation",
+        "type": "{ angle?: AnimatedValue | undefined; } | undefined"
+      },
+      {
+        "name": "disabled",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "onPress",
+        "type": "((e: PressEvent) => void) | undefined"
+      },
+      {
+        "name": "onLongPress",
+        "type": "((e: PressEvent) => void) | undefined"
+      },
+      {
+        "name": "onPressDown",
+        "type": "((e: PressEvent) => void) | undefined"
+      },
+      {
+        "name": "onPressUp",
+        "type": "((e: PressEvent) => void) | undefined"
+      },
+      {
+        "name": "onMouseEnter",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onMouseLeave",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onMouseMove",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onWheel",
+        "type": "((e: WheelEvent) => void) | undefined"
+      },
+      {
+        "name": "onPinch",
+        "type": "((e: PinchEvent) => void) | undefined"
+      },
+      {
+        "name": "onMouseUp",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onContextMenu",
+        "type": "((e: ContextMenuEvent) => void) | undefined"
+      },
+      {
+        "name": "onFileDragEnter",
+        "type": "((e: { uris: string[]; mimeTypes: string[]; }) => void) | undefined"
+      },
+      {
+        "name": "onFileDragLeave",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onFileDrop",
+        "type": "((e: { uris: string[]; mimeTypes: string[]; pagePosition?: { x: number; y: number; } | undefined; files: { file: any; name: string; type: string; size: number; status: \"read\" | \"tooLarge\"; }[]; }) => void) | undefined"
+      },
+      {
+        "name": "onLayout",
+        "type": "((e: { bounds: Bounds; }) => void) | undefined"
+      },
+      {
+        "name": "onPanStart",
+        "type": "((e: PanEvent) => void) | undefined"
+      },
+      {
+        "name": "onPanEnd",
+        "type": "((e: PanEvent) => void) | undefined"
+      },
+      {
+        "name": "onPinchStart",
+        "type": "((e: { scale: number; velocity: number; }) => void) | undefined"
+      },
+      {
+        "name": "onPinchEnd",
+        "type": "((e: { scale: number; velocity: number; }) => void) | undefined"
+      },
+      {
+        "name": "onRotationStart",
+        "type": "((e: { rotation: number; velocity: number; }) => void) | undefined"
+      },
+      {
+        "name": "onRotationEnd",
+        "type": "((e: { rotation: number; velocity: number; }) => void) | undefined"
+      },
+      {
+        "name": "onAccessibilityAction",
+        "type": "((e: { actionName: string; }) => void) | undefined"
+      },
+      {
+        "name": "onFocus",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onBlur",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onFocusIn",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onFocusOut",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onKeyDown",
+        "type": "((e: KeyEvent) => void) | undefined"
+      },
+      {
+        "name": "onKeyUp",
+        "type": "((e: KeyEvent) => void) | undefined"
+      },
+      {
+        "name": "activeStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "hoverStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "focusStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "focusWithinStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "focusVisibleStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "disabledStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "selectedStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "checkedStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "indeterminateStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "expandedStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "pressedStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "anchor",
+        "type": "ViewRef | Bounds | Point | null | undefined"
+      },
+      {
+        "name": "placement",
+        "type": "Placement | undefined"
+      },
+      {
+        "name": "align",
+        "type": "Align | undefined"
+      },
+      {
+        "name": "offset",
+        "type": "number | undefined"
+      },
+      {
+        "name": "margin",
+        "type": "number | undefined"
+      },
+      {
+        "name": "onPressOutside",
+        "type": "((e: { pagePosition: Point; }) => void) | undefined"
+      },
+      {
+        "name": "onCancel",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onPosition",
+        "type": "((e: OverlayPosition) => void) | undefined"
+      },
+      {
+        "name": "open",
+        "type": "boolean | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "OverlayLayer",
+    "category": "feedback",
+    "description": "A named public entry for an individual overlay surface.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "ref",
+        "type": "ViewRef | ((node: ViewRef) => void) | undefined"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "ios",
+        "type": "IOSProps | undefined"
+      },
+      {
+        "name": "android",
+        "type": "AndroidProps | undefined"
+      },
+      {
+        "name": "macos",
+        "type": "MacOSProps | undefined"
+      },
+      {
+        "name": "windows",
+        "type": "WindowsProps | undefined"
+      },
+      {
+        "name": "desktop",
+        "type": "DesktopProps | undefined"
+      },
+      {
+        "name": "web",
+        "type": "WebProps | undefined"
+      },
+      {
+        "name": "onTouchStart",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchMove",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchEnd",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchCancel",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchStartCapture",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchMoveCapture",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchEndCapture",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchCancelCapture",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onStartShouldSetResponder",
+        "type": "((e: GestureResponderEvent, gestureState: ResponderGestureState) => boolean) | undefined"
+      },
+      {
+        "name": "onMoveShouldSetResponder",
+        "type": "((e: GestureResponderEvent, gestureState: ResponderGestureState) => boolean) | undefined"
+      },
+      {
+        "name": "onStartShouldSetResponderCapture",
+        "type": "((e: GestureResponderEvent, gestureState: ResponderGestureState) => boolean) | undefined"
+      },
+      {
+        "name": "onMoveShouldSetResponderCapture",
+        "type": "((e: GestureResponderEvent, gestureState: ResponderGestureState) => boolean) | undefined"
+      },
+      {
+        "name": "onResponderGrant",
+        "type": "((e: GestureResponderEvent) => boolean | void) | undefined"
+      },
+      {
+        "name": "onResponderReject",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderStart",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderMove",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderEnd",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderRelease",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderTerminate",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderTerminationRequest",
+        "type": "((e: GestureResponderEvent) => boolean) | undefined"
+      },
+      {
+        "name": "pan",
+        "type": "{ x?: AnimatedValue | undefined; y?: AnimatedValue | undefined; } | undefined"
+      },
+      {
+        "name": "nativeID",
+        "type": "string | undefined"
+      },
+      {
+        "name": "hitSlop",
+        "type": "number | Partial<Edges> | undefined"
+      },
+      {
+        "name": "panActivation",
+        "type": "PanActivation | undefined"
+      },
+      {
+        "name": "class",
+        "type": "string | undefined"
+      },
+      {
+        "name": "classList",
+        "type": "Record<string, boolean | null | undefined> | undefined"
+      },
+      {
+        "name": "delayLongPress",
+        "type": "number | undefined"
+      },
+      {
+        "name": "accessible",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "accessibilityLabel",
+        "type": "string | undefined"
+      },
+      {
+        "name": "accessibilityHint",
+        "type": "string | undefined"
+      },
+      {
+        "name": "accessibilityDescription",
+        "type": "string | undefined"
+      },
+      {
+        "name": "role",
+        "type": "AccessibilityRole | undefined"
+      },
+      {
+        "name": "accessibilityState",
+        "type": "AccessibilityState | undefined"
+      },
+      {
+        "name": "accessibilityValue",
+        "type": "{ min?: number | undefined; max?: number | undefined; now?: number | undefined; text?: string | undefined; } | undefined"
+      },
+      {
+        "name": "accessibilityElementsHidden",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "importantForAccessibility",
+        "type": "\"auto\" | \"yes\" | \"no\" | \"no-hide-descendants\" | undefined"
+      },
+      {
+        "name": "accessibilityLiveRegion",
+        "type": "\"none\" | \"polite\" | \"assertive\" | undefined"
+      },
+      {
+        "name": "accessibilityActions",
+        "type": "{ name: string; label?: string | undefined; }[] | undefined"
+      },
+      {
+        "name": "accessibilityLevel",
+        "type": "number | undefined"
+      },
+      {
+        "name": "accessibilityActiveDescendant",
+        "type": "ViewRef | null | undefined"
+      },
+      {
+        "name": "accessibilityControls",
+        "type": "ViewRef | null | undefined"
+      },
+      {
+        "name": "accessibilityDescribedBy",
+        "type": "ViewRef | null | undefined"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      },
+      {
+        "name": "copyText",
+        "type": "string | undefined"
+      },
+      {
+        "name": "tooltip",
+        "type": "Element"
+      },
+      {
+        "name": "focusable",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "captureKeys",
+        "type": "readonly string[] | \"none\" | \"text\" | \"all\" | undefined"
+      },
+      {
+        "name": "pinch",
+        "type": "{ scale?: AnimatedValue | undefined; } | undefined"
+      },
+      {
+        "name": "rotation",
+        "type": "{ angle?: AnimatedValue | undefined; } | undefined"
+      },
+      {
+        "name": "disabled",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "onPress",
+        "type": "((e: PressEvent) => void) | undefined"
+      },
+      {
+        "name": "onLongPress",
+        "type": "((e: PressEvent) => void) | undefined"
+      },
+      {
+        "name": "onPressDown",
+        "type": "((e: PressEvent) => void) | undefined"
+      },
+      {
+        "name": "onPressUp",
+        "type": "((e: PressEvent) => void) | undefined"
+      },
+      {
+        "name": "onMouseEnter",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onMouseLeave",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onMouseMove",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onWheel",
+        "type": "((e: WheelEvent) => void) | undefined"
+      },
+      {
+        "name": "onPinch",
+        "type": "((e: PinchEvent) => void) | undefined"
+      },
+      {
+        "name": "onMouseUp",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onContextMenu",
+        "type": "((e: ContextMenuEvent) => void) | undefined"
+      },
+      {
+        "name": "onFileDragEnter",
+        "type": "((e: { uris: string[]; mimeTypes: string[]; }) => void) | undefined"
+      },
+      {
+        "name": "onFileDragLeave",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onFileDrop",
+        "type": "((e: { uris: string[]; mimeTypes: string[]; pagePosition?: { x: number; y: number; } | undefined; files: { file: any; name: string; type: string; size: number; status: \"read\" | \"tooLarge\"; }[]; }) => void) | undefined"
+      },
+      {
+        "name": "onLayout",
+        "type": "((e: { bounds: Bounds; }) => void) | undefined"
+      },
+      {
+        "name": "onPanStart",
+        "type": "((e: PanEvent) => void) | undefined"
+      },
+      {
+        "name": "onPanEnd",
+        "type": "((e: PanEvent) => void) | undefined"
+      },
+      {
+        "name": "onPinchStart",
+        "type": "((e: { scale: number; velocity: number; }) => void) | undefined"
+      },
+      {
+        "name": "onPinchEnd",
+        "type": "((e: { scale: number; velocity: number; }) => void) | undefined"
+      },
+      {
+        "name": "onRotationStart",
+        "type": "((e: { rotation: number; velocity: number; }) => void) | undefined"
+      },
+      {
+        "name": "onRotationEnd",
+        "type": "((e: { rotation: number; velocity: number; }) => void) | undefined"
+      },
+      {
+        "name": "onAccessibilityAction",
+        "type": "((e: { actionName: string; }) => void) | undefined"
+      },
+      {
+        "name": "onFocus",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onBlur",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onFocusIn",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onFocusOut",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onKeyDown",
+        "type": "((e: KeyEvent) => void) | undefined"
+      },
+      {
+        "name": "onKeyUp",
+        "type": "((e: KeyEvent) => void) | undefined"
+      },
+      {
+        "name": "activeStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "hoverStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "focusStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "focusWithinStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "focusVisibleStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "disabledStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "selectedStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "checkedStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "indeterminateStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "expandedStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "pressedStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "anchor",
+        "type": "ViewRef | Bounds | Point | null | undefined"
+      },
+      {
+        "name": "placement",
+        "type": "Placement | undefined"
+      },
+      {
+        "name": "align",
+        "type": "Align | undefined"
+      },
+      {
+        "name": "offset",
+        "type": "number | undefined"
+      },
+      {
+        "name": "margin",
+        "type": "number | undefined"
+      },
+      {
+        "name": "onPressOutside",
+        "type": "((e: { pagePosition: Point; }) => void) | undefined"
+      },
+      {
+        "name": "onCancel",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onPosition",
+        "type": "((e: OverlayPosition) => void) | undefined"
+      },
+      {
+        "name": "open",
+        "type": "boolean | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "OverlayRegion",
+    "category": "feedback",
+    "description": "An absolute region that receives overlays without intercepting the surrounding surface.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "label",
+        "type": "string | undefined"
+      },
+      {
+        "name": "style",
+        "type": "SurfaceStyle"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "PopupPresence",
+    "category": "feedback",
+    "description": "Retains popup content during its exit animation.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "when",
+        "type": "T"
+      },
+      {
+        "name": "enterDuration",
+        "type": "number | (() => number) | undefined"
+      },
+      {
+        "name": "exitDuration",
+        "type": "number | (() => number) | undefined"
+      },
+      {
+        "name": "easing",
+        "type": "Easing | undefined"
+      },
+      {
+        "name": "compact",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "onExitComplete",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "children",
+        "type": "Element | ((value: () => NonNullable<T>) => Element)"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "PopupOverlay",
+    "category": "feedback",
+    "description": "Positions and animates a popup inside PopupPresence.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "ref",
+        "type": "ViewRef | ((node: ViewRef) => void) | undefined"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "ios",
+        "type": "IOSProps | undefined"
+      },
+      {
+        "name": "android",
+        "type": "AndroidProps | undefined"
+      },
+      {
+        "name": "macos",
+        "type": "MacOSProps | undefined"
+      },
+      {
+        "name": "windows",
+        "type": "WindowsProps | undefined"
+      },
+      {
+        "name": "desktop",
+        "type": "DesktopProps | undefined"
+      },
+      {
+        "name": "web",
+        "type": "WebProps | undefined"
+      },
+      {
+        "name": "onTouchStart",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchMove",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchEnd",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchCancel",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchStartCapture",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchMoveCapture",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchEndCapture",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchCancelCapture",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onStartShouldSetResponder",
+        "type": "((e: GestureResponderEvent, gestureState: ResponderGestureState) => boolean) | undefined"
+      },
+      {
+        "name": "onMoveShouldSetResponder",
+        "type": "((e: GestureResponderEvent, gestureState: ResponderGestureState) => boolean) | undefined"
+      },
+      {
+        "name": "onStartShouldSetResponderCapture",
+        "type": "((e: GestureResponderEvent, gestureState: ResponderGestureState) => boolean) | undefined"
+      },
+      {
+        "name": "onMoveShouldSetResponderCapture",
+        "type": "((e: GestureResponderEvent, gestureState: ResponderGestureState) => boolean) | undefined"
+      },
+      {
+        "name": "onResponderGrant",
+        "type": "((e: GestureResponderEvent) => boolean | void) | undefined"
+      },
+      {
+        "name": "onResponderReject",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderStart",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderMove",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderEnd",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderRelease",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderTerminate",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderTerminationRequest",
+        "type": "((e: GestureResponderEvent) => boolean) | undefined"
+      },
+      {
+        "name": "pan",
+        "type": "{ x?: AnimatedValue | undefined; y?: AnimatedValue | undefined; } | undefined"
+      },
+      {
+        "name": "nativeID",
+        "type": "string | undefined"
+      },
+      {
+        "name": "hitSlop",
+        "type": "number | Partial<Edges> | undefined"
+      },
+      {
+        "name": "panActivation",
+        "type": "PanActivation | undefined"
+      },
+      {
+        "name": "class",
+        "type": "string | undefined"
+      },
+      {
+        "name": "classList",
+        "type": "Record<string, boolean | null | undefined> | undefined"
+      },
+      {
+        "name": "delayLongPress",
+        "type": "number | undefined"
+      },
+      {
+        "name": "accessible",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "accessibilityLabel",
+        "type": "string | undefined"
+      },
+      {
+        "name": "accessibilityHint",
+        "type": "string | undefined"
+      },
+      {
+        "name": "accessibilityDescription",
+        "type": "string | undefined"
+      },
+      {
+        "name": "role",
+        "type": "AccessibilityRole | undefined"
+      },
+      {
+        "name": "accessibilityState",
+        "type": "AccessibilityState | undefined"
+      },
+      {
+        "name": "accessibilityValue",
+        "type": "{ min?: number | undefined; max?: number | undefined; now?: number | undefined; text?: string | undefined; } | undefined"
+      },
+      {
+        "name": "accessibilityElementsHidden",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "importantForAccessibility",
+        "type": "\"auto\" | \"yes\" | \"no\" | \"no-hide-descendants\" | undefined"
+      },
+      {
+        "name": "accessibilityLiveRegion",
+        "type": "\"none\" | \"polite\" | \"assertive\" | undefined"
+      },
+      {
+        "name": "accessibilityActions",
+        "type": "{ name: string; label?: string | undefined; }[] | undefined"
+      },
+      {
+        "name": "accessibilityLevel",
+        "type": "number | undefined"
+      },
+      {
+        "name": "accessibilityActiveDescendant",
+        "type": "ViewRef | null | undefined"
+      },
+      {
+        "name": "accessibilityControls",
+        "type": "ViewRef | null | undefined"
+      },
+      {
+        "name": "accessibilityDescribedBy",
+        "type": "ViewRef | null | undefined"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      },
+      {
+        "name": "copyText",
+        "type": "string | undefined"
+      },
+      {
+        "name": "tooltip",
+        "type": "Element"
+      },
+      {
+        "name": "focusable",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "captureKeys",
+        "type": "readonly string[] | \"none\" | \"text\" | \"all\" | undefined"
+      },
+      {
+        "name": "pinch",
+        "type": "{ scale?: AnimatedValue | undefined; } | undefined"
+      },
+      {
+        "name": "rotation",
+        "type": "{ angle?: AnimatedValue | undefined; } | undefined"
+      },
+      {
+        "name": "disabled",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "onPress",
+        "type": "((e: PressEvent) => void) | undefined"
+      },
+      {
+        "name": "onLongPress",
+        "type": "((e: PressEvent) => void) | undefined"
+      },
+      {
+        "name": "onPressDown",
+        "type": "((e: PressEvent) => void) | undefined"
+      },
+      {
+        "name": "onPressUp",
+        "type": "((e: PressEvent) => void) | undefined"
+      },
+      {
+        "name": "onMouseEnter",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onMouseLeave",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onMouseMove",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onWheel",
+        "type": "((e: WheelEvent) => void) | undefined"
+      },
+      {
+        "name": "onPinch",
+        "type": "((e: PinchEvent) => void) | undefined"
+      },
+      {
+        "name": "onMouseUp",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onContextMenu",
+        "type": "((e: ContextMenuEvent) => void) | undefined"
+      },
+      {
+        "name": "onFileDragEnter",
+        "type": "((e: { uris: string[]; mimeTypes: string[]; }) => void) | undefined"
+      },
+      {
+        "name": "onFileDragLeave",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onFileDrop",
+        "type": "((e: { uris: string[]; mimeTypes: string[]; pagePosition?: { x: number; y: number; } | undefined; files: { file: any; name: string; type: string; size: number; status: \"read\" | \"tooLarge\"; }[]; }) => void) | undefined"
+      },
+      {
+        "name": "onLayout",
+        "type": "((e: { bounds: Bounds; }) => void) | undefined"
+      },
+      {
+        "name": "onPanStart",
+        "type": "((e: PanEvent) => void) | undefined"
+      },
+      {
+        "name": "onPanEnd",
+        "type": "((e: PanEvent) => void) | undefined"
+      },
+      {
+        "name": "onPinchStart",
+        "type": "((e: { scale: number; velocity: number; }) => void) | undefined"
+      },
+      {
+        "name": "onPinchEnd",
+        "type": "((e: { scale: number; velocity: number; }) => void) | undefined"
+      },
+      {
+        "name": "onRotationStart",
+        "type": "((e: { rotation: number; velocity: number; }) => void) | undefined"
+      },
+      {
+        "name": "onRotationEnd",
+        "type": "((e: { rotation: number; velocity: number; }) => void) | undefined"
+      },
+      {
+        "name": "onAccessibilityAction",
+        "type": "((e: { actionName: string; }) => void) | undefined"
+      },
+      {
+        "name": "onFocus",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onBlur",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onFocusIn",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onFocusOut",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onKeyDown",
+        "type": "((e: KeyEvent) => void) | undefined"
+      },
+      {
+        "name": "onKeyUp",
+        "type": "((e: KeyEvent) => void) | undefined"
+      },
+      {
+        "name": "activeStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "hoverStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "focusStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "focusWithinStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "focusVisibleStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "disabledStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "selectedStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "checkedStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "indeterminateStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "expandedStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "pressedStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "anchor",
+        "type": "ViewRef | Bounds | Point | null | undefined"
+      },
+      {
+        "name": "placement",
+        "type": "Placement | undefined"
+      },
+      {
+        "name": "align",
+        "type": "Align | undefined"
+      },
+      {
+        "name": "offset",
+        "type": "number | undefined"
+      },
+      {
+        "name": "margin",
+        "type": "number | undefined"
+      },
+      {
+        "name": "onPressOutside",
+        "type": "((e: { pagePosition: Point; }) => void) | undefined"
+      },
+      {
+        "name": "onCancel",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onPosition",
+        "type": "((e: OverlayPosition) => void) | undefined"
+      },
+      {
+        "name": "opaqueSurface",
+        "type": "boolean | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "SelectionPopover",
+    "category": "feedback",
+    "description": "A themed native popover for a selection surface.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "open",
+        "type": "boolean | null | undefined"
+      },
+      {
+        "name": "defaultOpen",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "placement",
+        "type": "Placement | undefined"
+      },
+      {
+        "name": "align",
+        "type": "Align | undefined"
+      },
+      {
+        "name": "offset",
+        "type": "number | undefined"
+      },
+      {
+        "name": "margin",
+        "type": "number | undefined"
+      },
+      {
+        "name": "closeOnEscape",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "closeOnPressOutside",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "popupClass",
+        "type": "string | null | undefined"
+      },
+      {
+        "name": "popupStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "popupStartingClass",
+        "type": "string | null | undefined"
+      },
+      {
+        "name": "popupStartingStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "popupEndingClass",
+        "type": "string | null | undefined"
+      },
+      {
+        "name": "popupEndingStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "trigger",
+        "type": "Element"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "onOpenChange",
+        "type": "((event: { open: boolean; reason: OpenChangeReason; }) => void) | undefined"
+      },
+      {
+        "name": "onOpen",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onClose",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onCancel",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onPosition",
+        "type": "((event: { placement: Placement; bounds: Bounds; available: Size; }) => void) | undefined"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "hoverStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "activeStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "focusVisibleStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "onMouseEnter",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onMouseLeave",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "tooltip",
+        "type": "Element"
+      },
+      {
+        "name": "accessibilityHint",
+        "type": "string | undefined"
+      },
+      {
+        "name": "accessibilityLabel",
+        "type": "string | undefined"
+      },
+      {
+        "name": "focusable",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      },
+      {
+        "name": "disabledStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "onLayout",
+        "type": "((e: { bounds: Bounds; }) => void) | undefined"
+      },
+      {
+        "name": "class",
+        "type": "string | undefined"
+      },
+      {
+        "name": "classList",
+        "type": "Record<string, boolean | null | undefined> | undefined"
+      },
+      {
+        "name": "focusStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "focusWithinStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "accessible",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "accessibilityDescription",
+        "type": "string | undefined"
+      },
+      {
+        "name": "role",
+        "type": "AccessibilityRole | undefined"
+      },
+      {
+        "name": "accessibilityState",
+        "type": "AccessibilityState | undefined"
+      },
+      {
+        "name": "accessibilityValue",
+        "type": "{ min?: number | undefined; max?: number | undefined; now?: number | undefined; text?: string | undefined; } | undefined"
+      },
+      {
+        "name": "accessibilityElementsHidden",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "importantForAccessibility",
+        "type": "\"auto\" | \"yes\" | \"no\" | \"no-hide-descendants\" | undefined"
+      },
+      {
+        "name": "accessibilityLiveRegion",
+        "type": "\"none\" | \"polite\" | \"assertive\" | undefined"
+      },
+      {
+        "name": "accessibilityActions",
+        "type": "{ name: string; label?: string | undefined; }[] | undefined"
+      },
+      {
+        "name": "accessibilityLevel",
+        "type": "number | undefined"
+      },
+      {
+        "name": "accessibilityActiveDescendant",
+        "type": "ViewRef | null | undefined"
+      },
+      {
+        "name": "accessibilityControls",
+        "type": "ViewRef | null | undefined"
+      },
+      {
+        "name": "accessibilityDescribedBy",
+        "type": "ViewRef | null | undefined"
+      },
+      {
+        "name": "onFileDragEnter",
+        "type": "((e: { uris: string[]; mimeTypes: string[]; }) => void) | undefined"
+      },
+      {
+        "name": "onFileDragLeave",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onFileDrop",
+        "type": "((e: { uris: string[]; mimeTypes: string[]; pagePosition?: { x: number; y: number; } | undefined; files: { file: any; name: string; type: string; size: number; status: \"read\" | \"tooLarge\"; }[]; }) => void) | undefined"
+      },
+      {
+        "name": "onMouseMove",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onMouseUp",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onContextMenu",
+        "type": "((e: ContextMenuEvent) => void) | undefined"
+      },
+      {
+        "name": "onAccessibilityAction",
+        "type": "((e: { actionName: string; }) => void) | undefined"
+      },
+      {
+        "name": "ref",
+        "type": "ViewRef | ((node: ViewRef) => void) | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "color.surface.raised",
+      "space.2"
+    ]
+  },
+  {
+    "name": "Toast",
+    "category": "feedback",
+    "description": "A dismissible notification with optional timed dismissal and an action.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "title",
+        "type": "string"
+      },
+      {
+        "name": "message",
+        "type": "string | undefined"
+      },
+      {
+        "name": "tone",
+        "type": "AlertTone | undefined"
+      },
+      {
+        "name": "action",
+        "type": "Element"
+      },
+      {
+        "name": "closeLabel",
+        "type": "string | undefined"
+      },
+      {
+        "name": "onDismiss",
+        "type": "() => void"
+      },
+      {
+        "name": "duration",
+        "type": "number | undefined"
+      },
+      {
+        "name": "style",
+        "type": "SurfaceStyle"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "ToastSurface",
+    "category": "feedback",
+    "description": "The notification card's title, message, severity, and controls.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "title",
+        "type": "string | undefined"
+      },
+      {
+        "name": "message",
+        "type": "string | undefined"
+      },
+      {
+        "name": "tone",
+        "type": "AlertTone | undefined"
+      },
+      {
+        "name": "icon",
+        "type": "LibraryIconName | undefined"
+      },
+      {
+        "name": "actions",
+        "type": "Element"
+      },
+      {
+        "name": "closeLabel",
+        "type": "string | undefined"
+      },
+      {
+        "name": "onDismiss",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "copyLabel",
+        "type": "string | undefined"
+      },
+      {
+        "name": "copiedLabel",
+        "type": "string | undefined"
+      },
+      {
+        "name": "onCopy",
+        "type": "((text: string) => Promise<boolean>) | undefined"
+      },
+      {
+        "name": "surfaceColor",
+        "type": "string | undefined"
+      },
+      {
+        "name": "compact",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "announce",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "accessibilityLabel",
+        "type": "string | undefined"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "control.button.xsHeight",
+      "radius.lg",
+      "border.width.default",
+      "color.surface.raised",
+      "shadow.overlay",
+      "space.3",
+      "space.4",
+      "space.2",
+      "space.1"
+    ]
+  },
+  {
+    "name": "FloatingNotice",
+    "category": "feedback",
+    "description": "Registers a notice in the active ToastHost for its mounted lifetime.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "message",
+        "type": "string"
+      },
+      {
+        "name": "tone",
+        "type": "AlertTone | undefined"
+      },
+      {
+        "name": "durationMs",
+        "type": "number | undefined"
+      },
+      {
+        "name": "persistent",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "title",
+        "type": "string | undefined"
+      },
+      {
+        "name": "icon",
+        "type": "LibraryIconName | undefined"
+      },
+      {
+        "name": "action",
+        "type": "Element"
+      },
+      {
+        "name": "actionLabel",
+        "type": "string | undefined"
+      },
+      {
+        "name": "onAction",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onDismiss",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "dismissible",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "dismissLabel",
+        "type": "string | undefined"
+      },
+      {
+        "name": "group",
+        "type": "string | undefined"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      },
+      {
+        "name": "accessibilityLabel",
+        "type": "string | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "VoiceCallHeader",
+    "category": "feedback",
+    "description": "Back, title, and close controls in a call preview.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "title",
+        "type": "string"
+      },
+      {
+        "name": "onBack",
+        "type": "() => void"
+      },
+      {
+        "name": "onClose",
+        "type": "() => void"
+      },
+      {
+        "name": "backLabel",
+        "type": "string"
+      },
+      {
+        "name": "closeLabel",
+        "type": "string"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "color.content.onDark",
+      "type.heading.panel.fontSize",
+      "space.3",
+      "space.6",
+      "space.5"
+    ]
+  },
+  {
+    "name": "VoiceCallIdentity",
+    "category": "feedback",
+    "description": "The animated identity artwork at the center of a call.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "readAudio",
+        "type": "VoiceParticleAudioReader | undefined"
+      },
+      {
+        "name": "height",
+        "type": "number | undefined"
+      },
+      {
+        "name": "active",
+        "type": "boolean | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "color.content.onDark"
+    ]
+  },
+  {
+    "name": "VoiceCallTranscript",
+    "category": "feedback",
+    "description": "Scrollable status and transcript content in a call.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "status",
+        "type": "Element"
+      },
+      {
+        "name": "userTranscript",
+        "type": "string | undefined"
+      },
+      {
+        "name": "assistantTranscript",
+        "type": "string | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "color.content.onDark",
+      "radius.lg",
+      "type.body.lg.fontSize",
+      "space.10",
+      "space.6",
+      "space.2",
+      "space.8",
+      "space.1",
+      "space.3"
+    ]
+  },
+  {
+    "name": "VoiceCallControls",
+    "category": "feedback",
+    "description": "The call's microphone, settings, and end controls.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "muted",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "labels",
+        "type": "{ back: string; close: string; mute: string; unmute: string; settings: string; end: string; }"
+      },
+      {
+        "name": "phase",
+        "type": "\"error\" | \"connecting\" | \"live\" | \"ending\" | undefined"
+      },
+      {
+        "name": "onToggleMute",
+        "type": "() => void"
+      },
+      {
+        "name": "onOpenSettings",
+        "type": "() => void"
+      },
+      {
+        "name": "onEnd",
+        "type": "() => void"
+      },
+      {
+        "name": "height",
+        "type": "number"
+      },
+      {
+        "name": "compact",
+        "type": "boolean | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "space.3",
+      "space.5"
+    ]
+  },
+  {
+    "name": "DataGrid",
+    "category": "primitive",
+    "description": "The native data grid with theme-aware typography and host-owned row data.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "ref",
+        "type": "DataTableRef | ((ref: DataTableRef) => void) | undefined"
+      },
+      {
+        "name": "columns",
+        "type": "DataTableColumn[] | undefined"
+      },
+      {
+        "name": "data",
+        "type": "T[] | undefined"
+      },
+      {
+        "name": "rowCount",
+        "type": "number | null | undefined"
+      },
+      {
+        "name": "dataStart",
+        "type": "number | undefined"
+      },
+      {
+        "name": "rowClasses",
+        "type": "string[] | undefined"
+      },
+      {
+        "name": "cellClasses",
+        "type": "DataTableCellClass[] | undefined"
+      },
+      {
+        "name": "rowHeight",
+        "type": "number | undefined"
+      },
+      {
+        "name": "headerHeight",
+        "type": "number | null | undefined"
+      },
+      {
+        "name": "groups",
+        "type": "DataTableColumnGroup[][] | undefined"
+      },
+      {
+        "name": "sort",
+        "type": "DataTableSort | null | undefined"
+      },
+      {
+        "name": "rowSelectable",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "columnSelectable",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "cellSelectable",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "cellRangeSelectable",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "selectOnModifierPress",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "selection",
+        "type": "DataTableSelection | null | undefined"
+      },
+      {
+        "name": "loopSelection",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "rowHeader",
+        "type": "boolean | null | undefined"
+      },
+      {
+        "name": "accessibilityLabel",
+        "type": "string | null | undefined"
+      },
+      {
+        "name": "stripe",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "resizableColumns",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "movableColumns",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "loading",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "hasMore",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "loadMoreThreshold",
+        "type": "number | undefined"
+      },
+      {
+        "name": "fontFamily",
+        "type": "string | null | undefined"
+      },
+      {
+        "name": "fontSize",
+        "type": "number | undefined"
+      },
+      {
+        "name": "scrollbar",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "verticalScrollbar",
+        "type": "boolean | null | undefined"
+      },
+      {
+        "name": "horizontalScrollbar",
+        "type": "boolean | null | undefined"
+      },
+      {
+        "name": "bounces",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "renderCell",
+        "type": "((value: DataTableCell) => Element) | undefined"
+      },
+      {
+        "name": "renderHeaderCell",
+        "type": "((value: DataTableHeaderCell) => Element) | undefined"
+      },
+      {
+        "name": "empty",
+        "type": "Element"
+      },
+      {
+        "name": "loadingView",
+        "type": "Element"
+      },
+      {
+        "name": "classes",
+        "type": "DataTableClasses | undefined"
+      },
+      {
+        "name": "styles",
+        "type": "DataTableStyles | undefined"
+      },
+      {
+        "name": "onSelectionChange",
+        "type": "((event: { selection: DataTableSelection | null; }) => void) | undefined"
+      },
+      {
+        "name": "onRowPress",
+        "type": "((event: DataTablePress) => void) | undefined"
+      },
+      {
+        "name": "onColumnPress",
+        "type": "((event: DataTableColumnPress) => void) | undefined"
+      },
+      {
+        "name": "onDoublePress",
+        "type": "((event: { target: DataTableTarget; }) => void) | undefined"
+      },
+      {
+        "name": "onRowActivate",
+        "type": "((event: { row: number; }) => void) | undefined"
+      },
+      {
+        "name": "onContextMenu",
+        "type": "((event: DataTableContextMenu) => void) | undefined"
+      },
+      {
+        "name": "onSortChange",
+        "type": "((event: { sort: DataTableSort | null; }) => void) | undefined"
+      },
+      {
+        "name": "onColumnResize",
+        "type": "((event: { key: string; width: number; }) => void) | undefined"
+      },
+      {
+        "name": "onColumnMove",
+        "type": "((event: DataTableColumnMove) => void) | undefined"
+      },
+      {
+        "name": "onVisibleRowsChange",
+        "type": "((event: { range: DataTableRange; }) => void) | undefined"
+      },
+      {
+        "name": "onVisibleColumnsChange",
+        "type": "((event: { range: DataTableRange; }) => void) | undefined"
+      },
+      {
+        "name": "onLoadMore",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "hoverStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "activeStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "focusVisibleStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "onMouseEnter",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onMouseLeave",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "tooltip",
+        "type": "Element"
+      },
+      {
+        "name": "accessibilityHint",
+        "type": "string | undefined"
+      },
+      {
+        "name": "focusable",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      },
+      {
+        "name": "disabledStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "onLayout",
+        "type": "((e: { bounds: Bounds; }) => void) | undefined"
+      },
+      {
+        "name": "class",
+        "type": "string | undefined"
+      },
+      {
+        "name": "classList",
+        "type": "Record<string, boolean | null | undefined> | undefined"
+      },
+      {
+        "name": "focusStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "focusWithinStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "accessible",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "accessibilityDescription",
+        "type": "string | undefined"
+      },
+      {
+        "name": "role",
+        "type": "AccessibilityRole | undefined"
+      },
+      {
+        "name": "accessibilityState",
+        "type": "AccessibilityState | undefined"
+      },
+      {
+        "name": "accessibilityValue",
+        "type": "{ min?: number | undefined; max?: number | undefined; now?: number | undefined; text?: string | undefined; } | undefined"
+      },
+      {
+        "name": "accessibilityElementsHidden",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "importantForAccessibility",
+        "type": "\"auto\" | \"yes\" | \"no\" | \"no-hide-descendants\" | undefined"
+      },
+      {
+        "name": "accessibilityLiveRegion",
+        "type": "\"none\" | \"polite\" | \"assertive\" | undefined"
+      },
+      {
+        "name": "accessibilityActions",
+        "type": "{ name: string; label?: string | undefined; }[] | undefined"
+      },
+      {
+        "name": "accessibilityLevel",
+        "type": "number | undefined"
+      },
+      {
+        "name": "accessibilityActiveDescendant",
+        "type": "ViewRef | null | undefined"
+      },
+      {
+        "name": "accessibilityControls",
+        "type": "ViewRef | null | undefined"
+      },
+      {
+        "name": "accessibilityDescribedBy",
+        "type": "ViewRef | null | undefined"
+      },
+      {
+        "name": "onFileDragEnter",
+        "type": "((e: { uris: string[]; mimeTypes: string[]; }) => void) | undefined"
+      },
+      {
+        "name": "onFileDragLeave",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onFileDrop",
+        "type": "((e: { uris: string[]; mimeTypes: string[]; pagePosition?: { x: number; y: number; } | undefined; files: { file: any; name: string; type: string; size: number; status: \"read\" | \"tooLarge\"; }[]; }) => void) | undefined"
+      },
+      {
+        "name": "onMouseMove",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onMouseUp",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onAccessibilityAction",
+        "type": "((e: { actionName: string; }) => void) | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "type.body.md.fontSize"
+    ]
+  },
+  {
+    "name": "DataTable",
+    "category": "primitive",
+    "description": "A text table with measured columns and a virtual row viewport.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "columns",
+        "type": "readonly string[]"
+      },
+      {
+        "name": "rows",
+        "type": "readonly (readonly string[])[]"
+      },
+      {
+        "name": "cellStyle",
+        "type": "TextStyle | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "color.content.primary",
+      "type.body.md.fontFamily",
+      "type.body.md.fontSize",
+      "type.body.md.fontWeight",
+      "type.body.md.letterSpacing",
+      "type.body.md.lineHeight"
+    ]
+  },
+  {
+    "name": "LayersPlusIcon",
+    "category": "primitive",
+    "description": "The named layers-plus icon with the shared NSH icon treatment.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "tone",
+        "type": "IconTone | undefined"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "label",
+        "type": "string | undefined"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      },
+      {
+        "name": "size",
+        "type": "number | IconScale | undefined"
+      },
+      {
+        "name": "tint",
+        "type": "string | undefined"
+      },
+      {
+        "name": "strokeWidth",
+        "type": "number | undefined"
+      },
+      {
+        "name": "filled",
+        "type": "boolean | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "SessionIcon",
+    "category": "primitive",
+    "description": "The named session icon with the shared NSH icon treatment.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "tone",
+        "type": "IconTone | undefined"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "label",
+        "type": "string | undefined"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      },
+      {
+        "name": "size",
+        "type": "number | IconScale | undefined"
+      },
+      {
+        "name": "tint",
+        "type": "string | undefined"
+      },
+      {
+        "name": "strokeWidth",
+        "type": "number | undefined"
+      },
+      {
+        "name": "filled",
+        "type": "boolean | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "DesignSystemProvider",
+    "category": "primitive",
+    "description": "Supplies the resolved palette, tokens, and typography to child controls.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "appearance",
+        "type": "UiAppearance"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "ThemeRoot",
+    "category": "primitive",
+    "description": "The ThemeRoot alias for DesignSystemProvider.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "appearance",
+        "type": "UiAppearance"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "UiTheme",
+    "category": "primitive",
+    "description": "UiTheme.Provider supplies the appearance consumed by the NSH controls below it.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "value",
+        "type": "UiAppearance | null"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "Glyph",
+    "category": "primitive",
+    "description": "A themed vector glyph from a named icon or a set of path strings.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "paths",
+        "type": "GlyphArtwork"
+      },
+      {
+        "name": "size",
+        "type": "number"
+      },
+      {
+        "name": "tone",
+        "type": "Tone | undefined"
+      },
+      {
+        "name": "color",
+        "type": "string | undefined"
+      },
+      {
+        "name": "width",
+        "type": "number | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "TextLabel",
+    "category": "primitive",
+    "description": "Shared NSH typography for headings, semantic tones, and monospace text.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "tone",
+        "type": "Tone | undefined"
+      },
+      {
+        "name": "size",
+        "type": "number | undefined"
+      },
+      {
+        "name": "lineHeight",
+        "type": "number | undefined"
+      },
+      {
+        "name": "weight",
+        "type": "number | `${number}` | \"normal\" | \"bold\" | undefined"
+      },
+      {
+        "name": "heading",
+        "type": "number | undefined"
+      },
+      {
+        "name": "mono",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<TextStyle>"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "Stack",
+    "category": "primitive",
+    "description": "A horizontal or vertical layout for component children.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "direction",
+        "type": "\"horizontal\" | \"vertical\" | undefined"
+      },
+      {
+        "name": "gap",
+        "type": "number | undefined"
+      },
+      {
+        "name": "align",
+        "type": "\"start\" | \"center\" | \"end\" | \"stretch\" | undefined"
+      },
+      {
+        "name": "justify",
+        "type": "\"start\" | \"center\" | \"end\" | \"between\" | undefined"
+      },
+      {
+        "name": "wrap",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "style",
+        "type": "SurfaceStyle"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "SkeletonBlock",
+    "category": "primitive",
+    "description": "A token-styled placeholder for content that is loading.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "width",
+        "type": "DimensionValue | \"min-content\" | \"max-content\" | \"fit-content\" | undefined"
+      },
+      {
+        "name": "height",
+        "type": "number | undefined"
+      },
+      {
+        "name": "borderRadius",
+        "type": "number | undefined"
+      },
+      {
+        "name": "color",
+        "type": "string | undefined"
+      },
+      {
+        "name": "style",
+        "type": "SurfaceStyle"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "control.icon.sizeSm",
+      "radius.xs",
+      "color.surface.tertiary"
+    ]
+  },
+  {
+    "name": "AvatarGroup",
+    "category": "primitive",
+    "description": "An accessible group of overlapping avatars.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "label",
+        "type": "string | undefined"
+      },
+      {
+        "name": "overlap",
+        "type": "number | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "CardSurface",
+    "category": "primitive",
+    "description": "A shared frame with plain, subtle, or raised card appearance.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "appearance",
+        "type": "\"raised\" | \"plain\" | \"subtle\" | undefined"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "radius.lg"
+    ]
+  },
+  {
+    "name": "CardHeader",
+    "category": "primitive",
+    "description": "The card's title, description, leading content, and action.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "title",
+        "type": "string | undefined"
+      },
+      {
+        "name": "description",
+        "type": "string | undefined"
+      },
+      {
+        "name": "leading",
+        "type": "Element"
+      },
+      {
+        "name": "action",
+        "type": "Element"
+      },
+      {
+        "name": "contentAlign",
+        "type": "\"start\" | \"center\" | undefined"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "style",
+        "type": "SurfaceStyle"
+      },
+      {
+        "name": "contentGap",
+        "type": "number | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "layout.card.headerGap",
+      "layout.card.titleDescriptionGap"
+    ]
+  },
+  {
+    "name": "CardBody",
+    "category": "primitive",
+    "description": "The flexible content area of a card.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "align",
+        "type": "\"start\" | \"center\" | undefined"
+      },
+      {
+        "name": "style",
+        "type": "SurfaceStyle"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "CardMedia",
+    "category": "primitive",
+    "description": "The media area of a card, with optional accent highlight.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "src",
+        "type": "string | ImageAsset | undefined"
+      },
+      {
+        "name": "label",
+        "type": "string | undefined"
+      },
+      {
+        "name": "highlight",
+        "type": "\"accent\" | undefined"
+      },
+      {
+        "name": "style",
+        "type": "SurfaceStyle"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "color.accent.default",
+      "layout.card.mediaMinBlockSize",
+      "color.surface.scene"
+    ]
+  },
+  {
+    "name": "CardFooter",
+    "category": "primitive",
+    "description": "The wrapping action row at the end of a card.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "style",
+        "type": "SurfaceStyle"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "layout.card.footerGap"
+    ]
+  },
+  {
+    "name": "AppearancePreviewCard",
+    "category": "primitive",
+    "description": "A theme choice with preview media, title, description, and action.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "image",
+        "type": "string | ImageAsset | undefined"
+      },
+      {
+        "name": "title",
+        "type": "string"
+      },
+      {
+        "name": "description",
+        "type": "string"
+      },
+      {
+        "name": "compact",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "action",
+        "type": "Element"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "radius.lg",
+      "type.label.sm.fontSize",
+      "space.4",
+      "space.5",
+      "space.1"
+    ]
+  },
+  {
+    "name": "OverflowText",
+    "category": "primitive",
+    "description": "Text that truncates or reveals overflowing content on interaction.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "string"
+      },
+      {
+        "name": "title",
+        "type": "string | undefined"
+      },
+      {
+        "name": "lines",
+        "type": "number | undefined"
+      },
+      {
+        "name": "behavior",
+        "type": "\"fade\" | \"marquee\" | undefined"
+      },
+      {
+        "name": "overflowStyle",
+        "type": "\"fade\" | \"ellipsis\" | \"ellipsis-middle\" | undefined"
+      },
+      {
+        "name": "marqueeActive",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "size",
+        "type": "number | undefined"
+      },
+      {
+        "name": "style",
+        "type": "SurfaceStyle"
+      },
+      {
+        "name": "textStyle",
+        "type": "StyleProp<TextStyle>"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "FieldAccessibilityProvider",
+    "category": "form",
+    "description": "Supplies the accessible field label to composed controls.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "label",
+        "type": "string | undefined"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "FieldRow",
+    "category": "form",
+    "description": "A settings row pairing a label and description with its control.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "label",
+        "type": "string"
+      },
+      {
+        "name": "description",
+        "type": "string | undefined"
+      },
+      {
+        "name": "labelTone",
+        "type": "\"danger\" | undefined"
+      },
+      {
+        "name": "labelTrailing",
+        "type": "Element"
+      },
+      {
+        "name": "headerExtra",
+        "type": "Element"
+      },
+      {
+        "name": "accessibilityLabel",
+        "type": "string | undefined"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      },
+      {
+        "name": "onPress",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "disabled",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "expanded",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "compact",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "selectable",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "stacked",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "wrap",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "divider",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "topDivider",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "padding",
+        "type": "number | undefined"
+      },
+      {
+        "name": "controlWidth",
+        "type": "number | undefined"
+      },
+      {
+        "name": "controlAlign",
+        "type": "\"end\" | \"stretch\" | undefined"
+      },
+      {
+        "name": "descriptionTabular",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "controlStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "layout.formSection.titleDescriptionGap",
+      "color.content.secondary",
+      "layout.fieldGroup.rowPaddingBlock",
+      "layout.field.horizontalGapWide",
+      "color.action.quiet.hover",
+      "focus.width",
+      "border.width.default",
+      "color.border.subtle",
+      "type.label.selected.fontFamily",
+      "type.label.selected.fontSize",
+      "type.label.selected.fontWeight",
+      "type.label.selected.letterSpacing",
+      "type.label.selected.lineHeight",
+      "type.support.fontFamily",
+      "type.support.fontSize",
+      "type.support.fontWeight",
+      "type.support.letterSpacing",
+      "type.support.lineHeight",
+      "space.1",
+      "space.12",
+      "space.3",
+      "space.2"
+    ]
+  },
+  {
+    "name": "FormSection",
+    "category": "form",
+    "description": "A labelled settings group with shared field alignment and appearance.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "notice",
+        "type": "Element"
+      },
+      {
+        "name": "accessibilityLabel",
+        "type": "string | undefined"
+      },
+      {
+        "name": "anchorRef",
+        "type": "((node: ViewRef | null) => void) | undefined"
+      },
+      {
+        "name": "bodyPadding",
+        "type": "number | undefined"
+      },
+      {
+        "name": "flush",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "controlWidth",
+        "type": "number | undefined"
+      },
+      {
+        "name": "fieldSurface",
+        "type": "\"default\" | \"ambient\" | undefined"
+      },
+      {
+        "name": "bodyStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "title",
+        "type": "string | undefined"
+      },
+      {
+        "name": "description",
+        "type": "string | undefined"
+      },
+      {
+        "name": "leading",
+        "type": "Element"
+      },
+      {
+        "name": "extra",
+        "type": "Element"
+      },
+      {
+        "name": "inline",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "compact",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "selectable",
+        "type": "boolean | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "layout.formSection.gap",
+      "layout.fieldGroup.radius",
+      "color.field.groupBackground",
+      "space.3",
+      "space.1"
+    ]
+  },
+  {
+    "name": "FieldInput",
+    "category": "form",
+    "description": "The themed native editor inside a composed field.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "style",
+        "type": "StyleProp<InputStyle>"
+      },
+      {
+        "name": "ios",
+        "type": "IOSInputProps | undefined"
+      },
+      {
+        "name": "ref",
+        "type": "InputRef | ((node: InputRef) => void) | undefined"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "android",
+        "type": "AndroidProps | undefined"
+      },
+      {
+        "name": "macos",
+        "type": "MacOSProps | undefined"
+      },
+      {
+        "name": "windows",
+        "type": "WindowsProps | undefined"
+      },
+      {
+        "name": "desktop",
+        "type": "DesktopProps | undefined"
+      },
+      {
+        "name": "web",
+        "type": "WebProps | undefined"
+      },
+      {
+        "name": "onTouchStart",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchMove",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchEnd",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchCancel",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchStartCapture",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchMoveCapture",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchEndCapture",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchCancelCapture",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onStartShouldSetResponder",
+        "type": "((e: GestureResponderEvent, gestureState: ResponderGestureState) => boolean) | undefined"
+      },
+      {
+        "name": "onMoveShouldSetResponder",
+        "type": "((e: GestureResponderEvent, gestureState: ResponderGestureState) => boolean) | undefined"
+      },
+      {
+        "name": "onStartShouldSetResponderCapture",
+        "type": "((e: GestureResponderEvent, gestureState: ResponderGestureState) => boolean) | undefined"
+      },
+      {
+        "name": "onMoveShouldSetResponderCapture",
+        "type": "((e: GestureResponderEvent, gestureState: ResponderGestureState) => boolean) | undefined"
+      },
+      {
+        "name": "onResponderGrant",
+        "type": "((e: GestureResponderEvent) => boolean | void) | undefined"
+      },
+      {
+        "name": "onResponderReject",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderStart",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderMove",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderEnd",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderRelease",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderTerminate",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderTerminationRequest",
+        "type": "((e: GestureResponderEvent) => boolean) | undefined"
+      },
+      {
+        "name": "pan",
+        "type": "{ x?: AnimatedValue | undefined; y?: AnimatedValue | undefined; } | undefined"
+      },
+      {
+        "name": "nativeID",
+        "type": "string | undefined"
+      },
+      {
+        "name": "hitSlop",
+        "type": "number | Partial<Edges> | undefined"
+      },
+      {
+        "name": "panActivation",
+        "type": "PanActivation | undefined"
+      },
+      {
+        "name": "class",
+        "type": "string | undefined"
+      },
+      {
+        "name": "classList",
+        "type": "Record<string, boolean | null | undefined> | undefined"
+      },
+      {
+        "name": "delayLongPress",
+        "type": "number | undefined"
+      },
+      {
+        "name": "accessible",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "accessibilityLabel",
+        "type": "string | undefined"
+      },
+      {
+        "name": "accessibilityHint",
+        "type": "string | undefined"
+      },
+      {
+        "name": "accessibilityDescription",
+        "type": "string | undefined"
+      },
+      {
+        "name": "role",
+        "type": "AccessibilityRole | undefined"
+      },
+      {
+        "name": "accessibilityState",
+        "type": "AccessibilityState | undefined"
+      },
+      {
+        "name": "accessibilityValue",
+        "type": "{ min?: number | undefined; max?: number | undefined; now?: number | undefined; text?: string | undefined; } | undefined"
+      },
+      {
+        "name": "accessibilityElementsHidden",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "importantForAccessibility",
+        "type": "\"auto\" | \"yes\" | \"no\" | \"no-hide-descendants\" | undefined"
+      },
+      {
+        "name": "accessibilityLiveRegion",
+        "type": "\"none\" | \"polite\" | \"assertive\" | undefined"
+      },
+      {
+        "name": "accessibilityActions",
+        "type": "{ name: string; label?: string | undefined; }[] | undefined"
+      },
+      {
+        "name": "accessibilityLevel",
+        "type": "number | undefined"
+      },
+      {
+        "name": "accessibilityActiveDescendant",
+        "type": "ViewRef | null | undefined"
+      },
+      {
+        "name": "accessibilityControls",
+        "type": "ViewRef | null | undefined"
+      },
+      {
+        "name": "accessibilityDescribedBy",
+        "type": "ViewRef | null | undefined"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      },
+      {
+        "name": "copyText",
+        "type": "string | undefined"
+      },
+      {
+        "name": "tooltip",
+        "type": "Element"
+      },
+      {
+        "name": "focusable",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "captureKeys",
+        "type": "readonly string[] | \"none\" | \"text\" | \"all\" | undefined"
+      },
+      {
+        "name": "pinch",
+        "type": "{ scale?: AnimatedValue | undefined; } | undefined"
+      },
+      {
+        "name": "rotation",
+        "type": "{ angle?: AnimatedValue | undefined; } | undefined"
+      },
+      {
+        "name": "disabled",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "onPress",
+        "type": "((e: PressEvent) => void) | undefined"
+      },
+      {
+        "name": "onLongPress",
+        "type": "((e: PressEvent) => void) | undefined"
+      },
+      {
+        "name": "onPressDown",
+        "type": "((e: PressEvent) => void) | undefined"
+      },
+      {
+        "name": "onPressUp",
+        "type": "((e: PressEvent) => void) | undefined"
+      },
+      {
+        "name": "onMouseEnter",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onMouseLeave",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onMouseMove",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onWheel",
+        "type": "((e: WheelEvent) => void) | undefined"
+      },
+      {
+        "name": "onPinch",
+        "type": "((e: PinchEvent) => void) | undefined"
+      },
+      {
+        "name": "onMouseUp",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onContextMenu",
+        "type": "((e: ContextMenuEvent) => void) | undefined"
+      },
+      {
+        "name": "onFileDragEnter",
+        "type": "((e: { uris: string[]; mimeTypes: string[]; }) => void) | undefined"
+      },
+      {
+        "name": "onFileDragLeave",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onFileDrop",
+        "type": "((e: { uris: string[]; mimeTypes: string[]; pagePosition?: { x: number; y: number; } | undefined; files: { file: any; name: string; type: string; size: number; status: \"read\" | \"tooLarge\"; }[]; }) => void) | undefined"
+      },
+      {
+        "name": "onLayout",
+        "type": "((e: { bounds: Bounds; }) => void) | undefined"
+      },
+      {
+        "name": "onPanStart",
+        "type": "((e: PanEvent) => void) | undefined"
+      },
+      {
+        "name": "onPanEnd",
+        "type": "((e: PanEvent) => void) | undefined"
+      },
+      {
+        "name": "onPinchStart",
+        "type": "((e: { scale: number; velocity: number; }) => void) | undefined"
+      },
+      {
+        "name": "onPinchEnd",
+        "type": "((e: { scale: number; velocity: number; }) => void) | undefined"
+      },
+      {
+        "name": "onRotationStart",
+        "type": "((e: { rotation: number; velocity: number; }) => void) | undefined"
+      },
+      {
+        "name": "onRotationEnd",
+        "type": "((e: { rotation: number; velocity: number; }) => void) | undefined"
+      },
+      {
+        "name": "onAccessibilityAction",
+        "type": "((e: { actionName: string; }) => void) | undefined"
+      },
+      {
+        "name": "onFocus",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onBlur",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onFocusIn",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onFocusOut",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onKeyDown",
+        "type": "((e: KeyEvent) => void) | undefined"
+      },
+      {
+        "name": "onKeyUp",
+        "type": "((e: KeyEvent) => void) | undefined"
+      },
+      {
+        "name": "activeStyle",
+        "type": "StyleProp<InputStyle>"
+      },
+      {
+        "name": "hoverStyle",
+        "type": "StyleProp<InputStyle>"
+      },
+      {
+        "name": "focusStyle",
+        "type": "StyleProp<InputStyle>"
+      },
+      {
+        "name": "focusWithinStyle",
+        "type": "StyleProp<InputStyle>"
+      },
+      {
+        "name": "focusVisibleStyle",
+        "type": "StyleProp<InputStyle>"
+      },
+      {
+        "name": "disabledStyle",
+        "type": "StyleProp<InputStyle>"
+      },
+      {
+        "name": "selectedStyle",
+        "type": "StyleProp<InputStyle>"
+      },
+      {
+        "name": "checkedStyle",
+        "type": "StyleProp<InputStyle>"
+      },
+      {
+        "name": "indeterminateStyle",
+        "type": "StyleProp<InputStyle>"
+      },
+      {
+        "name": "expandedStyle",
+        "type": "StyleProp<InputStyle>"
+      },
+      {
+        "name": "pressedStyle",
+        "type": "StyleProp<InputStyle>"
+      },
+      {
+        "name": "scrollbar",
+        "type": "boolean | ScrollbarTheme | undefined"
+      },
+      {
+        "name": "value",
+        "type": "string | undefined"
+      },
+      {
+        "name": "defaultValue",
+        "type": "string | undefined"
+      },
+      {
+        "name": "placeholder",
+        "type": "string | undefined"
+      },
+      {
+        "name": "masked",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "keyboardType",
+        "type": "KeyboardType | undefined"
+      },
+      {
+        "name": "returnKeyType",
+        "type": "ReturnKeyType | undefined"
+      },
+      {
+        "name": "autoCapitalize",
+        "type": "AutoCapitalize | undefined"
+      },
+      {
+        "name": "autoCorrect",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "multiline",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "maxLength",
+        "type": "number | undefined"
+      },
+      {
+        "name": "readonly",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "submitBehavior",
+        "type": "SubmitBehavior | undefined"
+      },
+      {
+        "name": "pasteBehavior",
+        "type": "PasteBehavior | undefined"
+      },
+      {
+        "name": "pasteMaxSize",
+        "type": "number | undefined"
+      },
+      {
+        "name": "autoFocus",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "selectTextOnFocus",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "caret",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "autoComplete",
+        "type": "\"name\" | \"none\" | \"url\" | \"off\" | \"username\" | \"password\" | \"current-password\" | \"new-password\" | \"one-time-code\" | \"sms-otp\" | \"email\" | \"tel\" | \"given-name\" | \"family-name\" | ... 36 more ... | undefined"
+      },
+      {
+        "name": "selectedRange",
+        "type": "{ start: number; end?: number | undefined; } | undefined"
+      },
+      {
+        "name": "allowFontScaling",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "maxFontSizeMultiplier",
+        "type": "number | undefined"
+      },
+      {
+        "name": "onChange",
+        "type": "((e: { value: string; }) => void) | undefined"
+      },
+      {
+        "name": "onSubmit",
+        "type": "((e: { text: string; }) => void) | undefined"
+      },
+      {
+        "name": "onSelectionChange",
+        "type": "((e: { start: number; end: number; }) => void) | undefined"
+      },
+      {
+        "name": "onPaste",
+        "type": "((e: PasteEvent) => void) | undefined"
+      },
+      {
+        "name": "onCaretMove",
+        "type": "((e: CaretEvent) => void) | undefined"
+      },
+      {
+        "name": "onKeyPress",
+        "type": "((e: { key: string; }) => void) | undefined"
+      },
+      {
+        "name": "onCompositionChange",
+        "type": "((e: { composing: boolean; text: string; }) => void) | undefined"
+      },
+      {
+        "name": "onContentSizeChange",
+        "type": "((e: { size: Size; }) => void) | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "color.content.primary",
+      "color.field.placeholder",
+      "color.accent.default",
+      "type.label.md.fontFamily",
+      "type.label.md.fontSize",
+      "type.label.md.fontWeight",
+      "type.label.md.letterSpacing",
+      "type.label.md.lineHeight"
+    ]
+  },
+  {
+    "name": "FieldSurface",
+    "category": "form",
+    "description": "The field's shape, fill, border, and focus presentation.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "appearance",
+        "type": "\"field\" | \"soft\" | \"embedded\" | \"panel\" | undefined"
+      },
+      {
+        "name": "shape",
+        "type": "\"field\" | \"pill\" | undefined"
+      },
+      {
+        "name": "disabled",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "invalid",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "focusShadow",
+        "type": "string | undefined"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "border.width.default",
+      "shadow.menu",
+      "color.field.backgroundHover",
+      "space.2"
+    ]
+  },
+  {
+    "name": "ProgressBar",
+    "category": "form",
+    "description": "Determinate progress with an accessible numeric or text value.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "value",
+        "type": "number"
+      },
+      {
+        "name": "accessibilityLabel",
+        "type": "string | undefined"
+      },
+      {
+        "name": "accessibilityValueText",
+        "type": "string | undefined"
+      },
+      {
+        "name": "height",
+        "type": "number"
+      },
+      {
+        "name": "radius",
+        "type": "number"
+      },
+      {
+        "name": "color",
+        "type": "string"
+      },
+      {
+        "name": "trackColor",
+        "type": "string"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "RangeSlider",
+    "category": "form",
+    "description": "A numeric range control with live change and commit callbacks.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "value",
+        "type": "number"
+      },
+      {
+        "name": "min",
+        "type": "number"
+      },
+      {
+        "name": "max",
+        "type": "number"
+      },
+      {
+        "name": "step",
+        "type": "number | undefined"
+      },
+      {
+        "name": "accessibilityLabel",
+        "type": "string"
+      },
+      {
+        "name": "disabled",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      },
+      {
+        "name": "color",
+        "type": "string"
+      },
+      {
+        "name": "trackColor",
+        "type": "string"
+      },
+      {
+        "name": "radius",
+        "type": "number"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "onChange",
+        "type": "((value: number) => void) | undefined"
+      },
+      {
+        "name": "onCommit",
+        "type": "((value: number) => void) | undefined"
+      },
+      {
+        "name": "indicatorStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "trackStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "rangeStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "thumbStyle",
+        "type": "StyleProp<ViewStyle>"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "OptionRow",
+    "category": "form",
+    "description": "A pressable option row with explicit selection and disabled states.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "label",
+        "type": "string"
+      },
+      {
+        "name": "selected",
+        "type": "boolean"
+      },
+      {
+        "name": "onPress",
+        "type": "() => void"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "disabled",
+        "type": "boolean | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "color.focus.ring",
+      "color.action.quiet.hover",
+      "color.selection.surface",
+      "color.surface.panel"
+    ]
+  },
+  {
+    "name": "RadioOptions",
+    "category": "form",
+    "description": "A radio group whose item content is rendered by the caller.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "label",
+        "type": "string"
+      },
+      {
+        "name": "value",
+        "type": "T"
+      },
+      {
+        "name": "items",
+        "type": "readonly RadioOption<T>[]"
+      },
+      {
+        "name": "onChange",
+        "type": "(value: T) => void"
+      },
+      {
+        "name": "axis",
+        "type": "\"horizontal\" | \"vertical\" | undefined"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "itemStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "selectedStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "children",
+        "type": "(item: () => RadioOption<T>) => Element"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "color.focus.ring",
+      "color.selection.surface"
+    ]
+  },
+  {
+    "name": "ChoiceMark",
+    "category": "form",
+    "description": "The visual check or radio mark used by selection controls.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "kind",
+        "type": "\"checkbox\" | \"radio\""
+      },
+      {
+        "name": "checked",
+        "type": "boolean"
+      },
+      {
+        "name": "indeterminate",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "disabled",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "invalid",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "size",
+        "type": "ControlSize | undefined"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "border.width.default",
+      "color.status.danger.border",
+      "color.field.border",
+      "color.field.background",
+      "radius.pill"
+    ]
+  },
+  {
+    "name": "ComposerInput",
+    "category": "form",
+    "description": "The editable text control inside a composer.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "style",
+        "type": "StyleProp<InputStyle>"
+      },
+      {
+        "name": "ios",
+        "type": "IOSInputProps | undefined"
+      },
+      {
+        "name": "ref",
+        "type": "InputRef | ((node: InputRef) => void) | undefined"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "android",
+        "type": "AndroidProps | undefined"
+      },
+      {
+        "name": "macos",
+        "type": "MacOSProps | undefined"
+      },
+      {
+        "name": "windows",
+        "type": "WindowsProps | undefined"
+      },
+      {
+        "name": "desktop",
+        "type": "DesktopProps | undefined"
+      },
+      {
+        "name": "web",
+        "type": "WebProps | undefined"
+      },
+      {
+        "name": "onTouchStart",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchMove",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchEnd",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchCancel",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchStartCapture",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchMoveCapture",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchEndCapture",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onTouchCancelCapture",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onStartShouldSetResponder",
+        "type": "((e: GestureResponderEvent, gestureState: ResponderGestureState) => boolean) | undefined"
+      },
+      {
+        "name": "onMoveShouldSetResponder",
+        "type": "((e: GestureResponderEvent, gestureState: ResponderGestureState) => boolean) | undefined"
+      },
+      {
+        "name": "onStartShouldSetResponderCapture",
+        "type": "((e: GestureResponderEvent, gestureState: ResponderGestureState) => boolean) | undefined"
+      },
+      {
+        "name": "onMoveShouldSetResponderCapture",
+        "type": "((e: GestureResponderEvent, gestureState: ResponderGestureState) => boolean) | undefined"
+      },
+      {
+        "name": "onResponderGrant",
+        "type": "((e: GestureResponderEvent) => boolean | void) | undefined"
+      },
+      {
+        "name": "onResponderReject",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderStart",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderMove",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderEnd",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderRelease",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderTerminate",
+        "type": "((e: GestureResponderEvent) => void) | undefined"
+      },
+      {
+        "name": "onResponderTerminationRequest",
+        "type": "((e: GestureResponderEvent) => boolean) | undefined"
+      },
+      {
+        "name": "pan",
+        "type": "{ x?: AnimatedValue | undefined; y?: AnimatedValue | undefined; } | undefined"
+      },
+      {
+        "name": "nativeID",
+        "type": "string | undefined"
+      },
+      {
+        "name": "hitSlop",
+        "type": "number | Partial<Edges> | undefined"
+      },
+      {
+        "name": "panActivation",
+        "type": "PanActivation | undefined"
+      },
+      {
+        "name": "class",
+        "type": "string | undefined"
+      },
+      {
+        "name": "classList",
+        "type": "Record<string, boolean | null | undefined> | undefined"
+      },
+      {
+        "name": "delayLongPress",
+        "type": "number | undefined"
+      },
+      {
+        "name": "accessible",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "accessibilityLabel",
+        "type": "string | undefined"
+      },
+      {
+        "name": "accessibilityHint",
+        "type": "string | undefined"
+      },
+      {
+        "name": "accessibilityDescription",
+        "type": "string | undefined"
+      },
+      {
+        "name": "role",
+        "type": "AccessibilityRole | undefined"
+      },
+      {
+        "name": "accessibilityState",
+        "type": "AccessibilityState | undefined"
+      },
+      {
+        "name": "accessibilityValue",
+        "type": "{ min?: number | undefined; max?: number | undefined; now?: number | undefined; text?: string | undefined; } | undefined"
+      },
+      {
+        "name": "accessibilityElementsHidden",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "importantForAccessibility",
+        "type": "\"auto\" | \"yes\" | \"no\" | \"no-hide-descendants\" | undefined"
+      },
+      {
+        "name": "accessibilityLiveRegion",
+        "type": "\"none\" | \"polite\" | \"assertive\" | undefined"
+      },
+      {
+        "name": "accessibilityActions",
+        "type": "{ name: string; label?: string | undefined; }[] | undefined"
+      },
+      {
+        "name": "accessibilityLevel",
+        "type": "number | undefined"
+      },
+      {
+        "name": "accessibilityActiveDescendant",
+        "type": "ViewRef | null | undefined"
+      },
+      {
+        "name": "accessibilityControls",
+        "type": "ViewRef | null | undefined"
+      },
+      {
+        "name": "accessibilityDescribedBy",
+        "type": "ViewRef | null | undefined"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      },
+      {
+        "name": "copyText",
+        "type": "string | undefined"
+      },
+      {
+        "name": "tooltip",
+        "type": "Element"
+      },
+      {
+        "name": "focusable",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "captureKeys",
+        "type": "readonly string[] | \"none\" | \"text\" | \"all\" | undefined"
+      },
+      {
+        "name": "pinch",
+        "type": "{ scale?: AnimatedValue | undefined; } | undefined"
+      },
+      {
+        "name": "rotation",
+        "type": "{ angle?: AnimatedValue | undefined; } | undefined"
+      },
+      {
+        "name": "disabled",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "onPress",
+        "type": "((e: PressEvent) => void) | undefined"
+      },
+      {
+        "name": "onLongPress",
+        "type": "((e: PressEvent) => void) | undefined"
+      },
+      {
+        "name": "onPressDown",
+        "type": "((e: PressEvent) => void) | undefined"
+      },
+      {
+        "name": "onPressUp",
+        "type": "((e: PressEvent) => void) | undefined"
+      },
+      {
+        "name": "onMouseEnter",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onMouseLeave",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onMouseMove",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onWheel",
+        "type": "((e: WheelEvent) => void) | undefined"
+      },
+      {
+        "name": "onPinch",
+        "type": "((e: PinchEvent) => void) | undefined"
+      },
+      {
+        "name": "onMouseUp",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onContextMenu",
+        "type": "((e: ContextMenuEvent) => void) | undefined"
+      },
+      {
+        "name": "onFileDragEnter",
+        "type": "((e: { uris: string[]; mimeTypes: string[]; }) => void) | undefined"
+      },
+      {
+        "name": "onFileDragLeave",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onFileDrop",
+        "type": "((e: { uris: string[]; mimeTypes: string[]; pagePosition?: { x: number; y: number; } | undefined; files: { file: any; name: string; type: string; size: number; status: \"read\" | \"tooLarge\"; }[]; }) => void) | undefined"
+      },
+      {
+        "name": "onLayout",
+        "type": "((e: { bounds: Bounds; }) => void) | undefined"
+      },
+      {
+        "name": "onPanStart",
+        "type": "((e: PanEvent) => void) | undefined"
+      },
+      {
+        "name": "onPanEnd",
+        "type": "((e: PanEvent) => void) | undefined"
+      },
+      {
+        "name": "onPinchStart",
+        "type": "((e: { scale: number; velocity: number; }) => void) | undefined"
+      },
+      {
+        "name": "onPinchEnd",
+        "type": "((e: { scale: number; velocity: number; }) => void) | undefined"
+      },
+      {
+        "name": "onRotationStart",
+        "type": "((e: { rotation: number; velocity: number; }) => void) | undefined"
+      },
+      {
+        "name": "onRotationEnd",
+        "type": "((e: { rotation: number; velocity: number; }) => void) | undefined"
+      },
+      {
+        "name": "onAccessibilityAction",
+        "type": "((e: { actionName: string; }) => void) | undefined"
+      },
+      {
+        "name": "onFocus",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onBlur",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onFocusIn",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onFocusOut",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "onKeyDown",
+        "type": "((e: KeyEvent) => void) | undefined"
+      },
+      {
+        "name": "onKeyUp",
+        "type": "((e: KeyEvent) => void) | undefined"
+      },
+      {
+        "name": "activeStyle",
+        "type": "StyleProp<InputStyle>"
+      },
+      {
+        "name": "hoverStyle",
+        "type": "StyleProp<InputStyle>"
+      },
+      {
+        "name": "focusStyle",
+        "type": "StyleProp<InputStyle>"
+      },
+      {
+        "name": "focusWithinStyle",
+        "type": "StyleProp<InputStyle>"
+      },
+      {
+        "name": "focusVisibleStyle",
+        "type": "StyleProp<InputStyle>"
+      },
+      {
+        "name": "disabledStyle",
+        "type": "StyleProp<InputStyle>"
+      },
+      {
+        "name": "selectedStyle",
+        "type": "StyleProp<InputStyle>"
+      },
+      {
+        "name": "checkedStyle",
+        "type": "StyleProp<InputStyle>"
+      },
+      {
+        "name": "indeterminateStyle",
+        "type": "StyleProp<InputStyle>"
+      },
+      {
+        "name": "expandedStyle",
+        "type": "StyleProp<InputStyle>"
+      },
+      {
+        "name": "pressedStyle",
+        "type": "StyleProp<InputStyle>"
+      },
+      {
+        "name": "scrollbar",
+        "type": "boolean | ScrollbarTheme | undefined"
+      },
+      {
+        "name": "value",
+        "type": "string | undefined"
+      },
+      {
+        "name": "defaultValue",
+        "type": "string | undefined"
+      },
+      {
+        "name": "placeholder",
+        "type": "string | undefined"
+      },
+      {
+        "name": "masked",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "keyboardType",
+        "type": "KeyboardType | undefined"
+      },
+      {
+        "name": "returnKeyType",
+        "type": "ReturnKeyType | undefined"
+      },
+      {
+        "name": "autoCapitalize",
+        "type": "AutoCapitalize | undefined"
+      },
+      {
+        "name": "autoCorrect",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "multiline",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "maxLength",
+        "type": "number | undefined"
+      },
+      {
+        "name": "readonly",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "submitBehavior",
+        "type": "SubmitBehavior | undefined"
+      },
+      {
+        "name": "pasteBehavior",
+        "type": "PasteBehavior | undefined"
+      },
+      {
+        "name": "pasteMaxSize",
+        "type": "number | undefined"
+      },
+      {
+        "name": "autoFocus",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "selectTextOnFocus",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "caret",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "autoComplete",
+        "type": "\"name\" | \"none\" | \"url\" | \"off\" | \"username\" | \"password\" | \"current-password\" | \"new-password\" | \"one-time-code\" | \"sms-otp\" | \"email\" | \"tel\" | \"given-name\" | \"family-name\" | ... 36 more ... | undefined"
+      },
+      {
+        "name": "selectedRange",
+        "type": "{ start: number; end?: number | undefined; } | undefined"
+      },
+      {
+        "name": "allowFontScaling",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "maxFontSizeMultiplier",
+        "type": "number | undefined"
+      },
+      {
+        "name": "onChange",
+        "type": "((e: { value: string; }) => void) | undefined"
+      },
+      {
+        "name": "onSubmit",
+        "type": "((e: { text: string; }) => void) | undefined"
+      },
+      {
+        "name": "onSelectionChange",
+        "type": "((e: { start: number; end: number; }) => void) | undefined"
+      },
+      {
+        "name": "onPaste",
+        "type": "((e: PasteEvent) => void) | undefined"
+      },
+      {
+        "name": "onCaretMove",
+        "type": "((e: CaretEvent) => void) | undefined"
+      },
+      {
+        "name": "onKeyPress",
+        "type": "((e: { key: string; }) => void) | undefined"
+      },
+      {
+        "name": "onCompositionChange",
+        "type": "((e: { composing: boolean; text: string; }) => void) | undefined"
+      },
+      {
+        "name": "onContentSizeChange",
+        "type": "((e: { size: Size; }) => void) | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "color.content.primary",
+      "color.field.placeholder",
+      "color.accent.default",
+      "type.flow.control.fontFamily",
+      "type.flow.control.fontSize",
+      "type.flow.control.fontWeight",
+      "type.flow.control.letterSpacing",
+      "type.flow.control.lineHeight"
+    ]
+  },
+  {
+    "name": "ComposerContextBar",
+    "category": "form",
+    "description": "A row for context above the editable composer surface.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "label",
+        "type": "string | undefined"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "control.chatComposer.controlHeight",
+      "space.2",
+      "space.4"
+    ]
+  },
+  {
+    "name": "ComposerToolbar",
+    "category": "form",
+    "description": "The accessible action row inside a composer.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "label",
+        "type": "string | undefined"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "control.composer.toolbarGap"
+    ]
+  },
+  {
+    "name": "ComposerDivider",
+    "category": "form",
+    "description": "A vertical separator between composer controls.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "control.composer.dividerBlockSize",
+      "color.border.subtle"
+    ]
+  },
+  {
+    "name": "ComposerSurface",
+    "category": "form",
+    "description": "The editor, attachment, and action layout of a composer.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "editor",
+        "type": "Element"
+      },
+      {
+        "name": "startActions",
+        "type": "Element"
+      },
+      {
+        "name": "endActions",
+        "type": "Element"
+      },
+      {
+        "name": "attachmentStrip",
+        "type": "Element"
+      },
+      {
+        "name": "compact",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "variant",
+        "type": "\"chat\" | \"form\" | undefined"
+      },
+      {
+        "name": "dragging",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "invalid",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "paint",
+        "type": "{ surface: string; border: string; hoverBorder: string; focusBorder: string; dragFill: string; dragBorder: string; shadow: string; } | undefined"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "surfaceRef",
+        "type": "((view: ViewRef | null) => void) | undefined"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "control.chatComposer.compactPaddingInline",
+      "control.chatComposer.compactPaddingBlock",
+      "control.chatComposer.compactHeight",
+      "control.chatComposer.compactTrackHeight",
+      "color.accent.default",
+      "color.status.danger.border",
+      "control.composer.surfaceRadius",
+      "border.width.default",
+      "color.accent.surfaceSubtle",
+      "color.surface.raised",
+      "shadow.composer",
+      "shadow.lg",
+      "control.composer.editorPadding",
+      "space.3",
+      "space.2"
+    ]
+  },
+  {
+    "name": "ListRowContent",
+    "category": "navigation",
+    "description": "A menu row's aligned icon, title, subtitle, and trailing content.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "icon",
+        "type": "LibraryIconName | undefined"
+      },
+      {
+        "name": "iconColor",
+        "type": "string | undefined"
+      },
+      {
+        "name": "reserveIconSlot",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "leading",
+        "type": "Element"
+      },
+      {
+        "name": "title",
+        "type": "string"
+      },
+      {
+        "name": "titleColor",
+        "type": "string | undefined"
+      },
+      {
+        "name": "titleWeight",
+        "type": "\"400\" | \"500\" | \"600\" | undefined"
+      },
+      {
+        "name": "titleOverflow",
+        "type": "\"ellipsis\" | \"ellipsis-middle\" | undefined"
+      },
+      {
+        "name": "subtitle",
+        "type": "string | undefined"
+      },
+      {
+        "name": "subtitleOverflow",
+        "type": "\"ellipsis\" | \"ellipsis-middle\" | undefined"
+      },
+      {
+        "name": "subtitleLines",
+        "type": "number | undefined"
+      },
+      {
+        "name": "trailing",
+        "type": "Element"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "color.content.muted",
+      "color.content.primary",
+      "space.2"
+    ]
+  },
+  {
+    "name": "MenuItem",
+    "category": "navigation",
+    "description": "An accessible menu action with selected, highlighted, and disabled states.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "hoverStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "activeStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "focusVisibleStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "onMouseEnter",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "tooltip",
+        "type": "Element"
+      },
+      {
+        "name": "accessibilityHint",
+        "type": "string | undefined"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      },
+      {
+        "name": "onLayout",
+        "type": "((e: { bounds: Bounds; }) => void) | undefined"
+      },
+      {
+        "name": "ref",
+        "type": "ViewRef | ((node: ViewRef) => void) | undefined"
+      },
+      {
+        "name": "label",
+        "type": "string"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "selected",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "highlighted",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "disabled",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "danger",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "compact",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "focusable",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "onPress",
+        "type": "() => void"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "MenuList",
+    "category": "navigation",
+    "description": "An accessible menu container with optional panel framing.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "focusable",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "accessibilityActiveDescendant",
+        "type": "ViewRef | null | undefined"
+      },
+      {
+        "name": "ref",
+        "type": "ViewRef | ((node: ViewRef) => void) | undefined"
+      },
+      {
+        "name": "onKeyDown",
+        "type": "((e: KeyEvent) => void) | undefined"
+      },
+      {
+        "name": "label",
+        "type": "string | undefined"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "framed",
+        "type": "boolean | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "MenuSection",
+    "category": "navigation",
+    "description": "A labelled group of items inside a menu.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "onLayout",
+        "type": "((e: { bounds: Bounds; }) => void) | undefined"
+      },
+      {
+        "name": "label",
+        "type": "string | undefined"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "type.label.xs.fontFamily",
+      "type.label.xs.fontSize",
+      "type.label.xs.fontWeight",
+      "type.label.xs.letterSpacing",
+      "type.label.xs.lineHeight"
+    ]
+  },
+  {
+    "name": "MenuSeparator",
+    "category": "navigation",
+    "description": "A visual separator between menu sections.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "color.border.subtle"
+    ]
+  },
+  {
+    "name": "MenuConfirmItem",
+    "category": "navigation",
+    "description": "In-place cancel and confirm actions for a destructive menu choice.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "label",
+        "type": "string | undefined"
+      },
+      {
+        "name": "cancelLabel",
+        "type": "string"
+      },
+      {
+        "name": "confirmLabel",
+        "type": "string"
+      },
+      {
+        "name": "cancelAccessibilityLabel",
+        "type": "string | undefined"
+      },
+      {
+        "name": "confirmAccessibilityLabel",
+        "type": "string | undefined"
+      },
+      {
+        "name": "confirmTestID",
+        "type": "string | undefined"
+      },
+      {
+        "name": "onCancel",
+        "type": "() => void"
+      },
+      {
+        "name": "onConfirm",
+        "type": "() => void"
+      },
+      {
+        "name": "compact",
+        "type": "boolean | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "color.status.danger.surface",
+      "radius.xs",
+      "control.icon.sizeSm",
+      "color.border.subtle",
+      "space.8",
+      "space.6",
+      "space.12",
+      "space.1",
+      "space.2"
+    ]
+  },
+  {
+    "name": "MenuPopover",
+    "category": "navigation",
+    "description": "A button or context-triggered native menu for custom content.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "label",
+        "type": "string"
+      },
+      {
+        "name": "trigger",
+        "type": "Element"
+      },
+      {
+        "name": "context",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "placement",
+        "type": "\"top\" | \"bottom\" | undefined"
+      },
+      {
+        "name": "open",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "onOpenChange",
+        "type": "((open: boolean) => void) | undefined"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "MenuSurface",
+    "category": "navigation",
+    "description": "The Menu alias for a list of actions, nested items, and separators.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "label",
+        "type": "string"
+      },
+      {
+        "name": "trigger",
+        "type": "Element"
+      },
+      {
+        "name": "context",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "placement",
+        "type": "\"top\" | \"bottom\" | undefined"
+      },
+      {
+        "name": "open",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "onOpenChange",
+        "type": "((open: boolean) => void) | undefined"
+      },
+      {
+        "name": "items",
+        "type": "readonly MenuEntry[]"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "ListboxOption",
+    "category": "navigation",
+    "description": "A row that reports option selection to its owner.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "hoverStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "activeStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "focusVisibleStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "onMouseEnter",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "tooltip",
+        "type": "Element"
+      },
+      {
+        "name": "accessibilityHint",
+        "type": "string | undefined"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      },
+      {
+        "name": "onLayout",
+        "type": "((e: { bounds: Bounds; }) => void) | undefined"
+      },
+      {
+        "name": "ref",
+        "type": "ViewRef | ((node: ViewRef) => void) | undefined"
+      },
+      {
+        "name": "label",
+        "type": "string"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "selected",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "highlighted",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "disabled",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "danger",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "compact",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "focusable",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "onPress",
+        "type": "() => void"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "ListboxGroup",
+    "category": "navigation",
+    "description": "A labelled group of options inside a listbox.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "onLayout",
+        "type": "((e: { bounds: Bounds; }) => void) | undefined"
+      },
+      {
+        "name": "label",
+        "type": "string | undefined"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "ListboxEmpty",
+    "category": "navigation",
+    "description": "The empty message presented by a listbox.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "label",
+        "type": "string"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "space.3",
+      "space.4"
+    ]
+  },
+  {
+    "name": "NavigationLabel",
+    "category": "navigation",
+    "description": "The text slot of a navigation item, with active and muted tones.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "selected",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "muted",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "weight",
+        "type": "number | `${number}` | \"normal\" | \"bold\" | undefined"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "type.label.md.fontSize",
+      "type.label.md.lineHeight"
+    ]
+  },
+  {
+    "name": "NavigationHeading",
+    "category": "navigation",
+    "description": "A navigation section heading with optional actions.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "label",
+        "type": "string"
+      },
+      {
+        "name": "actions",
+        "type": "Element"
+      },
+      {
+        "name": "onContextMenu",
+        "type": "((e: ContextMenuEvent) => void) | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "type.label.xs.fontSize",
+      "type.label.xs.lineHeight",
+      "type.label.xs.fontWeight",
+      "color.content.caption"
+    ]
+  },
+  {
+    "name": "NavigationItem",
+    "category": "navigation",
+    "description": "A navigation row with selection, an icon slot, and optional actions.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "label",
+        "type": "string"
+      },
+      {
+        "name": "variant",
+        "type": "\"search\" | undefined"
+      },
+      {
+        "name": "selected",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "expanded",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "disabled",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "disabledReason",
+        "type": "string | undefined"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      },
+      {
+        "name": "height",
+        "type": "number | undefined"
+      },
+      {
+        "name": "indent",
+        "type": "number | undefined"
+      },
+      {
+        "name": "leadingSize",
+        "type": "number | undefined"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "pressRef",
+        "type": "((node: ViewRef | null) => void) | undefined"
+      },
+      {
+        "name": "tooltip",
+        "type": "Element"
+      },
+      {
+        "name": "onPress",
+        "type": "() => void"
+      },
+      {
+        "name": "onHover",
+        "type": "((hovered: boolean) => void) | undefined"
+      },
+      {
+        "name": "onContextMenu",
+        "type": "((e: ContextMenuEvent) => void) | undefined"
+      },
+      {
+        "name": "leading",
+        "type": "Element"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "endContent",
+        "type": "Element"
+      },
+      {
+        "name": "actions",
+        "type": "Element"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "radius.pill",
+      "color.selection.surface",
+      "control.iconButton.xsSize",
+      "color.border.subtle",
+      "color.action.neutral.surface",
+      "color.action.neutral.surfacePressed",
+      "color.focus.ring",
+      "space.1"
+    ]
+  },
+  {
+    "name": "NavigationPanelItem",
+    "category": "navigation",
+    "description": "The NavigationItem alias for use inside NavigationPanel.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "label",
+        "type": "string"
+      },
+      {
+        "name": "variant",
+        "type": "\"search\" | undefined"
+      },
+      {
+        "name": "selected",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "expanded",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "disabled",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "disabledReason",
+        "type": "string | undefined"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      },
+      {
+        "name": "height",
+        "type": "number | undefined"
+      },
+      {
+        "name": "indent",
+        "type": "number | undefined"
+      },
+      {
+        "name": "leadingSize",
+        "type": "number | undefined"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "pressRef",
+        "type": "((node: ViewRef | null) => void) | undefined"
+      },
+      {
+        "name": "tooltip",
+        "type": "Element"
+      },
+      {
+        "name": "onPress",
+        "type": "() => void"
+      },
+      {
+        "name": "onHover",
+        "type": "((hovered: boolean) => void) | undefined"
+      },
+      {
+        "name": "onContextMenu",
+        "type": "((e: ContextMenuEvent) => void) | undefined"
+      },
+      {
+        "name": "leading",
+        "type": "Element"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "endContent",
+        "type": "Element"
+      },
+      {
+        "name": "actions",
+        "type": "Element"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "NavigationPanelHeader",
+    "category": "navigation",
+    "description": "The header slot of a navigation panel.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "NavigationPanelContent",
+    "category": "navigation",
+    "description": "The main layout area of a navigation panel.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "NavigationPanelBody",
+    "category": "navigation",
+    "description": "The navigation content area, optionally scrollable.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "scroll",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "contentStyle",
+        "type": "StyleProp<ViewStyle>"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "NavigationPanelFooter",
+    "category": "navigation",
+    "description": "The footer slot of a navigation panel.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "NavigationPanelSection",
+    "category": "navigation",
+    "description": "A labelled section of navigation items.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "title",
+        "type": "string | undefined"
+      },
+      {
+        "name": "actions",
+        "type": "Element"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "NavigationPanelSeparator",
+    "category": "navigation",
+    "description": "A divider between navigation sections.",
+    "maturity": "stable",
+    "props": [],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "color.border.subtle"
+    ]
+  },
+  {
+    "name": "DocumentTabTrigger",
+    "category": "navigation",
+    "description": "The focusable tab trigger for an individual document.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "activeStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "focusVisibleStyle",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "onPress",
+        "type": "((e: PressEvent) => void) | undefined"
+      },
+      {
+        "name": "tooltip",
+        "type": "Element"
+      },
+      {
+        "name": "onMouseUp",
+        "type": "((e: MouseEvent) => void) | undefined"
+      },
+      {
+        "name": "onLongPress",
+        "type": "((e: PressEvent) => void) | undefined"
+      },
+      {
+        "name": "label",
+        "type": "string"
+      },
+      {
+        "name": "selected",
+        "type": "boolean"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "control.tabGroup.itemRadius"
+    ]
+  },
+  {
+    "name": "DocumentTabs",
+    "category": "navigation",
+    "description": "Workbench document tabs with activation, close, and action slots.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "label",
+        "type": "string"
+      },
+      {
+        "name": "items",
+        "type": "readonly DocumentTab[]"
+      },
+      {
+        "name": "activeId",
+        "type": "string | null"
+      },
+      {
+        "name": "onSelect",
+        "type": "(id: string) => void"
+      },
+      {
+        "name": "onClose",
+        "type": "(id: string) => void"
+      },
+      {
+        "name": "onContextMenu",
+        "type": "((id: string, position: Point) => void) | undefined"
+      },
+      {
+        "name": "selectionIndicator",
+        "type": "TabSelectionIndicator | undefined"
+      },
+      {
+        "name": "trailingAction",
+        "type": "Element"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "control.tabGroup.itemHeightSm",
+      "control.tabGroup.itemPaddingInlineSm",
+      "control.tabGroup.itemActionSize",
+      "control.tabGroup.itemActionInset",
+      "radius.pill",
+      "border.width.default",
+      "color.border.subtle",
+      "color.selection.surface",
+      "color.action.neutral.surface",
+      "control.tabGroup.itemGap",
+      "type.label.md.fontSize",
+      "space.1",
+      "space.4"
+    ]
+  },
+  {
+    "name": "PillTabs",
+    "category": "navigation",
+    "description": "An inspector tab strip that can collapse inactive labels.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "label",
+        "type": "string | undefined"
+      },
+      {
+        "name": "items",
+        "type": "readonly PillTabItem[]"
+      },
+      {
+        "name": "activeId",
+        "type": "string"
+      },
+      {
+        "name": "onSelect",
+        "type": "(id: string) => void"
+      },
+      {
+        "name": "onClose",
+        "type": "((id: string) => void) | undefined"
+      },
+      {
+        "name": "size",
+        "type": "\"sm\" | \"md\" | undefined"
+      },
+      {
+        "name": "compactInactive",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "role",
+        "type": "\"tablist\" | undefined"
+      },
+      {
+        "name": "selectionIndicator",
+        "type": "TabSelectionIndicator | undefined"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "radius.pill",
+      "color.selection.surface",
+      "color.action.neutral.surface",
+      "space.1",
+      "space.2"
+    ]
+  },
+  {
+    "name": "ToolbarGroup",
+    "category": "navigation",
+    "description": "An accessible group of controls within a toolbar.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "label",
+        "type": "string | undefined"
+      },
+      {
+        "name": "gap",
+        "type": "\"sm\" | \"md\" | undefined"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "ToolbarSeparator",
+    "category": "navigation",
+    "description": "A narrow divider between toolbar controls.",
+    "maturity": "stable",
+    "props": [],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "color.border.subtle",
+      "space.4"
+    ]
+  },
+  {
+    "name": "ToolbarBadge",
+    "category": "navigation",
+    "description": "The numeric badge used inside a toolbar.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "value",
+        "type": "string | number"
+      },
+      {
+        "name": "label",
+        "type": "string | undefined"
+      },
+      {
+        "name": "style",
+        "type": "SurfaceStyle"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "SplitViewSurface",
+    "category": "navigation",
+    "description": "A split pane's visibility, input, and overflow boundary.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "accessibilityLabel",
+        "type": "string | undefined"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      },
+      {
+        "name": "onFileDrop",
+        "type": "((e: { uris: string[]; mimeTypes: string[]; pagePosition?: { x: number; y: number; } | undefined; files: { file: any; name: string; type: string; size: number; status: \"read\" | \"tooLarge\"; }[]; }) => void) | undefined"
+      },
+      {
+        "name": "active",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "visible",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "SplitViewPrimaryDock",
+    "category": "navigation",
+    "description": "A dock that keeps the primary pane fitted to its bounds.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "SplitHandle",
+    "category": "navigation",
+    "description": "A draggable split divider with keyboard resize and reset support.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "onDelta",
+        "type": "(delta: number) => void"
+      },
+      {
+        "name": "onDragStateChange",
+        "type": "((dragging: boolean) => void) | undefined"
+      },
+      {
+        "name": "onReset",
+        "type": "(() => void) | undefined"
+      },
+      {
+        "name": "keyboardResize",
+        "type": "{ value: number; min: number; max: number; setValue: (value: number) => void; } | undefined"
+      },
+      {
+        "name": "orientation",
+        "type": "\"horizontal\" | \"vertical\" | undefined"
+      },
+      {
+        "name": "seamColor",
+        "type": "string | undefined"
+      },
+      {
+        "name": "hoverColor",
+        "type": "string | undefined"
+      },
+      {
+        "name": "activeColor",
+        "type": "string | undefined"
+      },
+      {
+        "name": "seam",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "accessibilityLabel",
+        "type": "string | undefined"
+      },
+      {
+        "name": "style",
+        "type": "ViewStyle | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "color.border.subtle",
+      "color.border.strong",
+      "color.accent.default",
+      "motion.duration.fast",
+      "radius.pill",
+      "motion.easing.standard"
+    ]
+  },
+  {
+    "name": "TouchButton",
+    "category": "mobile",
+    "description": "A touch-sized action with surface, emphasis, and feedback variants.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "label",
+        "type": "string"
+      },
+      {
+        "name": "onPress",
+        "type": "() => void"
+      },
+      {
+        "name": "appearance",
+        "type": "\"secondary\" | \"danger\" | \"primary\" | \"plain\" | \"surface\" | \"floating\" | undefined"
+      },
+      {
+        "name": "icon",
+        "type": "GlyphArtwork | undefined"
+      },
+      {
+        "name": "iconOnly",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "selected",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "disabled",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "loading",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "size",
+        "type": "\"sm\" | \"md\" | \"lg\" | undefined"
+      },
+      {
+        "name": "block",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "leading",
+        "type": "Element"
+      },
+      {
+        "name": "trailing",
+        "type": "Element"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "testID",
+        "type": "string | undefined"
+      },
+      {
+        "name": "previewState",
+        "type": "string | undefined"
+      },
+      {
+        "name": "style",
+        "type": "StyleProp<ViewStyle>"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "color.action.primary.background",
+      "color.status.danger.surface",
+      "color.action.neutral.surface",
+      "color.surface.panel",
+      "radius.pill",
+      "color.focus.ring",
+      "color.action.primary.content",
+      "space.12",
+      "space.2"
+    ]
+  },
+  {
+    "name": "SideDrawer",
+    "category": "mobile",
+    "description": "A modal slide-out panel with safe insets and a dismissible backdrop.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "label",
+        "type": "string"
+      },
+      {
+        "name": "panelLabel",
+        "type": "string"
+      },
+      {
+        "name": "dismissLabel",
+        "type": "string"
+      },
+      {
+        "name": "width",
+        "type": "number"
+      },
+      {
+        "name": "onClose",
+        "type": "() => void"
+      },
+      {
+        "name": "safeTop",
+        "type": "number | undefined"
+      },
+      {
+        "name": "safeBottom",
+        "type": "number | undefined"
+      },
+      {
+        "name": "style",
+        "type": "MobileStyle"
+      },
+      {
+        "name": "backdropStyle",
+        "type": "MobileStyle"
+      },
+      {
+        "name": "dialogAnimation",
+        "type": "\"none\" | \"fade\" | undefined"
+      },
+      {
+        "name": "overlay",
+        "type": "Element"
+      },
+      {
+        "name": "children",
+        "type": "Element"
+      },
+      {
+        "name": "interactive",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "panHandlers",
+        "type": "TouchProps | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": [
+      "color.overlay.scrim",
+      "color.surface.chrome",
+      "shadow.overlay"
+    ]
+  },
+  {
+    "name": "CharacterArt",
+    "category": "brand",
+    "description": "A vector character rendered by the native artwork library.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "id",
+        "type": "`robot-${string}`"
+      },
+      {
+        "name": "size",
+        "type": "number"
+      },
+      {
+        "name": "label",
+        "type": "string | undefined"
+      },
+      {
+        "name": "pose",
+        "type": "ActorPose | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "OutlineMark",
+    "category": "brand",
+    "description": "The outline brand mark with optional breathing or authored motion.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "size",
+        "type": "number"
+      },
+      {
+        "name": "ink",
+        "type": "string"
+      },
+      {
+        "name": "active",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "variant",
+        "type": "\"counter-rotate\" | \"construction\" | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "FlowMark",
+    "category": "brand",
+    "description": "The brand mark with moving highlights around its outline.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "size",
+        "type": "number"
+      },
+      {
+        "name": "ink",
+        "type": "string"
+      },
+      {
+        "name": "active",
+        "type": "boolean | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
+  },
+  {
+    "name": "VoiceParticleMark",
+    "category": "brand",
+    "description": "The native particle mark for voice and audio activity.",
+    "maturity": "stable",
+    "props": [
+      {
+        "name": "size",
+        "type": "number"
+      },
+      {
+        "name": "ink",
+        "type": "string"
+      },
+      {
+        "name": "active",
+        "type": "boolean | undefined"
+      },
+      {
+        "name": "readAudio",
+        "type": "VoiceParticleAudioReader | undefined"
+      },
+      {
+        "name": "formation",
+        "type": "number | undefined"
+      }
+    ],
+    "states": [
+      "default"
+    ],
+    "tokens": []
   }
 ]

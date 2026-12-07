@@ -61,7 +61,7 @@ await mkdir(path.join(consumer, "preview"), { recursive: true });
 const preview = await readdir(path.join(root, "preview"));
 await copyFile(path.resolve(root, "../design-tokens/dist/tokens.json"), path.join(consumer, "preview", "tokens.json"));
 await copyFile(path.resolve(root, "../theme-openbitfun/dist/theme-data.json"), path.join(consumer, "preview", "theme-data.json"));
-for (const file of preview.filter(name => name.endsWith(".tsx"))) {
+for (const file of preview.filter(name => /\.tsx?$/u.test(name))) {
   const body = await readFile(path.join(root, "preview", file), "utf8");
   await writeFile(path.join(consumer, "preview", file), body.replaceAll('"../src/', '"../../package/src/')
     .replace('"../../design-tokens/dist/tokens.json"', '"./tokens.json"')

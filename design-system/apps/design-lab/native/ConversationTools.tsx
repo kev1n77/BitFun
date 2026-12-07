@@ -19,7 +19,7 @@ const semanticCards = {
   MarketplacePublishToolCard: cards.MarketplacePublishToolCard, PlaybookToolCard: cards.PlaybookToolCard, DesktopCardToolCard: cards.DesktopCardToolCard,
 } satisfies Record<SemanticToolCardName, (props: cards.SemanticToolCardProps) => ReturnType<typeof cards.GoalToolCard>>;
 export type ToolEntry = typeof mockToolCoverage[number];
-const locations = ["src/flow_chat/tool-cards/index.ts", "design-system/packages/ui/src/flow-chat.ts"];
+const locations = ["src/nsh-ui/src/ui/toolCards.tsx", "design-system/packages/nsh-ui/src/flowChatEntry.ts"];
 const fixtureImage = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320' viewBox='0 0 320 320'%3E%3Crect width='320' height='320' rx='32' fill='%23232a35'/%3E%3Cpath d='M60 235l64-76 42 45 31-36 63 67z' fill='%237e8ca3'/%3E%3Ccircle cx='224' cy='91' r='25' fill='%23c6cfdb'/%3E%3C/svg%3E";
 
 export const visibleTools = (scope: MockToolScope) => mockToolCoverage.filter(({ group }) => scope === "all" || group === scope);
@@ -144,7 +144,7 @@ export function ConversationTool(props: { t: LabTranslate; entry: ToolEntry; sta
     const write = tool === "Write";
     const remove = tool === "Delete";
     const diff = tool === "GetFileDiff";
-    const path = write ? "src/flow_chat/tool-cards/NewCard.tsx" : remove ? "dist/stale-preview.js" : "src/flow_chat/components/FlowToolCard.tsx";
+    const path = write ? "src/nsh-ui/src/ui/NewCard.tsx" : remove ? "dist/stale-preview.js" : "design-system/packages/nsh-ui/src/toolCard.tsx";
     const changeSummary = remove ? undefined : { label: t("flowChat.mock.changes"), additions: write ? 86 : 12, deletions: write ? 0 : 4 };
     const error = status === "error" ? t("components.preview.flowChat.fileErrorMessage") : undefined;
     const statusLabel = status === "pending_confirmation" ? t("flowChat.toolCards.approval.waiting") : undefined;
@@ -160,7 +160,7 @@ export function ConversationTool(props: { t: LabTranslate; entry: ToolEntry; sta
       { key: "css", content: "Remove legacy CSS", status: "pending" }]} />;
   if (component === "ReadFileToolCard") return <cards.ReadFileToolCard {...preview}
     action={t(state === "loading" ? "components.preview.flowChat.readingFile" : "components.preview.flowChat.readFile")}
-    path={state === "error" ? t("components.preview.flowChat.readFailed") : "src/flow_chat/tool-cards/index.ts · 128 lines"} />;
+    path={state === "error" ? t("components.preview.flowChat.readFailed") : locations[0]} />;
   if (component === "ListModelsToolCard") return <cards.ListModelsToolCard {...preview} action={t("runtimeCards.modelsTitle")} models={[]}
     emptyContent={<FlowBody>{t("runtimeCards.emptyModels")}</FlowBody>} />;
   if (component === "ControlHubToolCard") return <cards.ControlHubToolCard {...preview} action={t("runtimeCards.controlTitle")}

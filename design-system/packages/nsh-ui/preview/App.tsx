@@ -8,13 +8,17 @@ import { componentNames, type ComponentName } from "../src/registry";
 import { baseSpecimens } from "./BaseSpecimens";
 import { flowSpecimens } from "./FlowSpecimens";
 import { mobileSpecimens } from "./MobileSpecimens";
+import { publicSpecimens } from "./PublicSpecimens";
+import { specimenLabels, type SpecimenRenderer } from "./SpecimenLabels";
 
 const items = componentNames.map(name => ({ value: name, title: name }));
 
 function CatalogSpecimen(props: { name: ComponentName }) {
-  const specimens = { ...baseSpecimens(), ...flowSpecimens(), ...mobileSpecimens() } satisfies Record<ComponentName, () => unknown>;
+  const specimens = {
+    ...baseSpecimens(), ...flowSpecimens(), ...mobileSpecimens(), ...publicSpecimens,
+  } satisfies Record<ComponentName, SpecimenRenderer>;
   return <View testID={`specimen-${props.name}`} style={{ minWidth: 0, width: "100%", maxWidth: 860, alignSelf: "center" }}>
-    {specimens[props.name]()}
+    {specimens[props.name](specimenLabels)}
   </View>;
 }
 

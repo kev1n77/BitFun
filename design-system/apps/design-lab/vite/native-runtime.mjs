@@ -49,6 +49,7 @@ export function nativeRuntime(lab) {
   const native = path.join(lab, "native") + path.sep;
   const nativeOutput = path.join(native, ".nsh") + path.sep;
   const library = path.resolve(lab, "../../packages/nsh-ui/src") + path.sep;
+  const specimens = path.resolve(lab, "../../packages/nsh-ui/preview") + path.sep;
   const brand = labBrandDirectory(lab) + path.sep;
   const data = ["brandCatalog.ts", "colorReference.ts", "documentation.ts", "foundationChapters.ts", "labRouting.ts", "nativeComponentNames.ts",
     "nativeLabContract.ts", "i18n/core.mjs", "i18n/componentMetadata.ts", "token-editor/catalog.ts", "token-editor/model.ts", "token-editor/workbenchCatalog.ts",
@@ -64,7 +65,7 @@ export function nativeRuntime(lab) {
       }
     },
     configureServer(server) {
-      server.watcher.add([library, brand, themeOutput]);
+      server.watcher.add([library, specimens, brand, themeOutput]);
       let current;
       let previous;
       let building;
@@ -109,7 +110,7 @@ export function nativeRuntime(lab) {
       function changed(event, file) {
         if (!opened || (event !== "add" && event !== "change" && event !== "unlink")) return;
         const resolved = path.normalize(file);
-        if (!resolved.startsWith(library) && !data.includes(resolved) && !resolved.startsWith(brand) && !resolved.startsWith(themeOutput)
+        if (!resolved.startsWith(library) && !resolved.startsWith(specimens) && !data.includes(resolved) && !resolved.startsWith(brand) && !resolved.startsWith(themeOutput)
           && (!resolved.startsWith(native) || resolved.startsWith(nativeOutput))) return;
         dirty = true;
         if (building) return;

@@ -15,18 +15,11 @@
     "@openbitfun/flow-chat-presentation": "workspace:*",
     "@openbitfun/design-tokens": "workspace:^",
     "@openbitfun/nsh-ui": "workspace:*",
-    "@openbitfun/theme-openbitfun": "workspace:^",
-    "@openbitfun/ui": "workspace:^"
+    "@openbitfun/theme-openbitfun": "workspace:^"
   },
   "devDependencies": {
     "@openbitfun/token-engine": "workspace:*",
     "@types/node": "^20.10.0",
-    "@types/react": "^18.3.0",
-    "@types/react-dom": "^18.3.0",
-    "@vitejs/plugin-react": "^4.6.0",
-    "lucide-react": "^0.560.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
     "typescript": "~5.8.3",
     "vite": "^7.0.4"
   },

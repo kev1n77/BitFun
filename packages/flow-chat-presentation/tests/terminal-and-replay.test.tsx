@@ -2,13 +2,8 @@ import { act, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { TerminalOutputRenderer, type TerminalOutputHost, type TerminalOutputRendererHandle } from '../src/terminal/TerminalOutputRenderer';
-import { FlowChatScenarios } from '../../../design-system/apps/design-lab/src/preview/FlowChatScenarios';
-import { I18nContext } from '../../../design-system/apps/design-lab/src/i18n/I18nProvider';
-import { messages } from '../../../design-system/apps/design-lab/src/i18n/messages';
-import { translateFromCatalog } from '../../../design-system/apps/design-lab/src/i18n/core.mjs';
 
-// Stub xterm while exercising the published terminal renderer, normalization,
-// host lifecycle, and the reference playback that consumes it.
+// Stub xterm while exercising the terminal renderer's output normalization and host lifecycle.
 const terminals = vi.hoisted(() => [] as Array<any>);
 vi.mock('@xterm/xterm', () => ({
   Terminal: class {
@@ -97,41 +92,4 @@ it.each(['host', 'surface'] as const)('changing the terminal %s restores existin
   expect(terminals[0].dispose).toHaveBeenCalledOnce();
   expect(unsubscribe).toHaveBeenCalledOnce();
   expect(ref.current?.getVisibleText()).toBe('existing output');
-});
-
-it('Public card reference playback retains the real card and manual state; Replay resets the scene', async () => {
-  act(() => root.render(<I18nContext.Provider value={{ locale: 'en-US', setLocale: () => {}, t: (key, params) => translateFromCatalog(messages, 'en-US', key, params) }}>
-    <FlowChatScenarios />
-  </I18nContext.Provider>));
-  const next = [...container.querySelectorAll('button')].find((button) => button.textContent === 'Next step')!;
-  const replay = [...container.querySelectorAll('button')].find((button) => button.textContent === 'Replay')!;
-  const thinking = container.querySelector('[data-testid="chat-thinking-panel"]');
-  expect(thinking?.getAttribute('data-expanded')).toBe('true');
-  expect(container.querySelector('[data-testid="chat-explore-group"]')).toBeNull();
-  act(() => next.click());
-  expect(thinking?.getAttribute('data-expanded')).toBe('false');
-  expect(container.querySelector('[data-testid="chat-thinking-panel"]')).toBe(thinking);
-  expect(container.querySelector('[data-testid="chat-explore-group"]')).not.toBeNull();
-  act(() => next.click());
-  const card = container.querySelector('[data-openbitfun-adapter="exec-process-tool-card"]');
-  expect(card).not.toBeNull();
-  const expanded = () => card?.querySelector('[data-openbitfun-part="surface"][data-openbitfun-state~="expanded"]');
-  expect(expanded()).toBeNull();
-  act(() => next.click());
-  expect(expanded()).toBeNull();
-  await act(async () => { next.click(); });
-  expect(expanded()).toBeNull();
-  await act(async () => { card!.querySelector<HTMLElement>('[data-openbitfun-part="surface"]')!.click(); });
-  await act(async () => { await vi.dynamicImportSettled(); });
-  expect(container.querySelector('[data-openbitfun-adapter="exec-process-tool-card"]')).toBe(card);
-  expect(expanded()).not.toBeNull();
-  expect(container.querySelector('.terminal-output-renderer__xterm-host')).not.toBeNull();
-  act(() => next.click());
-  // Completion preserves the reader's explicit expansion.
-  act(() => next.click());
-  expect(expanded()).not.toBeNull();
-  expect(next.disabled).toBe(true);
-  act(() => replay.click());
-  expect(container.querySelector('[data-openbitfun-adapter="exec-process-tool-card"]')).not.toBe(card);
-  expect(container.querySelector('[data-openbitfun-part="surface"][data-openbitfun-state~="expanded"]')).toBeNull();
 });

@@ -1,4 +1,5 @@
 import { expect, open, test } from "nsh/test";
+import * as ui from "./src/index";
 import { componentNames, componentRegistry, type ComponentName } from "./src/registry";
 
 async function openSpecimen(name: ComponentName, width = 1024) {
@@ -10,7 +11,11 @@ async function openSpecimen(name: ComponentName, width = 1024) {
 }
 
 test("the catalog renders every registered component through the catalog entry", async () => {
-  expect(componentNames.every(name => typeof componentRegistry[name] === "function")).toBe(true);
+  const publicComponents = Object.entries(ui)
+    .filter(([name, component]) => /^[A-Z]/u.test(name) && typeof component === "function")
+    .map(([name]) => name);
+  expect([...componentNames].sort()).toEqual(publicComponents.sort());
+  expect(componentNames.every(name => componentRegistry[name] === ui[name])).toBe(true);
   for (const colorScheme of ["light", "dark"] as const) {
     const app = await open("App.tsx", { width: 1280, height: 800, colorScheme, platform: "web", reducedMotion: true });
     for (const [index, name] of componentNames.entries()) {

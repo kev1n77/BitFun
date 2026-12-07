@@ -15,7 +15,7 @@ This file applies to `design-system/**`. Repository-wide rules in the root `AGEN
 - Menu and Listbox row spacing is owned by `overlay.menu.rowGap`, separately from in-row and section spacing. Use `MenuList` around menu rows inside custom scroll/animation wrappers; do not repair individual consumers with row margins or private list-gap overrides.
 - Single-line text slots use `OverflowText`: plain text defaults to fade-out truncation plus an interaction marquee; rich composition keeps its layout unless explicitly opted in. Keep icons/actions outside the text slot, mark the owning control with `data-overflow-trigger`, and preserve wrapping or native editing where appropriate. See the UI package README for the shared interaction contract.
 - Files under `dist/` are generated and must not be edited or committed.
-- Design Lab may alias `@openbitfun/ui` to source only during Vite development for HMR. Its production build must consume package exports.
+- Design Lab packages `apps/design-lab/native` through the NSH tooling. The development server watches the NSH library source and its shared preview specimens.
 - Design Lab derives navigation, counts, token scopes, and detail routes from `@openbitfun/nsh-ui/catalog`. Keep each descriptor in sync with its exported component in `@openbitfun/nsh-ui/registry`. The React package publishes its own registry.
 
 ## CSS invalidation

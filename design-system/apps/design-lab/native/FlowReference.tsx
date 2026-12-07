@@ -86,7 +86,7 @@ function FrameworkExample(props: Specimen & { prominent: boolean }) {
   const command = 'curl -s -o /dev/null -w "HTTP %{http_code}" https://openbitfun.com';
   const state = props.state;
   const Component = props.prominent ? flow.ProminentToolCard : flow.AmbientToolCard;
-  return <Component action={title()} summary={props.prominent ? command : "src/flow_chat/tool-cards/index.ts · 128 lines"}
+  return <Component action={title()} summary={props.prominent ? command : "src/nsh-ui/src/ui/toolCards.tsx"}
     glyph={props.prominent ? icons.terminal : icons.file} defaultExpanded={state === "expanded"} detailsAvailable={props.interactive}
     status={state === "loading" ? "running" : state === "error" ? "error" : state === "confirmation" ? "pending_confirmation" : "completed"}>
     <FlowBody>HTTP 200 · size=2,486 bytes</FlowBody><FlowBody>{example(props.t, "completed")}</FlowBody>
@@ -212,7 +212,7 @@ function ToolReplay(props: { t: LabTranslate; locale: Locale; scenario: ExecScen
   const frame = () => props.scenario.steps[Math.max(0, index())]!;
   const finished = () => index() >= 0 && ["completed", "cancelled", "error", "rejected"].includes(frame().item.status);
   const t = props.t;
-  return <View style={{ gap: space(3) }}>
+  return <View testID="tool-replay" style={{ gap: space(3) }}>
     <View style={row()}><Button label={t("flowChat.scenario.next")} size="sm" disabled={index() >= props.scenario.steps.length - 1}
       onPress={() => index.update(value => value + 1)} />
       <FlowBody tone="muted">{index() + 3}/{props.scenario.steps.length + 2} · {frame().at}ms · {t(index() === -2 ? "flowChat.scenario.thinking"
