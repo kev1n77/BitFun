@@ -28,7 +28,7 @@ use crate::agentic::workspace::WorkspaceServices;
 use crate::agentic::WorkspaceBinding;
 use crate::infrastructure::get_path_manager_arc;
 #[cfg(feature = "git")]
-use crate::service::git::{GitDiffParams, GitService};
+use crate::service::git::{GitDiffParams, GitError, GitService};
 use crate::service::remote_ssh::workspace_state::remote_workspace_runtime_root;
 use crate::service::{get_workspace_runtime_service_arc, WorkspaceRuntimeContext};
 use crate::util::errors::{OpenBitFunError, OpenBitFunResult};
@@ -620,20 +620,28 @@ impl ToolUseContext {
         };
 
         #[cfg(feature = "git")]
-        let git_status = GitService::get_status(workspace_root)
-            .await
-            .map(|status| GitStatusCheckpointFacts {
+        let (git_status, diff_hash) = {
+            let status = GitService::get_workspace_status(workspace_root).await;
+            let diff_hash = match status {
+                Err(GitError::RepositoryNotFound(_)) => None,
+                _ => Self::checkpoint_diff_hash(workspace_root, &touched_files).await,
+            };
+            let facts = status.map(|status| GitStatusCheckpointFacts {
                 current_branch: status.current_branch,
                 staged_count: status.staged.len(),
                 unstaged_count: status.unstaged.len(),
                 untracked_count: status.untracked.len(),
-            })
-            .map_err(|error| error.to_string());
+            });
+            (facts.map_err(|error| error.to_string()), diff_hash)
+        };
         #[cfg(not(feature = "git"))]
-        let git_status = Err("Git capability is not compiled into this runtime".to_string());
-        let diff_hash = self
-            .checkpoint_diff_hash(workspace_root, &touched_files)
-            .await;
+        let (git_status, diff_hash) = {
+            let _ = workspace_root;
+            (
+                Err("Git capability is not compiled into this runtime".to_string()),
+                None,
+            )
+        };
         build_runtime_light_checkpoint(
             touched_files,
             LightCheckpointWorkspaceFacts::LocalWorkspace {
@@ -644,53 +652,44 @@ impl ToolUseContext {
         .into()
     }
 
+    #[cfg(feature = "git")]
     async fn checkpoint_diff_hash(
-        &self,
         workspace_root: &Path,
         touched_files: &[String],
     ) -> Option<String> {
-        #[cfg(not(feature = "git"))]
-        {
-            let _ = (workspace_root, touched_files);
+        let files = touched_files
+            .iter()
+            .filter_map(|file| git_relative_path(workspace_root, file))
+            .collect::<Vec<_>>();
+
+        if files.is_empty() {
             return None;
         }
 
-        #[cfg(feature = "git")]
-        {
-            let files = touched_files
-                .iter()
-                .filter_map(|file| git_relative_path(workspace_root, file))
-                .collect::<Vec<_>>();
-
-            if files.is_empty() {
-                return None;
-            }
-
-            let mut diff = String::new();
-            for staged in [false, true] {
-                let params = GitDiffParams {
-                    files: Some(files.clone()),
-                    staged: Some(staged),
-                    ..Default::default()
-                };
-                match GitService::get_diff(workspace_root, &params).await {
-                    Ok(part) => diff.push_str(&part),
-                    Err(error) => {
-                        warn!(
-                            "Failed to collect checkpoint diff hash: staged={}, error={}",
-                            staged, error
-                        );
-                        return None;
-                    }
+        let mut diff = String::new();
+        for staged in [false, true] {
+            let params = GitDiffParams {
+                files: Some(files.clone()),
+                staged: Some(staged),
+                ..Default::default()
+            };
+            match GitService::get_diff(workspace_root, &params).await {
+                Ok(part) => diff.push_str(&part),
+                Err(error) => {
+                    warn!(
+                        "Failed to collect checkpoint diff hash: staged={}, error={}",
+                        staged, error
+                    );
+                    return None;
                 }
             }
-
-            if diff.is_empty() {
-                return None;
-            }
-
-            Some(hex::encode(Sha256::digest(diff.as_bytes())))
         }
+
+        if diff.is_empty() {
+            return None;
+        }
+
+        Some(hex::encode(Sha256::digest(diff.as_bytes())))
     }
 
     pub fn enforce_tool_runtime_restrictions(&self, tool_name: &str) -> OpenBitFunResult<()> {
@@ -1219,6 +1218,52 @@ mod path_resolution_tests {
             runtime_tool_restrictions: ToolRuntimeRestrictions::default(),
             runtime_handles: openbitfun_runtime_ports::ToolRuntimeHandles::default(),
         }
+    }
+
+    #[cfg(feature = "git")]
+    #[tokio::test]
+    async fn light_checkpoint_in_plain_directory_preserves_touched_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let context = local_context(dir.path().to_str().unwrap());
+        let files = vec!["notes.txt".to_string()];
+        let checkpoint = context.build_light_checkpoint(files.clone()).await;
+
+        assert_eq!(checkpoint.touched_files, files);
+        assert!(checkpoint.current_branch.is_none());
+        assert!(checkpoint
+            .dirty_state_summary
+            .contains("Repository not found"));
+        assert!(checkpoint.diff_hash.is_none());
+    }
+
+    #[cfg(feature = "git")]
+    #[tokio::test]
+    async fn light_checkpoint_in_nested_workspace_hashes_staged_and_unstaged_changes() {
+        use crate::service::git::execute_git_command;
+
+        let repo = tempfile::tempdir().unwrap();
+        let root = repo.path().to_str().unwrap();
+        execute_git_command(root, &["init"]).await.unwrap();
+        let nested = repo.path().join("nested");
+        std::fs::create_dir(&nested).unwrap();
+        let file = nested.join("notes.txt");
+        std::fs::write(&file, "staged\n").unwrap();
+        execute_git_command(root, &["add", "--", "nested/notes.txt"])
+            .await
+            .unwrap();
+
+        let context = local_context(nested.to_str().unwrap());
+        let files = vec![file.to_str().unwrap().to_string()];
+        let staged = context.build_light_checkpoint(files.clone()).await;
+        assert!(staged.current_branch.is_some());
+        let staged_hash = staged.diff_hash.expect("staged change has a hash");
+
+        std::fs::write(file, "unstaged\n").unwrap();
+        let changed = context.build_light_checkpoint(files).await;
+        assert_ne!(
+            changed.diff_hash.expect("combined changes have a hash"),
+            staged_hash
+        );
     }
 
     #[cfg(unix)]

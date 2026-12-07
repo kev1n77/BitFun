@@ -309,12 +309,24 @@ impl GitService {
 
     /// Gets repository status.
     pub async fn get_status<P: AsRef<Path>>(path: P) -> Result<GitStatus, GitError> {
-        let path_buf = path.as_ref().to_path_buf();
+        Self::read_status(path.as_ref(), |path| open_repository(path)).await
+    }
+
+    /// Gets status for the repository containing a workspace, including a subdirectory.
+    pub async fn get_workspace_status(path: &Path) -> Result<GitStatus, GitError> {
+        Self::read_status(path, |path| discover_repository(path)).await
+    }
+
+    async fn read_status(
+        path: &Path,
+        open: fn(&Path) -> Result<Repository, GitError>,
+    ) -> Result<GitStatus, GitError> {
+        let path_buf = path.to_path_buf();
 
         timeout(
             Duration::from_secs(10),
             task::spawn_blocking(move || {
-                let repo = open_repository(&path_buf)?;
+                let repo = open(&path_buf)?;
 
                 let current_branch = get_current_branch(&repo)?;
                 let file_statuses = get_file_statuses(&repo)?;
