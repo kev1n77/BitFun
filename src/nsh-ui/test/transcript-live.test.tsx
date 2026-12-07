@@ -437,6 +437,51 @@ test("waiting hands off cleanly to live thinking and SmoothDisclosure toggles wi
   expect(app.texts()).not.toContain("Thinking…");
 });
 
+test("thinking rows settle in place while a multi-round tool group stays open", async () => {
+  const sessionId = "session-rounds";
+  const turnId = "turn-rounds";
+  const backend = createBackend({
+    sessions: [{ sessionId, sessionName: "Four rounds", lastUpdated: 1763150000000, messageCount: 0, agentType: "Standard" }],
+  });
+  withTurns(backend, { [sessionId]: [] });
+  const app = await open("../App.tsx", { ...DESKTOP, host: { handlers: backend.handlers } });
+  await openSession(app, "Four rounds");
+  const send = (event: string, payload: Record<string, unknown>) =>
+    app.host.send("openbitfun.event", { event, payload: { sessionId, turnId, ...payload } });
+
+  backend.setRunningTurn(sessionId, turnId);
+  await send("agentic://dialog-turn-started", { userInput: "Inspect three files" });
+  for (let round = 1; round <= 4; round++) {
+    const roundId = `r${round}`;
+    await send("agentic://model-round-started", { roundId });
+    await send("agentic://text-chunk", { roundId, contentType: "thinking", text: `Reasoning in ${roundId}` });
+    if (round > 1) await app.waitFor(`label:thinking-live-thinking-${roundId}`);
+    if (round === 4) break;
+
+    await send("agentic://text-chunk", { roundId, contentType: "thinking", isThinkingEnd: true });
+    if (round === 1) {
+      await send("agentic://text-chunk", { roundId, text: "I will inspect the files." });
+      await app.waitFor("I will inspect the files.");
+    }
+    const tool = { tool_id: `read-${round}`, tool_name: "Read" };
+    await send("agentic://tool-event", {
+      roundId, toolEvent: { ...tool, event_type: "Started", params: { file_path: `/file-${round}` } },
+    });
+    await send("agentic://tool-event", { roundId, toolEvent: { ...tool, event_type: "Completed", result: "ok" } });
+    await send("agentic://model-round-completed", { roundId });
+    if (round === 1) {
+      const group = "label:explore-group-explore:tool:read-1";
+      await app.waitFor(group);
+      await app.press(group);
+    }
+  }
+
+  // Only the group heading and the fourth round still show an active label and clock.
+  expect(app.texts().filter(text => text === "Thinking…")).toHaveLength(2);
+  expect(app.texts().filter(text => text === "Thinking")).toHaveLength(3);
+  await app.waitUntil(() => app.texts().filter(text => /^\d+s$/.test(text)).length === 2);
+});
+
 test("live-to-settled handoff keeps unified cells, TurnJumpRail geometry, and answer position steady with zero jump", async () => {
   const turns: unknown[] = [
     {

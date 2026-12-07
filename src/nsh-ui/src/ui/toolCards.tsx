@@ -1878,7 +1878,7 @@ export function ExploreGroupCard(props: {
   calls?: ToolCallView[];
   cardId: string;
   stateOf: (call: ToolCallView) => ToolRunState;
-  renderThinking?: (item: Extract<FoldedProcessItem, { kind: "thinking" }>) => JSX.Element;
+  renderThinking?: (item: () => Extract<FoldedProcessItem, { kind: "thinking" }>) => JSX.Element;
   renderTool?: (item: () => Extract<FoldedProcessItem, { kind: "tool" }>, cardId: () => string) => JSX.Element;
   live?: boolean;
   /** True on a live turn's trailing group while waiting for the next LLM round so it stays one calm row. */
@@ -2079,7 +2079,7 @@ export function ExploreGroupCard(props: {
                     )
                   }
                 >
-                  {props.renderThinking?.(entry() as Extract<FoldedProcessItem, { kind: "thinking" }>)}
+                  {props.renderThinking?.(() => entry() as Extract<FoldedProcessItem, { kind: "thinking" }>)}
                 </If>
               )}
             </Each>
@@ -2213,7 +2213,7 @@ export function FoldedGroupStep(props: {
   index: number;
   first: boolean;
   stateOf: (call: ToolCallView) => ToolRunState;
-  renderThinking?: (item: Extract<FoldedProcessItem, { kind: "thinking" }>) => JSX.Element;
+  renderThinking?: (item: () => Extract<FoldedProcessItem, { kind: "thinking" }>) => JSX.Element;
   renderTool?: (item: () => Extract<FoldedProcessItem, { kind: "tool" }>, cardId: () => string) => JSX.Element;
 }) {
   const thinkingEntry = () => (props.entry.kind === "thinking" ? props.entry : null);
@@ -2229,7 +2229,7 @@ export function FoldedGroupStep(props: {
       }}
     >
       <If when={thinkingEntry()}>
-        {item => props.renderThinking?.(item())}
+        {item => props.renderThinking?.(item)}
       </If>
       <If when={toolEntry()}>
         {item =>

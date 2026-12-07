@@ -3568,21 +3568,22 @@ function SessionTranscriptTool(props: {
 }
 
 function renderFoldedThinking(
-  item: Extract<FoldedProcessItem, { kind: "thinking" }>,
+  item: () => Extract<FoldedProcessItem, { kind: "thinking" }>,
   pane: LivePane = 0,
   prefix = "",
   startedAt?: () => number | undefined,
 ): JSX.Element {
-  const text: string | (() => string) = item.roundId
-    ? () => livePaneThinking(pane, item.roundId!)
-    : item.text;
+  const text = () => {
+    const current = item();
+    return current.roundId ? livePaneThinking(pane, current.roundId) : current.text;
+  };
   return (
     <ThinkingBlock
-      partKey={`${prefix}${item.key}`}
+      partKey={`${prefix}${item().key}`}
       text={text}
-      kind={item.reasoningKind}
-      live={item.live}
-      startedAt={item.live ? startedAt : undefined}
+      kind={item().reasoningKind}
+      live={item().live}
+      startedAt={item().live ? startedAt : undefined}
     />
   );
 }
