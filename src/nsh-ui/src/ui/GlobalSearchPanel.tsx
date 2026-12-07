@@ -34,7 +34,7 @@ const groups = [
   { kind: "command", title: "search.commands", icon: "command" },
   { kind: "capability", title: "search.features", icon: "sparkles" },
   { kind: "setting", title: "search.settings", icon: "settings" },
-  { kind: "session", title: "search.sessions", icon: "chat" },
+  { kind: "session", title: "search.sessions", icon: "message-circle" },
   { kind: "message", title: "search.messages", icon: "message-circle" },
   { kind: "file", title: "search.files", icon: "file-text" },
   { kind: "workspace", title: "search.workspaces", icon: "folder" },

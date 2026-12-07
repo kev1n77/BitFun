@@ -342,6 +342,126 @@ test("Windows shares the caption row between navigation, the scene and the syste
   expect(app.layout("id:library-caption-drag-strip")!.y).toBe(0);
 });
 
+test("desktop workbench tabs keep their width and centered content as close buttons and dividers appear", async () => {
+  const backend = createBackend();
+  const app = await open("./fixtures/windowsCaptionApp.tsx", {
+    platform: "windows", width: 1440, height: 900, host: { handlers: backend.handlers },
+  });
+  const first = "id:workbench-session-/session-1";
+  const second = "id:workbench-session-/session-2";
+  const home = "id:workbench-scene-overview";
+  const board = "id:workbench-scene-task-board";
+  await openSession(app, "NSH skeleton");
+  await openSession(app, "Terminal migration");
+  await app.press("nav-overview");
+  await app.press("nav-task-board");
+  await app.waitFor(board);
+  await app.hover("nav-task-board");
+
+  const tabFrames = () => [first, second, home, board].map(tab => app.layout(tab));
+  const dividerOpacities = () => [second, home, board].map(tab => app.viewStyle(`${tab}-divider`)?.opacity);
+  const frames = tabFrames();
+  expect(frames.map(frame => frame?.width)).toEqual(Array(4).fill(frames[0]!.width));
+  expect(app.shows(`${first}-divider`)).toBe(false);
+  expect(dividerOpacities()).toEqual([1, 1, 0]);
+
+  const homeTab = app.layout(home)!;
+  const homeIcon = app.layout(`${home}-leading`)!;
+  const homeLabel = `${home} >> text:Home`;
+  const homeTitle = app.layout(homeLabel)!;
+  expect(Math.abs((homeIcon.x + homeTitle.x + homeTitle.width) / 2 - (homeTab.x + homeTab.width / 2)))
+    .toBeLessThanOrEqual(1);
+  await app.hover(home);
+  const close = app.layout(`${home}-close`)!;
+  expect(close.x).toBeGreaterThan(homeTitle.x + homeTitle.width);
+  expect(close.x + close.width).toBeLessThan(homeTab.x + homeTab.width);
+  expect(app.viewStyle(`${home}-close`)?.effectiveOpacity).toBe(1);
+  expect(app.layout(`${home}-leading`)).toEqual(homeIcon);
+  expect(app.layout(homeLabel)).toEqual(homeTitle);
+
+  await app.hover(second);
+  expect(dividerOpacities()).toEqual([0, 0, 0]);
+  expect(tabFrames()).toEqual(frames);
+  await app.hover(first);
+  expect(dividerOpacities()).toEqual([0, 1, 0]);
+  await app.hover("nav-task-board");
+  expect(dividerOpacities()).toEqual([1, 1, 0]);
+
+  await app.press(second);
+  await app.waitFor("Port the terminal.");
+  await app.hover("nav-task-board");
+  expect(dividerOpacities()).toEqual([0, 0, 1]);
+  expect(tabFrames().map(frame => frame?.width)).toEqual(frames.map(frame => frame?.width));
+});
+
+test("desktop workbench tabs show scroll buttons only in available directions while hovered", async () => {
+  const backend = createBackend();
+  const app = await open("./fixtures/windowsCaptionApp.tsx", {
+    platform: "windows", width: 1440, height: 900, reducedMotion: true, host: { handlers: backend.handlers },
+  });
+  const strip = "id:workbench-tab-scroll";
+  const left = "id:workbench-scroll-left";
+  const right = "id:workbench-scroll-right";
+  const second = "id:workbench-session-/session-2";
+  const board = "id:workbench-scene-task-board";
+  await openSession(app, "NSH skeleton");
+  await openSession(app, "Terminal migration");
+  await app.press("nav-overview");
+  await app.press("nav-task-board");
+  await app.waitFor(board);
+  await app.hover(second);
+  expect(app.shows(left)).toBe(false);
+  expect(app.shows(right)).toBe(false);
+
+  await app.hover("nav-task-board");
+  await app.setViewport(1000, 900);
+  expect(app.shows(right)).toBe(false);
+  await app.hover(second);
+  await app.waitFor(right);
+  expect(app.shows(left)).toBe(false);
+  const tabViewport = app.layout(strip)!;
+  const tab = app.layout(second)!;
+  const rightButton = app.layout(right)!;
+  expect(rightButton.y).toBe(tab.y);
+  expect(rightButton.height).toBe(tab.height);
+  expect(rightButton.width).toBe(tab.height);
+  expect(rightButton.height).toBeLessThan(tabViewport.height);
+  expect(rightButton.x + rightButton.width).toBe(tabViewport.x + tabViewport.width);
+
+  await app.scroll(strip, 60);
+  await app.waitFor(left);
+  expect(app.shows(right)).toBe(true);
+  const leftButton = app.layout(left)!;
+  expect(leftButton.x).toBe(tabViewport.x);
+  expect(leftButton.y).toBe(tab.y);
+  expect(leftButton.height).toBe(tab.height);
+  await app.hover("nav-task-board");
+  expect(app.shows(left)).toBe(false);
+  expect(app.shows(right)).toBe(false);
+
+  await app.hover(second);
+  await app.press(right);
+  await app.waitFor(right, { state: "gone" });
+  expect(app.shows(left)).toBe(true);
+  expect(app.layout(board)?.clipped).toBe(false);
+  await app.press(left);
+  await app.waitFor(left, { state: "gone" });
+  expect(app.shows(right)).toBe(true);
+  expect(app.shows("id:workbench-new-tab")).toBe(true);
+
+  await app.press(right);
+  await app.waitFor(left);
+  await app.setViewport(1440, 900);
+  await app.hover(second);
+  expect(app.shows(left)).toBe(false);
+  expect(app.shows(right)).toBe(false);
+
+  await app.setViewport(1000, 900);
+  await app.hover(second);
+  await app.waitFor(right);
+  expect(app.shows(left)).toBe(false);
+});
+
 test("desktop workbench tabs keep sessions, Home, and the task board reachable from the caption", async () => {
   const backend = createBackend();
   const app = await open("./fixtures/windowsCaptionApp.tsx", {
@@ -392,6 +512,75 @@ test("desktop workbench tabs keep sessions, Home, and the task board reachable f
   await app.waitFor(board, { state: "gone" });
   await app.press(second);
   await app.waitFor("Port the terminal.");
+});
+
+test("Home resource buttons fill their tiles within the centered content column", async () => {
+  const backend = createBackend();
+  const app = await open("./fixtures/windowsCaptionApp.tsx", {
+    platform: "windows", width: 1440, height: 1300, host: { handlers: backend.handlers },
+  });
+  await app.press("nav-overview");
+  await app.waitFor("id:overview-agents");
+
+  const group = app.layout("id:overview-agent-resources")!;
+  const agents = app.layout("id:overview-agents")!;
+  const assistants = app.layout("id:overview-assistants")!;
+  expect(agents.x).toBe(group.x);
+  expect(assistants.x + assistants.width).toBe(group.x + group.width);
+  expect(assistants.x).toBe(agents.x + agents.width);
+  expect([agents.y, agents.height]).toEqual([group.y, group.height]);
+  expect([assistants.y, assistants.height]).toEqual([group.y, group.height]);
+  expect(Math.abs(agents.width - assistants.width)).toBeLessThanOrEqual(1);
+  const dividerId = "id:overview-assistants-divider";
+  const divider = app.layout(dividerId)!;
+  expect([divider.x, divider.width, divider.height]).toEqual([assistants.x, 1, space.x6l]);
+  expect(Math.abs((divider.y - assistants.y) * 2 + divider.height - assistants.height)).toBeLessThanOrEqual(1);
+  const dividerOpacity = () => app.viewStyle(dividerId)?.opacity;
+  expect(dividerOpacity()).toBe(1);
+  await app.hover("id:overview-agents");
+  expect(dividerOpacity()).toBe(0);
+  await app.hover("id:overview-assistants");
+  expect(dividerOpacity()).toBe(0);
+  await app.hover("id:overview-apps");
+  expect(dividerOpacity()).toBe(1);
+
+  await app.waitFor("id:overview-activity");
+  expect(app.viewStyle("id:overview-activity")?.backgroundColor ?? null).toBeNull();
+
+  const scene = app.layout("id:personal-overview")!;
+  const column = app.layout("id:overview-content")!;
+  expect(column.width).toBe((layout.conversationWidth + space.x3l * 2) * 3 / 4);
+  expect(Math.abs((column.x - scene.x) * 2 + column.width - scene.width)).toBeLessThanOrEqual(1);
+
+  for (const [resource, destination, edge] of [
+    ["agents", "id:workbench-library-agents", "end"],
+    ["assistants", "id:workbench-library-assistants", "start"],
+    ["apps", "id:workbench-library-spaces", "end"],
+    ["discover-skills", "label:skills-tab-marketplace", "start"],
+    ["installed-skills", "label:skills-tab-installed", "end"],
+  ]) {
+    const selector = `id:overview-${resource}`;
+    const tile = app.layout(selector)!;
+    await app.press(selector, { position: { x: edge === "start" ? 0.5 : tile.width - 1, y: tile.height / 2 } });
+    await app.waitFor(destination);
+    if (resource.endsWith("skills")) {
+      expect(app.accessibility(destination)?.selected).toBe(true);
+    }
+    await app.press("id:workbench-scene-overview");
+    await app.waitFor("id:overview-agents");
+  }
+
+  await app.setViewport(340, 1300);
+  const narrowScene = app.layout("id:personal-overview")!;
+  expect(app.layout("id:overview-content")?.width).toBe(narrowScene.width);
+  const stackedAgents = app.layout("id:overview-agents")!;
+  const stackedAssistants = app.layout("id:overview-assistants")!;
+  expect(stackedAgents.x).toBe(stackedAssistants.x);
+  expect(stackedAgents.width).toBe(stackedAssistants.width);
+  expect(stackedAssistants.y).toBe(stackedAgents.y + stackedAgents.height);
+  const stackedDivider = app.layout(dividerId)!;
+  expect([stackedDivider.y, stackedDivider.width, stackedDivider.height]).toEqual([stackedAssistants.y, space.x6l, 1]);
+  expect(Math.abs((stackedDivider.x - stackedAssistants.x) * 2 + stackedDivider.width - stackedAssistants.width)).toBeLessThanOrEqual(1);
 });
 
 test("Windows scene and sidebar follow the active appearance's surface colors", async () => {

@@ -6,7 +6,7 @@
 // remote and peer Linux/macOS targets never receive backslashes.
 
 import { computed, signal } from "nsh";
-import { fleetActive, invokeCommand, invokeRawCommand } from "./bridge";
+import { fleetActive, invokeCommand, invokeRawCommand, type InvokeCommandOptions } from "./bridge";
 import { refreshFleetNavigator } from "./fleetStore";
 import { contentHash } from "./fileStore";
 import { tr } from "./i18n";
@@ -15,7 +15,7 @@ import { isCommandUnavailable } from "./hostCommands";
 /** The `IDENTITY.md` frontmatter fields the page edits; the host rewrites the document. */
 export type IdentityField = "name" | "avatar" | "emoji";
 import { formatTimestamp } from "./format";
-import { listSessions, setActiveWorkspace, type SessionSummary } from "./api";
+import { listSessions, setActiveWorkspace, type SessionSummary, type WorkspaceRecord } from "./api";
 import {
   activeWorkspaceId,
   closeWorkspace,
@@ -175,6 +175,7 @@ function ensureAssistantInWorkspaces(assistant: AssistantWorkspaceView): void {
         name: assistant.name,
         rootPath: assistant.rootPath,
         workspaceKind: assistant.workspaceKind || "assistant",
+        identity: { avatar: assistant.identity.avatar },
       }),
     );
   }
@@ -585,9 +586,6 @@ export async function closeAssistantWorkspace(assistant: AssistantWorkspaceView)
 export type AssistantView = "gallery" | "config";
 export const assistantView = signal<AssistantView>("gallery");
 
-/** The desktop's official avatar preset ids (artwork drawn by `AssistantAvatar`). */
-export const ASSISTANT_AVATAR_PRESETS = ["joystick-ink-mint"] as const;
-
 /** The emoji avatars the desktop's picker offers, in its order. */
 export const ASSISTANT_EMOJI_PRESETS = [
   "🧭",
@@ -624,6 +622,34 @@ export const assistantSessionsState = signal<AssistantSessionsState>("idle");
 export const assistantSessionsError = signal("");
 let sessionsTicket = 0;
 let identityWriteQueue: Promise<void> = Promise.resolve();
+export const assistantAvatarWritten = signal<{ deviceId: string } | null>(null);
+
+async function writeAssistantIdentity(
+  workspaceId: string,
+  patch: Partial<Record<IdentityField, string>>,
+  route?: InvokeCommandOptions,
+): Promise<{ content?: string; workspace?: WorkspaceRecord }> {
+  const result = await invokeCommand<{ content?: string; workspace?: WorkspaceRecord }>(
+    "set_assistant_identity", { workspaceId, ...patch }, route,
+  );
+  if (patch.avatar !== undefined) assistantAvatarWritten.set({ deviceId: route?.target ?? "" });
+  syncWorkspaceSidebar();
+  return result;
+}
+
+export async function saveAssistantWorkspaceAvatar(
+  workspaceId: string,
+  avatar: string,
+  route?: InvokeCommandOptions,
+): Promise<void> {
+  const device = route?.target ?? deviceContext();
+  const result = await writeAssistantIdentity(workspaceId, { avatar }, route);
+  if (device !== assistantCatalogDevice()) return;
+  const saved = result?.workspace?.identity?.avatar ?? avatar;
+  assistants.update(list => list.map(item => item.id === workspaceId
+    ? { ...item, identity: { ...item.identity, avatar: saved } }
+    : item));
+}
 
 /** Opens one assistant's configuration page. */
 export function openAssistantConfig(workspaceId: string): void {
@@ -679,21 +705,16 @@ export function saveIdentityFields(
         : item,
     ),
   );
+  const device = assistantCatalogDevice() ?? deviceContext();
   const run = identityWriteQueue.then(async () => {
     identitySaveStatus.set("saving");
     identitySaveError.set("");
     try {
       // The host rewrites only these fields of IDENTITY.md, keeping the rest and
       // the body, and tells every client through `workspace-identity-changed`.
-      const result = asRecord(
-        await invokeCommand<Record<string, unknown>>("set_assistant_identity", {
-          workspaceId: assistant.id,
-          ...patch,
-        }),
-      );
-      const next = typeof result.content === "string" ? result.content : null;
+      const result = await writeAssistantIdentity(assistant.id, patch, device ? { target: device } : undefined);
+      const next = typeof result?.content === "string" ? result.content : null;
       identitySaveStatus.set("saved");
-      syncWorkspaceSidebar();
       // The persona editor shows IDENTITY.md too; keep it in step when it is clean.
       if (
         next !== null &&

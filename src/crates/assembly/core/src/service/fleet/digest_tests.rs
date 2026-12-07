@@ -427,7 +427,7 @@ fn the_model_catalog_rides_every_answer_and_a_change_moves_the_revision() {
 #[test]
 fn workspace_summary_preserves_remote_connection_metadata() {
     use openbitfun_services_core::workspace_records::{
-        WorkspaceInfo, WorkspaceKind, WorkspaceStatus, WorkspaceType,
+        WorkspaceIdentity, WorkspaceInfo, WorkspaceKind, WorkspaceStatus, WorkspaceType,
     };
     use std::collections::HashMap;
     use std::path::PathBuf;
@@ -510,12 +510,16 @@ fn workspace_summary_preserves_remote_connection_metadata() {
             "glyph": "pets"
         }),
     );
-    let assistant_primary = make(
+    let mut assistant_primary = make(
         "asst_1",
         "/Users/dev/.openbitfun/assistants/default",
         WorkspaceKind::Assistant,
         assistant_primary_meta,
     );
+    assistant_primary.identity = Some(WorkspaceIdentity {
+        avatar: Some("robot-02".into()),
+        ..Default::default()
+    });
     let assistant_secondary = make(
         "asst_2",
         "/Users/dev/.openbitfun/assistants/helper",
@@ -527,6 +531,10 @@ fn workspace_summary_preserves_remote_connection_metadata() {
     assert_eq!(projected_primary.kind, FleetWorkspaceKind::Assistant);
     assert!(projected_primary.is_primary_assistant);
     assert_eq!(projected_primary.icon_glyph.as_deref(), Some("pets"));
+    assert_eq!(
+        projected_primary.assistant_avatar.as_deref(),
+        Some("robot-02")
+    );
     let projected_secondary = workspace_summary_with_primary(
         &assistant_secondary,
         Some(&assistant_secondary.id),
@@ -536,9 +544,11 @@ fn workspace_summary_preserves_remote_connection_metadata() {
     assert!(!projected_secondary.is_primary_assistant);
     assert!(projected_secondary.is_host_current);
     assert_eq!(projected_secondary.icon_glyph, None);
+    assert_eq!(projected_secondary.assistant_avatar.as_deref(), Some(""));
     // Non-assistant workspaces are never marked primary assistant even if IDs matched.
     let projected_non_asst = workspace_summary_with_primary(&local, None, Some(&local.id));
     assert!(!projected_non_asst.is_primary_assistant);
+    assert_eq!(projected_non_asst.assistant_avatar, None);
 
     // Closed workspaces in `recent_workspaces` (without `dispatchTracked`) must
     // not reappear in the fleet digest, while Detached Dispatch worktrees do.

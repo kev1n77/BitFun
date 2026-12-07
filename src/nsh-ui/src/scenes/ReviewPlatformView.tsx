@@ -132,7 +132,7 @@ function ReviewSectionCard(props: { title: string; detail?: string; actions?: JS
 }
 
 function AddToChat(props: { testID: string; onPress: () => void; disabled?: boolean }) {
-  return <IconButton icon="chat" size="sm" tooltip={tr("pullRequests.addToChat")}
+  return <IconButton icon="message-circle" size="sm" tooltip={tr("pullRequests.addToChat")}
     accessibilityLabel={props.testID} disabled={props.disabled} onPress={props.onPress} />;
 }
 
@@ -708,7 +708,7 @@ export function ReviewPlatformView(props: { compact: boolean }) {
                         accessibilityLabel="pr-open-running-review" onPress={() => openSavedReview(running())} />}
                     </If>
                     <If when={tab() !== "files" && sectionHasData(item(), tab())}>
-                      <Button size="sm" variant="secondary" leadingIcon="chat" label={tr("pullRequests.addToChat")}
+                      <Button size="sm" variant="secondary" leadingIcon="message-circle" label={tr("pullRequests.addToChat")}
                         accessibilityLabel="pr-add-section" onPress={() => {
                           const selectedTab = tab();
                           if (selectedTab !== "files") add(item(), selectedTab, `PR #${item().number} ${tr(SECTIONS[selectedTab])}`, reviewSectionContext(item(), selectedTab));
@@ -725,7 +725,7 @@ export function ReviewPlatformView(props: { compact: boolean }) {
                         <If when={history.loading()}><Spinner size={16} /></If>
                         <Each of={history.page()?.runs ?? []} key={run => run.sessionId}>
                           {run => <View style={{ gap: space.xs }}>
-                            <ActionCard icon="history" compact label={run().sessionName} multilineDetail
+                            <ActionCard icon="message-circle" compact label={run().sessionName} multilineDetail
                               selected={chatTarget().session === run().sessionId && chatTarget().device === scope()?.deviceId}
                               detail={reviewRunSummary(run())} description={reviewOutcomeDescription(run())}
                               testID={`pr-review-run-${run().sessionId}`}
@@ -744,7 +744,7 @@ export function ReviewPlatformView(props: { compact: boolean }) {
                                   onPress={() => void startPullRequestReview(run())} />
                               </If>
                               <If when={run().recordHistoryComplete && run().revision?.previousSessionId}>
-                                <Button size="sm" variant="ghost" leadingIcon="history" label={tr("pullRequests.history.openPrevious")}
+                                <Button size="sm" variant="ghost" leadingIcon="message-circle" label={tr("pullRequests.history.openPrevious")}
                                   accessibilityLabel={`pr-rereview-previous-${run().sessionId}`} onPress={() => openPreviousReview(run())} />
                               </If>
                             </View>

@@ -6399,7 +6399,7 @@ const mentionSourceRows = [
   { id: "acp", label: "sessions.mentionAcp", icon: "bot" },
   { id: "skills", label: "sessions.slashSkillsSection", icon: "sparkles" },
   { id: "mcp", label: "sessions.mentionMcp", icon: "plug" },
-  { id: "sessions", label: "sessions.mentionSessions", icon: "chat" },
+  { id: "sessions", label: "sessions.mentionSessions", icon: "message-circle" },
   { id: "images", label: "chat.attach.pickImages", icon: "image" },
 ] as const;
 
@@ -6418,7 +6418,7 @@ function mentionHitIcon(hit: MentionHit): IconName {
     case "acp":
       return "bot";
     default:
-      return hit.session ? "chat" : hit.directory ? "folder" : "file-code";
+      return hit.session ? "message-circle" : hit.directory ? "folder" : "file-code";
   }
 }
 
@@ -6704,10 +6704,13 @@ function PermissionModeSurface(props: { placement: Placement; align: "start" | "
         <Each of={PERMISSION_MODE_ROWS} key={row => String(row.mode)}>
           {row => {
             const key = String(row().mode);
+            const detail = () => tr(row().detailKey);
             return (
               <View
                 role="button"
                 accessibilityLabel={`permission-mode-${row().mode ?? "default"}`}
+                accessibilityDescription={detail()}
+                tooltip={<TooltipBubble text={detail()} placement={props.align === "end" ? "left" : "right"} />}
                 onMouseEnter={() => hoveredKey.set(key)}
                 onLayout={event => recordRowRect(key, event.bounds.origin.y, event.bounds.size.height)}
                 onPress={() => {
@@ -6738,8 +6741,6 @@ function PermissionModeSurface(props: { placement: Placement; align: "start" | "
                       : tr(row().labelKey)
                   }
                   titleWeight={permissionRowCurrent(row().mode) ? "500" : "400"}
-                  subtitle={tr(row().detailKey)}
-                  subtitleLines={2}
                   trailing={permissionRowCurrent(row().mode) ? <PopoverCheck /> : undefined}
                 />
               </View>
@@ -9395,15 +9396,17 @@ function AgentRow(props: { choice: AgentChoice; onHover?: () => void; onRowLayou
   const needsSetup = () =>
     props.choice.availability === "needs_setup" || props.choice.availability === "unavailable";
   const running = () => !needsSetup() && props.choice.statusHint === "running";
-  const subtitle = () =>
+  const detail = () =>
     needsSetup() && props.choice.statusHint
       ? props.choice.statusHint
-      : agentDescription(props.choice);
+      : agentDescription(props.choice).trim();
   return (
     <View
       role="button"
       accessibilityLabel={`agent-option-${props.choice.id}`}
+      accessibilityDescription={detail() || undefined}
       accessibilityState={{ selected: current() }}
+      tooltip={detail() ? <TooltipBubble text={detail()} placement="right" /> : undefined}
       onMouseEnter={props.onHover}
       onLayout={props.onRowLayout ? event => props.onRowLayout?.(event.bounds.origin.y, event.bounds.size.height) : undefined}
       onPress={() => {
@@ -9423,7 +9426,6 @@ function AgentRow(props: { choice: AgentChoice; onHover?: () => void; onRowLayou
         icon={agentModeIcon(props.choice.id)}
         title={label()}
         titleWeight={current() ? "500" : "400"}
-        subtitle={subtitle()}
         trailing={
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs, flexShrink: 0 }}>
             <If when={needsSetup()}>
@@ -11781,7 +11783,7 @@ function SecondaryEmptyPicker() {
                   hoverStyle={{ backgroundColor: palette().panelHover }}
                   activeStyle={tactileActiveStyle(0.99)}
                 >
-                  <Icon name="chat" size={13} color={palette().textMuted} />
+                  <Icon name="message-circle" size={13} color={palette().textMuted} />
                   <Text
                     style={{
                       ...textStyle("label"),

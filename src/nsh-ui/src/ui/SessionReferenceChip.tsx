@@ -26,7 +26,7 @@ export function SessionReferenceChip(props: {
         focusVisibleStyle={hasAction() ? focusRingStyle() : undefined}
         style={{ flexDirection: "row", alignItems: "center", minWidth: 0, flexShrink: 1, gap: space.xs,
           paddingHorizontal: space.sm, cursor: hasAction() ? "pointer" : "default" }}>
-        <Icon name="chat" size={14} color={palette().textSecondary} />
+        <Icon name="message-circle" size={14} color={palette().textSecondary} />
         <Text style={{ ...textStyle("caption"), flexShrink: 1, minWidth: 0, numberOfLines: 1, textOverflow: "ellipsis" }}>
           {props.reference.sessionName}
         </Text>

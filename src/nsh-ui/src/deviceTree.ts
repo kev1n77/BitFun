@@ -73,6 +73,7 @@ export interface DeviceTreeWorkspace {
   connectionId?: string;
   connectionName?: string;
   iconGlyph?: string;
+  assistantAvatar?: string;
   directoryUnavailable?: boolean;
   sessions: DeviceTreeSession[];
   /** Sessions the workspace holds in all; more than `sessions` when the rest is a page away. */
@@ -357,6 +358,7 @@ function buildDeviceTree(): DeviceTreeNode[] {
               connectionId: workspace.connectionId,
               connectionName: workspace.connectionName,
               iconGlyph: workspace.iconGlyph,
+              assistantAvatar: workspace.assistantAvatar,
               directoryUnavailable: workspace.directoryUnavailable,
               total: Math.max(workspace.sessionTotal, page?.total ?? 0),
               sessions: withPage(preview, page, untitled, status, device.deviceId),
@@ -390,6 +392,7 @@ function buildDeviceTree(): DeviceTreeNode[] {
           connectionId: workspace.connectionId ?? (workspace as { remoteConnectionId?: string }).remoteConnectionId,
           connectionName: workspace.connectionName,
           iconGlyph: workspace.iconGlyph,
+          assistantAvatar: workspace.identity?.avatar ?? undefined,
           directoryUnavailable: workspace.directoryUnavailable,
           total: Math.max(rows.length, page?.total ?? 0),
           sessions: open ? withPage(preview, page, untitled, status, "") : preview,

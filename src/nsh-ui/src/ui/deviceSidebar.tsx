@@ -11,14 +11,15 @@
 // which rows are folded and how many sessions a workspace shows. On a phone the
 // same tree is the session list scene, with touch-sized rows.
 
-import { cleanup, effect, platform, signal, Text, untracked, View, type JSX, type Point, type ViewRef } from "nsh";
+import { cleanup, computed, effect, platform, signal, Text, untracked, View, type JSX, type Point, type ViewRef } from "nsh";
 import { UiTheme } from "../../../../design-system/packages/nsh-ui/src/appearance";
 import { NavigationHeading, NavigationItem, NavigationLabel } from "../../../../design-system/packages/nsh-ui/src/navigation";
-import { backendConnection, fleetActive } from "../bridge";
+import { backendConnection, fleetActive, invokeRawCommand, listenEvent } from "../bridge";
+import { assistantAvatarWritten } from "../assistantStore";
 import { agentLabel, isAcpAgentType } from "../agentModeStore";
-import type { SessionPage } from "../api";
+import type { SessionPage, WorkspaceRecord } from "../api";
 import { EXTERNAL_SESSION_NAMES, externalSessionPreferencesChanged } from "../externalSessionHistory";
-import { isRemoteWorkspace } from "../shared/workspaceUtils";
+import { isAssistantWorkspace, isRemoteWorkspace } from "../shared/workspaceUtils";
 import { tr } from "../i18n";
 import {
   activeSessionDevice,
@@ -61,6 +62,7 @@ import { ContextMenuOverlay, DropdownMenu, pushToast, type DropdownMenuItem } fr
 import { Badge, Button, IconButton, TooltipBubble } from "./primitives";
 import { externalSessionSourceLabel } from "../externalSession";
 import { sessionMenuItems } from "./sessionActions";
+import { AssistantAvatar, assistantAvatarPreset } from "./studio";
 import { defaultWorkspaceIcon, workspaceGlyphIcon, workspaceMenuItems } from "./workspaceActions";
 
 type TreeWorkspace = DeviceTreeNode["workspaces"][number];
@@ -138,7 +140,6 @@ function workspaceIcon(workspace: TreeWorkspace, open: boolean): IconName {
 // The folder is the 16 px reference. Give narrow or open glyphs more room
 // and the full, square server less, inside the same centered TreeRow slot.
 const workspaceGlyphSizes: Partial<Record<IconName, number>> = {
-  bot: 18,
   code: 18,
   bulb: 18,
   search: 18,
@@ -154,14 +155,19 @@ const workspaceGlyphSizes: Partial<Record<IconName, number>> = {
   server: 15,
 };
 
-function WorkspaceRowIcon(props: { name: IconName; workspaceId: string }) {
+function WorkspaceRowIcon(props: { name: IconName; workspaceId: string; assistant?: boolean; avatar?: string | null }) {
+  const preset = () => assistantAvatarPreset(props.avatar);
   return (
-    <Icon
-      testID={`sidebar-workspace-icon-${props.workspaceId}-${props.name}`}
-      name={props.name}
-      size={workspaceGlyphSizes[props.name] ?? space.lg}
-      color={palette().chromeTextMuted}
-    />
+    <If when={props.assistant} else={
+      <Icon
+        testID={`sidebar-workspace-icon-${props.workspaceId}-${props.name}`}
+        name={props.name}
+        size={workspaceGlyphSizes[props.name] ?? space.lg}
+        color={palette().chromeTextMuted}
+      />
+    }>
+      <AssistantAvatar avatar={preset()} size={space.lg} testID={`sidebar-workspace-avatar-${props.workspaceId}-${preset()}`} />
+    </If>
   );
 }
 
@@ -369,9 +375,11 @@ function SessionRow(props: { node: DeviceTreeNode; workspaceId: string; row: Tre
   );
 }
 
-function WorkspaceBranch(props: { node: DeviceTreeNode; workspace: TreeWorkspace; indent: number; onNavigate?: () => void }) {
+function WorkspaceBranch(props: { node: DeviceTreeNode; workspace: TreeWorkspace; avatar?: string; indent: number; onNavigate?: () => void }) {
   const hovered = signal(false);
   const menuOpen = signal(false);
+  const assistant = () => isAssistantWorkspace({ workspaceKind: props.workspace.kind });
+  const target = () => ({ ...workspaceTarget(props.node, props.workspace), assistantAvatar: props.avatar });
   const key = () => workspaceKey(props.node.deviceId, props.workspace.workspaceId);
   const unavailable = () => props.workspace.directoryUnavailable === true;
   const open = () => !unavailable() && workspaceExpanded(props.node.deviceId, props.workspace.workspaceId);
@@ -582,7 +590,7 @@ function WorkspaceBranch(props: { node: DeviceTreeNode; workspace: TreeWorkspace
         disabledReason={unavailable() ? tr("workspace.directoryUnavailable") : undefined}
         expanded={open()}
         onHover={value => hovered.set(value)}
-        contextMenuItems={() => workspaceMenuItems(workspaceTarget(props.node, props.workspace))}
+        contextMenuItems={() => workspaceMenuItems(target())}
         onContextMenuOpenChange={value => menuOpen.set(value)}
         onPress={() => {
           const unfolding = !open();
@@ -604,11 +612,13 @@ function WorkspaceBranch(props: { node: DeviceTreeNode; workspace: TreeWorkspace
         }}
         leading={
           <If
-            when={!unavailable() && hovered()}
+            when={!assistant() && !unavailable() && hovered()}
             else={
               <WorkspaceRowIcon
                 workspaceId={props.workspace.workspaceId}
                 name={workspaceIcon(props.workspace, open())}
+                assistant={assistant()}
+                avatar={props.avatar}
               />
             }
           >
@@ -649,7 +659,7 @@ function WorkspaceBranch(props: { node: DeviceTreeNode; workspace: TreeWorkspace
                 />
               </If>
               <RowMenuButton
-                items={() => workspaceMenuItems(workspaceTarget(props.node, props.workspace))}
+                items={() => workspaceMenuItems(target())}
                 accessibilityLabel={`sidebar-workspace-actions-${props.workspace.workspaceId}`}
                 tooltip={tr("workspace.actions")}
                 onOpenChange={value => menuOpen.set(value)}
@@ -895,11 +905,59 @@ function DeviceSection(props: { node: DeviceTreeNode; onNavigate?: () => void })
 }
 
 function WorkspaceList(props: { node: DeviceTreeNode; indent: number; single: boolean; onNavigate?: () => void }) {
+  // An older fleet digest omits assistantAvatar. Read those identities in one
+  // catalog call per owner, including when an older entry forwards a peer.
+  const device = computed(() => props.node.deviceId);
+  const missingAvatars = computed(() => fleetActive() && props.node.workspaces
+    .filter(workspace => workspace.kind === "assistant" && workspace.assistantAvatar == null)
+    .map(workspace => workspace.workspaceId).join("\n"));
+  const legacyCatalog = signal<{
+    connection: ReturnType<typeof backendConnection>;
+    deviceId: string;
+    avatars: ReadonlyMap<string, string>;
+  } | null>(null);
+  const legacyRevision = signal(0);
+  const localWrite = computed(() => assistantAvatarWritten()?.deviceId === device() ? assistantAvatarWritten() : null);
+  let readTicket = 0;
+  cleanup(() => { readTicket += 1; });
+  cleanup(listenEvent("workspace-identity-changed", (_payload, meta) => {
+    if (missingAvatars() && meta.origin === device()) legacyRevision.update(revision => revision + 1);
+  }));
+  effect(() => {
+    const connection = backendConnection();
+    const target = device();
+    const ticket = ++readTicket;
+    if (!target || !missingAvatars()) return;
+    void localWrite();
+    void legacyRevision();
+    untracked(() => {
+      void invokeRawCommand<WorkspaceRecord[]>("get_assistant_workspaces", {}, { target }).then(records => {
+        if (ticket !== readTicket || connection !== backendConnection()) return;
+        legacyCatalog.set({
+          connection,
+          deviceId: target,
+          avatars: new Map(records.map(record => [record.id, record.identity?.avatar ?? ""])),
+        });
+      }).catch(() => undefined);
+    });
+  });
+  const legacyAvatar = (workspaceId: string) => {
+    const catalog = legacyCatalog();
+    return catalog?.deviceId === device() && catalog.connection === backendConnection()
+      ? catalog.avatars.get(workspaceId)
+      : undefined;
+  };
   return (
     <View style={{ gap: layout.navItemGap }}>
       <Each of={props.node.workspaces} key={workspace => workspace.workspaceId}>
         {workspace => (
-          <WorkspaceBranch node={props.node} workspace={workspace()} indent={props.indent} onNavigate={props.onNavigate} />
+          <WorkspaceBranch
+            node={props.node}
+            workspace={workspace()}
+            avatar={workspace().assistantAvatar ?? legacyAvatar(workspace().workspaceId)}
+            indent={props.indent}
+            onNavigate={props.onNavigate}
+          />
         )}
       </Each>
       <RecentlyClosed node={props.node} indent={props.indent} />
@@ -961,6 +1019,8 @@ function RecentlyClosed(props: { node: DeviceTreeNode; indent: number }) {
                         <WorkspaceRowIcon
                           workspaceId={record().id}
                           name={workspaceGlyphIcon(record().iconGlyph, defaultWorkspaceIcon(record(), false))}
+                          assistant={isAssistantWorkspace(record())}
+                          avatar={record().identity?.avatar}
                         />
                       }
                       trailing={

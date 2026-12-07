@@ -971,6 +971,10 @@ test("the permission pill writes the session's mode", async () => {
   expect(app.shows("id:permission-mode-icon-shield")).toBe(true);
   await app.press("permission-mode-pill");
   await app.waitFor("label:permission-mode-popover-end");
+  const fullAccessDescription = "Runs tools without asking, within the deny rules";
+  expect(app.texts()).not.toContain(fullAccessDescription);
+  await app.hover("permission-mode-full_access");
+  await app.waitFor(fullAccessDescription);
   await app.press("permission-mode-full_access");
   expect(backend.calls.find(call => call.action === "update_session_permission_mode")?.request).toMatchObject({
     sessionId: "session-1",

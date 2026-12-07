@@ -364,6 +364,9 @@ pub struct FleetWorkspace {
     /// Active custom workspace icon glyph (omitted when unset or default).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon_glyph: Option<String>,
+    /// Assistant identity avatar preset. An empty value selects the built-in default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assistant_avatar: Option<String>,
     #[serde(deserialize_with = "null_default")]
     pub sessions: Vec<FleetSession>,
     /// Top-level sessions the owner holds for this workspace.
@@ -858,6 +861,7 @@ mod tests {
                     is_host_current: true,
                     is_primary_assistant: false,
                     icon_glyph: Some("code".into()),
+                    assistant_avatar: None,
                     sessions: vec![FleetSession {
                         device_id: "d1".into(),
                         workspace_id: "w1".into(),
@@ -1004,14 +1008,17 @@ mod tests {
             kind: FleetWorkspaceKind::Assistant,
             is_primary_assistant: true,
             icon_glyph: Some("learning".into()),
+            assistant_avatar: Some("robot-02".into()),
             ..FleetWorkspace::default()
         };
         let wire = serde_json::to_value(&primary).unwrap();
         assert_eq!(wire["isPrimaryAssistant"], true);
         assert_eq!(wire["iconGlyph"], "learning");
+        assert_eq!(wire["assistantAvatar"], "robot-02");
         let back: FleetWorkspace = serde_json::from_value(wire).unwrap();
         assert!(back.is_primary_assistant);
         assert_eq!(back.icon_glyph.as_deref(), Some("learning"));
+        assert_eq!(back.assistant_avatar.as_deref(), Some("robot-02"));
         let non_primary = FleetWorkspace {
             workspace_id: "asst-2".into(),
             kind: FleetWorkspaceKind::Assistant,
@@ -1020,6 +1027,9 @@ mod tests {
         let non_primary_wire = serde_json::to_value(&non_primary).unwrap();
         assert!(non_primary_wire.get("isPrimaryAssistant").is_none());
         assert!(non_primary_wire.get("iconGlyph").is_none());
+        assert!(non_primary_wire.get("assistantAvatar").is_none());
+        let legacy: FleetWorkspace = serde_json::from_value(non_primary_wire).unwrap();
+        assert_eq!(legacy.assistant_avatar, None);
     }
 
     #[test]

@@ -2835,7 +2835,7 @@ function EditorStatusBar(props: { compact?: boolean }) {
       </If>
       <View style={{ flex: 1 }} />
       <If when={hasCodeSelection()}>
-        <Button label={tr("files.addToChat")} variant="ghost" size="xs" leadingIcon="chat"
+        <Button label={tr("files.addToChat")} variant="ghost" size="xs" leadingIcon="message-circle"
           accessibilityLabel="file-add-selection-to-chat" onPress={addSelectedCodeToChat} />
       </If>
       <If when={editorRef()}><EditorLocationControl compact={props.compact} /></If>
@@ -3074,7 +3074,7 @@ function PreviewBody(props: { compact?: boolean }) {
     ] : []),
     { id: "select-all", label: tr("files.selectAll"), icon: "scan-text", accessibilityLabel: "file-editor-select-all",
       onSelect: () => editorRef()?.run("selectAll") },
-    ...(hasCodeSelection() ? [{ id: "add-to-chat", label: tr("files.addToChat"), icon: "chat" as const,
+    ...(hasCodeSelection() ? [{ id: "add-to-chat", label: tr("files.addToChat"), icon: "message-circle" as const,
       accessibilityLabel: "file-menu-add-selection-to-chat", onSelect: addSelectedCodeToChat }] : []),
   ];
   effect(() => {

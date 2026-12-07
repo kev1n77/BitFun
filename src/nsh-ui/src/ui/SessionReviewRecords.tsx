@@ -53,7 +53,7 @@ export function SessionReviewRecords(props: {
         >
           <View style={{ gap: space.xs }}>
             <Each of={visible()} key={record => record.sessionId}>
-              {record => <ActionCard icon="history" label={reviewTargetLabel(record())} compact multilineDetail
+              {record => <ActionCard icon="message-circle" label={reviewTargetLabel(record())} compact multilineDetail
                 detail={reviewRunSummary(record(), record().target.kind === "pull_request")}
                 description={reviewOutcomeDescription(record())} testID={`session-review-record-${record().sessionId}`}
                 onPress={() => openRecord(record())} />}

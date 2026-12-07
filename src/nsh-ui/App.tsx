@@ -401,13 +401,13 @@ interface SceneMeta {
 
 const SCENE_META: Record<SceneId, SceneMeta> = {
   openbitfun: { labelKey: "nav.superAgent", icon: "sparkles" },
-  "all-sessions": { labelKey: "nav.sessions", icon: "layers" },
+  "all-sessions": { labelKey: "nav.sessions", icon: "message-circle" },
   device: { labelKey: "nav.sessions", icon: "laptop" },
   library: { labelKey: "nav.library", icon: "package" },
   home: { labelKey: "nav.superAgent", icon: "home" },
   overview: { labelKey: "nav.overview", icon: "home" },
   "task-board": { labelKey: "nav.taskBoard", icon: "clock" },
-  sessions: { labelKey: "nav.sessions", icon: "chat" },
+  sessions: { labelKey: "nav.sessions", icon: "message-circle" },
   assistants: { labelKey: "nav.assistants", icon: "bot" },
   agents: { labelKey: "nav.agents", icon: "cpu" },
   skills: { labelKey: "nav.skills", icon: "sparkles" },
@@ -865,7 +865,7 @@ function NavBar(props: { windowInset?: number } = {}) {
             onPress={toggleDrawer}
           />
           <IconButton
-            icon="arrow-left"
+            icon="chevron-left"
             size="sm"
             surface="chrome"
             disabled={!canGoBack()}
@@ -874,7 +874,7 @@ function NavBar(props: { windowInset?: number } = {}) {
             onPress={goBackScene}
           />
           <IconButton
-            icon="arrow-right"
+            icon="chevron-right"
             size="sm"
             surface="chrome"
             disabled={!canGoForward()}
@@ -2531,7 +2531,7 @@ function localizedCommandItems(rawNeedle: string): SearchItem[] {
 const COMMAND_ICONS: Readonly<Record<string, IconName>> = {
   "": "edit",
   openbitfun: "sparkles",
-  "all-sessions": "layers",
+  "all-sessions": SCENE_META["all-sessions"].icon,
   assistants: "bot",
   agents: "shapes",
   skills: "bolt",
@@ -2552,7 +2552,7 @@ function searchItemIcon(item: SearchItem, fallback: IconName): IconName {
   if (item.kind !== "command") return fallback;
   if (item.id === "command:open-project") return "folder";
   if (item.id === "command:new-project") return "plus";
-  if (item.id === "command:new-session") return "chat";
+  if (item.id === "command:new-session") return SCENE_META.sessions.icon;
   return COMMAND_ICONS[item.target] ?? fallback;
 }
 
@@ -2865,7 +2865,7 @@ function CollapsedNavActions(props: { surface?: ControlSurface }) {
         onPress={toggleDrawer}
       />
       <IconButton
-        icon="arrow-left"
+        icon="chevron-left"
         size="sm"
         surface={props.surface}
         disabled={!canGoBack()}
@@ -2874,7 +2874,7 @@ function CollapsedNavActions(props: { surface?: ControlSurface }) {
         onPress={goBackScene}
       />
       <IconButton
-        icon="arrow-right"
+        icon="chevron-right"
         size="sm"
         surface={props.surface}
         disabled={!canGoForward()}
@@ -3080,7 +3080,7 @@ function PhoneTabs() {
     {
       id: "all-sessions",
       label: tr("nav.sessions"),
-      icon: "layers",
+      icon: SCENE_META["all-sessions"].icon,
       active: activeScene() === "all-sessions",
       onPress: () => openTab("all-sessions"),
     },
@@ -3103,7 +3103,7 @@ function PhoneTabs() {
     {
       id: "all-sessions",
       label: tr("nav.sessions"),
-      icon: "layers",
+      icon: SCENE_META["all-sessions"].icon,
       active: activeScene() === "all-sessions",
       onPress: () => openTab("all-sessions"),
     },

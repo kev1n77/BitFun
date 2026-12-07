@@ -652,6 +652,12 @@ pub fn workspace_summary_with_primary(
         icon_glyph: openbitfun_core_types::workspace_icon::workspace_icon_glyph_from_metadata(
             &info.metadata,
         ),
+        assistant_avatar: (info.workspace_kind == WorkspaceKind::Assistant).then(|| {
+            info.identity
+                .as_ref()
+                .and_then(|identity| identity.avatar.clone())
+                .unwrap_or_default()
+        }),
         sessions: Vec::new(),
         session_total: 0,
         has_more: false,
