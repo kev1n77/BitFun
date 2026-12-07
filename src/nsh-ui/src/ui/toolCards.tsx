@@ -299,12 +299,12 @@ export function visualizationFiguresOf(call: ToolCallView): Array<{ path: string
   return figures;
 }
 
-function execCommandOf(call: ToolCallView): string {
+function execCommandOf(call: ToolCallView, preview = false): string {
   const input = inputRecord(call);
   const cmd = firstStringOf(input, ["cmd", "command", "script", "shell"]);
   if (cmd) return cmd;
   const code = firstStringOf(input, ["code"]);
-  if (code) return code.split("\n")[0] ?? code;
+  if (code) return preview ? code.split("\n")[0] ?? code : code;
   return firstStringOf(input, ["description", "chars"]);
 }
 
@@ -400,7 +400,7 @@ export function toolTargetOf(call: ToolCallView, kind: ToolKind = toolKindOf(cal
   const input = inputRecord(call);
   switch (kind) {
     case "exec":
-      return execCommandOf(call) || (call.input === undefined ? call.detail : "");
+      return execCommandOf(call, true) || (call.input === undefined ? call.detail : "");
     case "read":
     case "write":
     case "edit":
@@ -1309,6 +1309,7 @@ function ToolImagePreview(props: { src: string }) {
 
 function ToolBody(props: { call: ToolCallView; cardId: string; kind: ToolKind; reviewTarget?: ReviewTarget | null; openFile: OpenToolFile }) {
   const kind = () => props.kind;
+  const isRunCode = () => normalizeToolName(props.call.name) === "runcode";
   const fetchedPage = computed(() => {
     if (kind() !== "webfetch") return null;
     const url = firstStringOf(inputRecord(props.call), ["url"]);
@@ -1330,7 +1331,12 @@ function ToolBody(props: { call: ToolCallView; cardId: string; kind: ToolKind; r
       </If>
       <If when={kind() === "exec" ? execCommandOf(props.call) : ""}>
         {command => (
-          <MonoBlock copyKey={`${props.cardId}-command`} label={tr("chat.tool.command")} text={`$ ${command()}`} maxHeight={140} />
+          <MonoBlock
+            copyKey={`${props.cardId}-command`}
+            label={tr(isRunCode() ? "chat.tool.code" : "chat.tool.command")}
+            text={isRunCode() ? command() : `$ ${command()}`}
+            maxHeight={140}
+          />
         )}
       </If>
       <If when={kind() === "grep" || kind() === "glob" || kind() === "ls"}>
@@ -1460,7 +1466,7 @@ function ToolBody(props: { call: ToolCallView; cardId: string; kind: ToolKind; r
         <ResultSection
           call={props.call}
           cardId={props.cardId}
-          label={kind() === "exec" ? tr("chat.tool.output") : undefined}
+          label={kind() === "exec" && !isRunCode() ? tr("chat.tool.output") : undefined}
         />
       </If>
       <If when={(kind() === "grep" || kind() === "glob" || kind() === "ls") && Boolean(props.call.error)}>

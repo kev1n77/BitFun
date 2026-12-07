@@ -2814,6 +2814,7 @@ export const enUSMessages = {
   "chat.tool.result": "Result",
   "chat.tool.output": "Output",
   "chat.tool.command": "Command",
+  "chat.tool.code": "Code",
   "chat.tool.arguments": "Arguments",
   "chat.tool.matches": "{{count}} results",
   "chat.tool.moreRows": "{{count}} more not shown",

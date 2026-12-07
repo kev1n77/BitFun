@@ -2813,6 +2813,7 @@ export const zhCNMessages: Record<MessageKey, string> = {
   "chat.tool.result": "结果",
   "chat.tool.output": "输出",
   "chat.tool.command": "命令",
+  "chat.tool.code": "代码",
   "chat.tool.arguments": "参数",
   "chat.tool.matches": "{{count}} 个结果",
   "chat.tool.moreRows": "另有 {{count}} 项未显示",

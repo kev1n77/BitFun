@@ -86,6 +86,42 @@ test("a Task card lists the subagent's steps from the transcript view", async ()
   expect(app.texts()).toContain("Every module is small.");
 });
 
+for (const name of ["RunCode", "ExecCommand"]) {
+  test(`${name} expands and copies its complete input with the appropriate labels`, async () => {
+    const backend = createBackend();
+    const source = name === "RunCode"
+      ? 'const value = 1;\ntext(value);\ntext("finished");'
+      : 'printf "first"\nprintf "finished"';
+    const displayed = name === "RunCode" ? source : `$ ${source}`;
+    withTurns(backend, {
+      "session-1": [{
+        turnId: "turn-full-input",
+        userMessage: { content: "Run the full input" },
+        modelRounds: [{
+          toolItems: [{
+            id: "full-input", toolName: name,
+            toolCall: { input: name === "RunCode" ? { code: source } : { cmd: source } },
+            toolResult: { result: "finished", success: true },
+          }],
+          textItems: [{ id: "done", content: "Full input completed." }],
+        }],
+      }],
+    });
+    const app = await open("../App.tsx", { ...DESKTOP, host: { handlers: backend.handlers } });
+    await openSession(app, "NSH skeleton");
+    await app.waitFor("Full input completed.");
+    await app.press("label:explore-group-explore:tool:full-input");
+    await app.press(`label:tool-card-${name}`);
+    await app.waitFor(`text:${displayed}`);
+    expect(app.texts()).toContain(name === "RunCode" ? "Code" : "Command");
+    expect(app.texts()).toContain(name === "RunCode" ? "Result" : "Output");
+    expect(app.texts()).not.toContain(name === "RunCode" ? "Command" : "Code");
+    expect(app.texts()).not.toContain(name === "RunCode" ? "Output" : "Result");
+    await app.press("label:copy-explore:tool:full-input|full-input-command");
+    await app.waitUntil(() => app.clipboard() === displayed);
+  });
+}
+
 for (const commands of [1, 2]) {
   test(`PTC command counts stay at ${commands} on transcript replacement`, async () => {
     const backend = createBackend();
