@@ -1,0 +1,59 @@
+src/nsh-ui/src/ui/ChatComposer.tsx
+  s_03478fec615cc7::t_2f255a7fd74124 4,38
+design-system/packages/nsh-ui/src/catalog-data.json
+  s_03478fec615cc7::t_1885ecd12a111f 16548-16584,16600-16601,16612,16619-16620,16623,16626
+design-system/packages/nsh-ui/preview/BaseSpecimens.tsx
+  s_03478fec615cc7::t_81105f650d2dcf 22-23
+  s_03478fec615cc7::t_2f255a7fd74124 28-30
+design-system/packages/nsh-ui/src/composer.tsx
+  s_03478fec615cc7::t_2f255a7fd74124 63-65,78,95
+src/nsh-ui/src/locales/en-US.ts
+  s_03478fec615cc7::t_03caaf2f920d9b 229,3198,3200,4212
+src/nsh-ui/src/settingsStore.ts
+  s_03478fec615cc7::t_86ff0eb45b5cbb 199,202-229,238
+src/nsh-ui/test/browser.test.tsx
+  s_03478fec615cc7::t_20e37f6b376be3 286,311
+src/nsh-ui/test/theme-foundations.test.tsx
+  s_03478fec615cc7::t_9dcf57248d9459 148
+src/nsh-ui/src/locales/zh-CN.ts
+  s_03478fec615cc7::t_03caaf2f920d9b 228,3197,3199,4211
+src/nsh-ui/src/scenes/SettingsScene.tsx
+  s_03478fec615cc7::t_86ff0eb45b5cbb 738,743,8933,8937-8940
+design-system/apps/design-lab/native/WorkspaceControls.tsx
+  s_03478fec615cc7::t_2f255a7fd74124 2,11,133-136
+design-system/packages/nsh-ui/src/welcome.tsx
+  s_03478fec615cc7::t_20e37f6b376be3 1-2,4,6-12,14-86,90,93,101-102,108-115
+src/nsh-ui/src/locales/zh-TW.ts
+  s_03478fec615cc7::t_03caaf2f920d9b 228,3197,3199,4211
+src/nsh-ui/src/scenes/SessionsScene.tsx
+  s_03478fec615cc7::t_20e37f6b376be3 33,506,1558,1774-1775,1876-1877,2044,4053-4099,4101-4103,4106-4115,4119-4136,5502-5506,8224,12034-12035,12037
+  s_03478fec615cc7::t_86ff0eb45b5cbb 2513,2603,2651,3789
+design-system/packages/nsh-ui/src/conversation.tsx
+  s_03478fec615cc7::t_86ff0eb45b5cbb 6,33,35,50,66,71,73,94-98,101-108,110-124,126-141
+src/nsh-ui/test/workspace-ux-upgrade.test.tsx
+  s_03478fec615cc7::t_20e37f6b376be3 102-103,107-108,123-124,126-127,132-133
+design-system/packages/nsh-ui/src/registry.ts
+  s_03478fec615cc7::t_2f255a7fd74124 174
+src/nsh-ui/test/spaces-frame.test.tsx
+  s_03478fec615cc7::t_20e37f6b376be3 678
+design-system/packages/nsh-ui/src/navigation.tsx
+  s_03478fec615cc7::t_03caaf2f920d9b 11,19,24,29-30,33
+design-system/packages/nsh-ui/src/index.tsx
+  s_03478fec615cc7::t_2f255a7fd74124 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f8872eb1c40afd483f50f712e1f2c36649d79891",
+  "prompts": {},
+  "sessions": {
+    "s_03478fec615cc7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23980-5894-73a0-9c6c-633ae79e38ef",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": null
+    }
+  }
+}
