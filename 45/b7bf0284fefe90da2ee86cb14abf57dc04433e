@@ -1,0 +1,22 @@
+src/apps/desktop-nsh/native/src/runner/main.rs
+  h_eaae4a2bcffe7f 29-30,114-115
+src/apps/desktop-nsh/native/src/runner/panel_context_menu.rs
+  h_eaae4a2bcffe7f 1-167
+src/nsh-ui/App.tsx
+  h_eaae4a2bcffe7f 2997-3000
+src/nsh-ui/src/ui/companion.tsx
+  h_eaae4a2bcffe7f 10,335,389-391
+src/nsh-ui/test/desktop-presence.test.tsx
+  h_eaae4a2bcffe7f 265-280,385,387-392,404
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "45b7bf0284fefe90da2ee86cb14abf57dc04433e",
+  "prompts": {},
+  "humans": {
+    "h_eaae4a2bcffe7f": {
+      "author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
