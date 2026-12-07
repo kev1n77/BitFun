@@ -4,10 +4,6 @@ import test from "node:test";
 
 const appSource = new URL("../native/App.tsx", import.meta.url);
 const colorsSource = new URL("../native/Colors.tsx", import.meta.url);
-const tokenWorkbenchSource = new URL(
-  "../src/token-editor/TokenWorkbench.tsx",
-  import.meta.url,
-);
 
 test("Colors is an independent Design Lab route backed by generated theme data", async () => {
   const [app, colors, data] = await Promise.all([
@@ -28,11 +24,4 @@ test("semantic color table compares all four published theme modes", async () =>
 
   assert.match(colors, /const modes = \["light", "dark", "highContrastLight", "highContrastDark"\]/);
   assert.match(colors, /<ColorValue value=\{row\(\)\.color\.values\[mode\(\)\]\}/);
-});
-
-test("Design Tokens workbench excludes color contracts after the split", async () => {
-  const source = await readFile(tokenWorkbenchSource, "utf8");
-
-  assert.match(source, /nonColorTokenCatalog\.filter/);
-  assert.doesNotMatch(source, /<ReferenceColorPalette/);
 });

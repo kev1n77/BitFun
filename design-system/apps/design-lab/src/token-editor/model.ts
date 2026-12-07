@@ -1,6 +1,5 @@
 import type { SystemTokenMode } from "@openbitfun/design-tokens";
 import type { ThemeDataName } from "@openbitfun/theme-openbitfun";
-import type { TokenOverrides } from "@openbitfun/ui";
 import {
   editableTokenCatalog,
   type EditableToken,
@@ -45,24 +44,6 @@ export function getTokenValue(
   const mode = getActiveTokenMode(token, context);
   const key = getTokenDraftKey(token.collection, mode, token.name);
   return drafts[key] ?? token.values[mode] ?? "";
-}
-
-export function buildActiveTokenOverrides(
-  context: TokenEditorContext,
-  drafts: TokenDrafts,
-): TokenOverrides {
-  const overrides: TokenOverrides = {};
-
-  for (const token of editableTokenCatalog) {
-    const mode = getActiveTokenMode(token, context);
-    const key = getTokenDraftKey(token.collection, mode, token.name);
-    const value = drafts[key];
-    if (value !== undefined) {
-      overrides[token.cssVariable] = value;
-    }
-  }
-
-  return overrides;
 }
 
 export function serializeTokenChanges(drafts: TokenDrafts): TokenSourceChange[] {

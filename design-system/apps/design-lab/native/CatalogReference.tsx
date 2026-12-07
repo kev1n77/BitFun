@@ -11,12 +11,16 @@ import { MobilePreview, MobileReference } from "./MobilePreviews";
 import { BrandReferenceSample, MotionSample } from "./MotionPreviews";
 import { ReferenceWorkbench } from "./ReferenceWorkbench";
 import { hasWorkspaceControlSample, WorkspaceControlSample } from "./WorkspaceControls";
+import { hasPublicSpecimen, PublicSpecimen } from "./PublicSpecimens";
 
 type Props = { meta: ComponentMeta; nav: LabNavigationProps; locale: NativeLabState["locale"] };
 
 export function CatalogReference(props: Props & { appearance: LabAppearance }) {
   const { meta, nav, locale, appearance } = props;
   const name = meta.name;
+  if (hasPublicSpecimen(name)) return <ReferenceWorkbench meta={meta} nav={nav} appearance={appearance}
+    code={'import { ' + name + ' } from "@openbitfun/nsh-ui";'}
+    render={() => <PublicSpecimen name={name} t={nav.t} />} />;
   if (hasWorkspaceControlSample(name)) return <ReferenceWorkbench meta={meta} nav={nav} appearance={appearance}
     code={'import { ' + name + ' } from "@openbitfun/nsh-ui";'}
     render={() => <WorkspaceControlSample name={name} t={nav.t} />} />;
@@ -32,6 +36,7 @@ export function CatalogReference(props: Props & { appearance: LabAppearance }) {
 
 export function CatalogTokenSample(props: Props) {
   const { meta, nav, locale } = props;
+  if (hasPublicSpecimen(meta.name)) return <PublicSpecimen name={meta.name} t={nav.t} />;
   if (hasWorkspaceControlSample(meta.name)) return <WorkspaceControlSample name={meta.name} t={nav.t} />;
   const state = getInitialPreviewState(meta);
   if (meta.category === "mobile") return <MobilePreview name={meta.name} state={state} nav={nav} />;

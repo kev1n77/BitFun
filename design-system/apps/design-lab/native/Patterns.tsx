@@ -164,14 +164,14 @@ function SearchPattern(props: { t: LabTranslate }) {
           <View style={{ gap: space(2) }}>
             <LabText role="label.md" strong>{t("patterns.search.recent")}</LabText>
             <ActivityRow t={t} path="design-system/README.md" label="README.md" onAction={() => {}} />
-            <ActivityRow t={t} path="design-system/packages/ui/package.json" label="package.json" onAction={() => {}} />
+            <ActivityRow t={t} path="design-system/packages/nsh-ui/package.json" label="package.json" onAction={() => {}} />
           </View>
         </If>
       </Scroll>
     </PatternCard>
     <PatternCard subtle>
       <PatternHeading title="ActivityItem" />
-      <Each of={["README.md", "src/features/workspace/remote/connection-profile-with-a-long-name.ts", "packages/ui/src/components/ActivityItem/ActivityItem.module.css"]}>
+      <Each of={["README.md", "src/features/workspace/remote/connection-profile-with-a-long-name.ts", "design-system/packages/nsh-ui/src/content.tsx"]}>
         {(path, index) => <ActivityRow t={t} label={t("components.preview.activityAction")} path={path()} edits={index() === 1 ? "+1234 −247" : "+6"}
           expanded={expanded() === path()} disabled={index() === 2} onAction={() => expanded.update(old => old === path() ? "" : path())} />}
       </Each>
@@ -222,7 +222,7 @@ function IndicatorPattern(props: { t: LabTranslate }) {
 
 function SceneToolbar(props: { t: LabTranslate }) {
   const t = props.t;
-  const tabs = signal(["README.md", "models.ts", "design-system/packages/ui/src/components/TabGroup/TabGroup.tsx"]);
+  const tabs = signal(["README.md", "models.ts", "design-system/packages/nsh-ui/src/navigation.tsx"]);
   const active = signal("README.md");
   const search = signal(false);
   const details = signal(false);

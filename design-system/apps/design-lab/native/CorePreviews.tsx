@@ -149,7 +149,7 @@ export function CorePreview(props: { t: LabTranslate; name: string; state: strin
     case "Switch": return <Switch label={text("notifications")} value={checked() || state === "on" && !open()}
       onChange={next => { checked.set(next); open.set(true); }} disabled={disabled} />;
     case "Textarea": return <Field label={text("inputLabel")} description={text("fieldDescription")} style={fieldSize}>
-      <Textarea label={text("inputLabel")} invalid={invalid} disabled={disabled} maxLength={200} value={value()}
+      <Textarea testID="textarea-preview-input" label={text("inputLabel")} invalid={invalid} disabled={disabled} maxLength={200} value={value()}
         onValueChange={value.set} style={inputPaint()} showCount hint={invalid ? text("inputError") : undefined} />
     </Field>;
   }

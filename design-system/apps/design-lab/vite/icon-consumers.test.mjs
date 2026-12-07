@@ -35,23 +35,3 @@ test("the website has three primary destinations and a unified public catalog", 
   assert.match(catalog, /<FlowReference/);
   assert.doesNotMatch(app, /expandedComponentGroups|lab-standard-component-links/);
 });
-
-test("every published mobile component has catalog and detail previews", async () => {
-  const source = relative => readFile(new URL(`../src/${relative}`, import.meta.url), "utf8");
-  const [mobileEntry, catalog, detail, metadata] = await Promise.all([
-    readFile(new URL("../../../packages/ui/src/mobile.ts", import.meta.url), "utf8"),
-    source("pages/ComponentsPage.tsx"),
-    source("pages/ComponentDetailPage.tsx"),
-    source("i18n/componentMetadata.ts"),
-  ]);
-  const componentNames = [
-    ...mobileEntry.matchAll(/^\s*(Mobile[A-Za-z]+),$/gm),
-  ].map(match => match[1]);
-
-  assert.ok(componentNames.length > 0);
-  for (const componentName of componentNames) {
-    assert.match(catalog, new RegExp(`case "${componentName}"`), `${componentName} lacks a catalog preview`);
-    assert.match(detail, new RegExp(`component\\.name === "${componentName}"`), `${componentName} lacks a detail preview`);
-    assert.match(metadata, new RegExp(`\\b${componentName}:`), `${componentName} lacks localized metadata`);
-  }
-});

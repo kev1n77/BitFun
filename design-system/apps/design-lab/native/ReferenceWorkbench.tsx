@@ -162,7 +162,7 @@ export function ReferenceWorkbench(props: {
                   <FlowBody>{t("design.contextUser")}</FlowBody></View>
                 <FlowBody tone="secondary">{t("design.contextAssistant")}</FlowBody>
               </If>
-              <View style={{ minWidth: 0, alignItems: chat ? "stretch" : "center", borderWidth: guides() ? 1 : 0, borderStyle: "dashed",
+              <View testID="component-specimen" style={{ minWidth: 0, alignItems: chat ? "stretch" : "center", borderWidth: guides() ? 1 : 0, borderStyle: "dashed",
                 borderColor: token("color.border.strong") }}>
                 <Each of={[current()]}>{state => props.render(state(), true)}</Each>
               </View>
@@ -173,7 +173,7 @@ export function ReferenceWorkbench(props: {
         </>}><If when={props.overviewContent} else={<Examples />}>{props.overviewContent}</If></If>
       </View>
       <If when={chat}><FormDisclosure label={t("design.compare")}>
-        <View style={{ gap: space(5), padding: space(4) }}><Each of={component.states}>{state => <View style={{ gap: space(3) }}>
+        <View style={{ gap: space(5), padding: space(4) }}><Each of={component.states}>{state => <View testID={`comparison-${state()}`} style={{ gap: space(3) }}>
           <LabText role="label.sm" heading={3}>{stateLabel(state())}</LabText>{props.render(state(), false)}
         </View>}</Each></View>
       </FormDisclosure></If>

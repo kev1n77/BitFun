@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { componentRegistry } from "@openbitfun/ui/registry";
+import { componentRegistry } from "@openbitfun/nsh-ui/catalog";
 import { createServer } from "vite";
 import { stageNativeArtwork } from "./native-artwork.mjs";
 
@@ -16,8 +16,11 @@ test("brand resources use published names and the real download manifest", async
   try {
     const { brandResources, brandScenes } = await server.ssrLoadModule("/src/brandCatalog.ts");
     const { messages } = await server.ssrLoadModule("/src/i18n/messages.ts");
-    const entries = componentRegistry.filter(component => component.category === "brand" && component.name !== "SubagentHatch");
-    assert.deepEqual(new Set(brandResources.filter(item => item.name !== "wordmark").map(item => item.name)), new Set(entries.map(item => item.name)));
+    const brandComponents = new Set(componentRegistry.filter(component => component.category === "brand").map(component => component.name));
+    for (const item of brandResources) {
+      if (item.name !== "wordmark") assert.ok(brandComponents.has(item.name), `${item.name} is missing from the NSH brand catalog`);
+    }
+    for (const scene of brandScenes) assert.ok(brandComponents.has(scene.value), `${scene.value} is missing from the NSH brand catalog`);
     for (const locale of ["en-US", "zh-CN", "zh-TW"]) {
       for (const item of brandResources) {
         assert.ok(messages[locale][item.label], `${item.name} has a label in ${locale}`);

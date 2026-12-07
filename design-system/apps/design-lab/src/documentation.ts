@@ -6,23 +6,36 @@ export const guideSteps = [
   { icon: "blocks", title: "gettingStarted.stepComponentTitle", description: "gettingStarted.stepComponentDescription" },
 ] as const satisfies readonly { icon: string; title: MessageKey; description: MessageKey }[];
 
-export const guideSnippet = `import "@openbitfun/theme-openbitfun/default.css";
-import "@openbitfun/ui/styles.css";
-import { Button, ThemeRoot } from "@openbitfun/ui";
+export const guideSnippet = `import { colorScheme, mount, signal } from "nsh";
+import { Button, DesignSystemProvider } from "@openbitfun/nsh-ui";
+import systemTokens from "@openbitfun/design-tokens/tokens.json";
+import themes from "@openbitfun/theme-openbitfun/theme-data.json";
 
-export function App() {
+function App() {
+  const continued = signal(false);
+  const appearance = () => ({
+    tokens: { ...systemTokens, ...(colorScheme() === "dark" ? themes.dark : themes.light) },
+    fontFamily: systemTokens["font.family.sans"],
+    monospace: systemTokens["font.family.mono"],
+  });
   return (
-    <ThemeRoot colorScheme="light" density="compact">
-      <Button variant="primary">Continue</Button>
-    </ThemeRoot>
+    <DesignSystemProvider appearance={appearance()}>
+      <Button
+        label={continued() ? "Done" : "Continue"}
+        variant="primary"
+        onPress={() => continued.set(true)}
+      />
+    </DesignSystemProvider>
   );
-}`;
+}
 
-const repository = "https://github.com/GCWing/OpenBitFun/blob/main/design-system";
+mount(() => <App />);`;
+
+const repository = "https://github.com/GCWing/OpenBitFun/blob/openbitfun-rs/design-system";
 
 export const resources = ([
   { icon: "book", path: "README.md", title: "resources.designSystemTitle", description: "resources.designSystemDescription" },
-  { icon: "blocks", path: "packages/ui/README.md", title: "resources.uiTitle", description: "resources.uiDescription" },
+  { icon: "blocks", path: "packages/nsh-ui/README.md", title: "resources.uiTitle", description: "resources.uiDescription" },
   { icon: "code", path: "packages/design-tokens/README.md", title: "resources.tokensTitle", description: "resources.tokensDescription" },
   { icon: "palette", path: "packages/theme-openbitfun/README.md", title: "resources.themeTitle", description: "resources.themeDescription" },
   { icon: "shield", path: "docs/release-policy.md", title: "resources.releaseTitle", description: "resources.releaseDescription" },
