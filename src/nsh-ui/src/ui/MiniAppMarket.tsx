@@ -1050,7 +1050,7 @@ export function PackageImportModal() {
           <Button
             label={tr("common.cancel")}
             variant="ghost"
-            size="md"
+            size="sm"
             disabled={packageImportBusy()}
             accessibilityLabel="package-import-cancel"
             onPress={() => closePackageImport()}
@@ -1061,7 +1061,7 @@ export function PackageImportModal() {
               <Button
                 label={tr("market.import.inspect")}
                 variant="primary"
-                size="md"
+                size="sm"
                 pill={false}
                 loading={packageImportBusy()}
                 disabled={!packageImportPath().trim()}
@@ -1073,7 +1073,7 @@ export function PackageImportModal() {
             <Button
               label={tr("market.import.install")}
               variant="primary"
-              size="md"
+              size="sm"
               pill={false}
               leadingIcon="download"
               loading={packageImportBusy()}

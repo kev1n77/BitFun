@@ -84,7 +84,7 @@ export function SkillGroupEditor(props: {
                   <Button
                     label={tr("common.cancel")}
                     variant="ghost"
-                    size="md"
+                    size="sm"
                     disabled={props.saving}
                     accessibilityLabel="skill-group-editor-close"
                     onPress={close}
@@ -92,7 +92,7 @@ export function SkillGroupEditor(props: {
                   <Button
                     label={tr("skills.groups.save")}
                     variant="primary"
-                    size="md"
+                    size="sm"
                     pill={false}
                     loading={props.saving}
                     disabled={props.saving}
@@ -105,7 +105,7 @@ export function SkillGroupEditor(props: {
               <Button
                 label={tr("skills.groups.copy")}
                 variant="primary"
-                size="md"
+                size="sm"
                 pill={false}
                 accessibilityLabel="skill-group-editor-copy"
                 onPress={props.onCopy}

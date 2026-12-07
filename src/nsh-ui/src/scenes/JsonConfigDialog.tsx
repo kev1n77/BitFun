@@ -50,9 +50,9 @@ export function JsonConfigDialog(props: JsonConfigDialogProps) {
     onClose={() => { if (!props.saving) props.onClose(); }}
     footer={<View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm, flex: 1 }}>
       <Text style={{ ...textStyle("caption"), flex: 1, minWidth: 0 }}>{props.status}</Text>
-      <Button label={props.cancelLabel} variant="secondary" size="md" disabled={props.saving}
+      <Button label={props.cancelLabel} variant="secondary" size="sm" disabled={props.saving}
         accessibilityLabel={props.cancelAccessibilityLabel} onPress={props.onCancel} />
-      <Button label={tr("settings.mcp.saveJson")} variant="primary" size="md" loading={props.saving}
+      <Button label={tr("settings.mcp.saveJson")} variant="primary" size="sm" loading={props.saving}
         disabled={!props.canSave} accessibilityLabel={props.saveAccessibilityLabel} onPress={props.onSave} />
     </View>}>
     <View style={{ gap: space.sm }}>

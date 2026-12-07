@@ -86,7 +86,7 @@ export function RemoteDisclaimerModal() {
           <Button
             label={remoteDisclaimerAgreed() ? tr("common.close") : tr("devices.remote.disclaimerDecline")}
             variant="secondary"
-            size="md"
+            size="sm"
             accessibilityLabel="remote-disclaimer-decline"
             onPress={() => declineRemoteDisclaimer()}
           />
@@ -94,7 +94,7 @@ export function RemoteDisclaimerModal() {
             <Button
               label={tr("devices.remote.disclaimerAgree")}
               variant="primary"
-              size="md"
+              size="sm"
               accessibilityLabel="remote-disclaimer-agree"
               onPress={() => void agreeRemoteDisclaimer()}
             />

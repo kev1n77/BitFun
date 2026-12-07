@@ -1064,7 +1064,7 @@ function RoutineEditorModal(props: { assistantSessions?: () => SessionSummary[] 
           <Button
             label={tr("common.cancel")}
             variant="ghost"
-            size="md"
+            size="sm"
             accessibilityLabel="routine-cancel"
             style={libraryTouchStyle()}
             onPress={() => closeRoutineEditor()}
@@ -1072,7 +1072,7 @@ function RoutineEditorModal(props: { assistantSessions?: () => SessionSummary[] 
           <Button
             label={tr("routines.saveRoutine")}
             variant="primary"
-            size="md"
+            size="sm"
             pill={false}
             leadingIcon="calendar"
             loading={routinesBusy()}

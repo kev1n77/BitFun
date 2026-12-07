@@ -1749,14 +1749,14 @@ function CloseAskDialog() {
           <Button
             label={tr("shell.closeDialog.minimizeToTray")}
             variant="secondary"
-            size="md"
+            size="sm"
             accessibilityLabel="close-ask-tray"
             onPress={() => choose(false)}
           />
           <Button
             label={tr("shell.closeDialog.quit")}
             variant="danger"
-            size="md"
+            size="sm"
             accessibilityLabel="close-ask-quit"
             onPress={() => choose(true)}
           />
@@ -1879,7 +1879,7 @@ function SceneErrorCard(props: { error: unknown; reset: () => void; area: "scene
           <Button
             label={tr("shell.error.retry")}
             variant="primary"
-            size="md"
+            size="sm"
             leadingIcon="refresh"
             accessibilityLabel={`${props.area}-error-retry`}
             onPress={props.reset}
@@ -1887,7 +1887,7 @@ function SceneErrorCard(props: { error: unknown; reset: () => void; area: "scene
           <Button
             label={tr("common.copy")}
             variant="secondary"
-            size="md"
+            size="sm"
             leadingIcon="copy"
             accessibilityLabel={`${props.area}-error-copy`}
             onPress={() => {
@@ -1901,7 +1901,7 @@ function SceneErrorCard(props: { error: unknown; reset: () => void; area: "scene
             <Button
               label={tr("shell.error.backToSessions")}
               variant="ghost"
-              size="md"
+              size="sm"
               onPress={() => {
                 navigateScene("sessions");
                 props.reset();

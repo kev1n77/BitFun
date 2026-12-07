@@ -670,7 +670,7 @@ function SpaceInspectorModal() {
                 if (next && id) requestDeleteSpace(id);
                 else cancelDeleteSpace();
               }}
-              size="md"
+              size="sm"
               disabled={spacesBusy() || spaceSystemAppBusy() === selectedSpaceId()}
               confirmAccessibilityLabel="space-inspector-delete-confirm"
               onConfirm={() => {
@@ -682,7 +682,7 @@ function SpaceInspectorModal() {
                   label={tr("spaces.deleteSpace")}
                   leadingIcon="trash"
                   variant="danger"
-                  size="md"
+                  size="sm"
                   pill={false}
                   disabled={spacesBusy() || spaceSystemAppBusy() === selectedSpaceId()}
                   accessibilityLabel="space-inspector-delete"
@@ -699,7 +699,7 @@ function SpaceInspectorModal() {
               <Button
                 label={tr("spaces.stopWorkerTitle")}
                 variant="secondary"
-                size="md"
+                size="sm"
                 pill={false}
                 leadingIcon="stop"
                 disabled={spacesBusy()}
@@ -714,7 +714,7 @@ function SpaceInspectorModal() {
             <Button
               label={tr("common.close")}
               variant="ghost"
-              size="md"
+              size="sm"
               accessibilityLabel="space-inspector-close"
               style={libraryTouchStyle()}
               onPress={() => closeSpaceInspector()}
@@ -723,7 +723,7 @@ function SpaceInspectorModal() {
               <Button
                 label={tr("spaces.openWindow")}
                 variant="primary"
-                size="md"
+                size="sm"
                 pill={false}
                 leadingIcon="external-link"
                 disabled={spaceOpening() !== null}

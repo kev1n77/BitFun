@@ -233,12 +233,12 @@ export function ExternalMcpImportGroup(props: {
         : tr("settings.externalImports.reviewDescription")}
       accessibilityLabel={undo() ? "external-mcp-undo-review" : "external-mcp-batch-review"}
       footer={<View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: space.sm }}>
-        <Button label={tr(completed() ? "common.close" : "common.cancel")} size="md" disabled={busy()}
+        <Button label={tr(completed() ? "common.close" : "common.cancel")} size="sm" disabled={busy()}
           accessibilityLabel="external-mcp-review-close" onPress={close} />
         <If when={completed() === undefined}>
           <Button label={undo() ? tr("settings.externalImports.undoSelected", { count: selectedCount() })
             : review()?.batch ? tr("settings.externalImports.importSelected", { count: selectedCount() }) : tr("settings.externalImports.import")}
-            size="md" variant={undo() ? "danger" : "primary"} loading={busy()}
+            size="sm" variant={undo() ? "danger" : "primary"} loading={busy()}
             disabled={busy() || !review()?.selected.size || Boolean(undo()?.stale)}
             accessibilityLabel={undo() ? "external-mcp-undo-confirm" : "external-mcp-review-confirm"} onPress={() => void commit()} />
         </If>

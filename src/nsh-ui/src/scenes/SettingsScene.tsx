@@ -2711,7 +2711,7 @@ function PermissionsSection() {
               <Button
                 label={tr("settings.permissions.addRule")}
                 variant="secondary"
-                size="md"
+                size="sm"
                 leadingIcon="plus"
                 accessibilityLabel="add-permission-rule"
                 onPress={() => addPermissionRule()}
@@ -2721,14 +2721,14 @@ function PermissionsSection() {
               <Button
                 label={tr("common.discardChanges")}
                 variant="ghost"
-                size="md"
+                size="sm"
                 accessibilityLabel="discard-permission-rules"
                 onPress={() => discardRuleDraft()}
               />
               <Button
                 label={tr("settings.permissions.saveRules")}
                 variant="primary"
-                size="md"
+                size="sm"
                 accessibilityLabel="save-permission-rules"
                 onPress={() => void saveRuleDraft()}
               />
@@ -3504,14 +3504,14 @@ function QuickActionsSection() {
               <Button
                 label={tr("common.cancel")}
                 variant="secondary"
-                size="md"
+                size="sm"
                 accessibilityLabel="quick-action-cancel"
                 onPress={() => closeQuickActionDraft()}
               />
               <Button
                 label={tr("common.save")}
                 variant="primary"
-                size="md"
+                size="sm"
                 accessibilityLabel="quick-action-save"
                 onPress={() => void saveQuickActionDraft()}
               />
@@ -3569,7 +3569,7 @@ function McpPageActions() {
   const anchor = signal<ViewRef | null>(null);
   return <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
     <If when={mcpDocument()}>
-      <Button label={tr("settings.mcp.addServer")} variant="primary" size="md" leadingIcon="plus"
+      <Button label={tr("settings.mcp.addServer")} variant="primary" size="sm" leadingIcon="plus"
         accessibilityLabel="mcp-add" disabled={Boolean(mcpBusy())} onPress={() => openMcpDraft()} />
     </If>
     <IconButton icon="more" size="md" tooltip={tr("settings.mcp.pageActions")} buttonRef={anchor.set}
@@ -3672,7 +3672,7 @@ function McpSection() {
           <Button
             label={tr("common.close")}
             variant="secondary"
-            size="md"
+            size="sm"
             accessibilityLabel="mcp-auth-close"
             disabled={mcpOAuthBusy()}
             onPress={requestCloseMcpAuth}
@@ -3825,14 +3825,14 @@ function McpSection() {
             <Button
               label={tr("common.refresh")}
               variant="secondary"
-              size="md"
+              size="sm"
               accessibilityLabel="mcp-resources-refresh"
               onPress={() => void loadMcpResources()}
             />
             <Button
               label={tr("common.close")}
               variant="secondary"
-              size="md"
+              size="sm"
               accessibilityLabel="mcp-resources-close"
               onPress={() => closeMcpResources()}
             />
@@ -5627,7 +5627,7 @@ function ModelSection() {
             >
               <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, flex: 1, minWidth: 140 }}>
                 <If when={action() === "create" && firstModelStep()}>
-                  <Button label={tr("common.back")} variant="ghost" size="md" disabled={modelEditorSaving()}
+                  <Button label={tr("common.back")} variant="ghost" size="sm" disabled={modelEditorSaving()}
                     accessibilityLabel="model-provider-back" onPress={() => { firstModelStep.set(false); modelEditorError.set(""); }} />
                 </If>
                 <If when={action() === "update" && providerModelIds().length > 0}>
@@ -5637,7 +5637,7 @@ function ModelSection() {
                       : tr("settings.models.deleteProvider")}
                     leadingIcon="trash"
                     variant={providerDeleteArmed() ? "danger" : "ghost"}
-                    size="md"
+                    size="sm"
                     loading={providerDeleting()}
                     disabled={busy()}
                     accessibilityLabel="model-provider-delete"
@@ -5648,7 +5648,7 @@ function ModelSection() {
                   <Button
                     label={testStatus().status === "testing" ? tr("common.testing") : tr("common.test")}
                     variant="secondary"
-                    size="md"
+                    size="sm"
                     disabled={choosingModels() ? chosenCount() === 0 : Boolean(action()) && !modelDraft().modelName.trim()}
                     loading={testStatus().status === "testing"}
                     accessibilityLabel="model-draft-test"
@@ -5672,7 +5672,7 @@ function ModelSection() {
                 <Button
                   label={tr("common.cancel")}
                   variant="ghost"
-                  size="md"
+                  size="sm"
                   accessibilityLabel="model-editor-cancel"
                   disabled={busy()}
                   onPress={closeEditor}
@@ -5680,7 +5680,7 @@ function ModelSection() {
                 <Button
                   label={submitLabel()}
                   variant="primary"
-                  size="md"
+                  size="sm"
                   accessibilityLabel="save-model"
                   disabled={!canSubmit()}
                   loading={modelEditorSaving()}
@@ -6564,9 +6564,9 @@ function PoolsSection() {
             size="md" accessibilityLabel="pool-editor-modal" closeOnBackdropPress={false} onClose={close}
             footer={
               <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-                <Button label={tr("common.cancel")} variant="secondary" size="md" accessibilityLabel="pool-cancel"
+                <Button label={tr("common.cancel")} variant="secondary" size="sm" accessibilityLabel="pool-cancel"
                   disabled={poolBusy()} onPress={close} />
-                <Button label={tr(poolDraft()?.id ? "settings.pools.savePool" : "settings.pools.createPool")} variant="primary" size="md"
+                <Button label={tr(poolDraft()?.id ? "settings.pools.savePool" : "settings.pools.createPool")} variant="primary" size="sm"
                   accessibilityLabel="save-pool" loading={poolBusy()} disabled={!canSavePoolDraft()}
                   onPress={() => void savePoolDraft()} />
               </View>
@@ -6603,9 +6603,9 @@ function PoolRow(props: { pool: () => ModelPool; first: boolean }) {
     <ModalDialog open={confirmOpen()} title={tr("settings.pools.deleteTitle", { name: pool().name })}
       size="sm" accessibilityLabel="pool-delete-dialog" onClose={close} closeOnBackdropPress={false}
       footer={<View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-        <Button label={tr("common.cancel")} variant="secondary" size="md" accessibilityLabel="pool-delete-cancel"
+        <Button label={tr("common.cancel")} variant="secondary" size="sm" accessibilityLabel="pool-delete-cancel"
           disabled={poolBusy()} onPress={close} />
-        <Button label={tr("common.delete")} variant="danger" size="md" accessibilityLabel="pool-delete-confirm"
+        <Button label={tr("common.delete")} variant="danger" size="sm" accessibilityLabel="pool-delete-confirm"
           loading={poolBusy()} disabled={busy()} onPress={() => void remove()} />
       </View>}>
       <View style={{ gap: space.sm }}>
@@ -7739,7 +7739,7 @@ function InsightsReader() {
               <Button
                 label={tr("settings.insights.regenerate")}
                 variant="secondary"
-                size="md"
+                size="sm"
                 disabled={insightsGenerating()}
                 accessibilityLabel="insights-regenerate"
                 onPress={() => void generateInsightsReport()}
@@ -7748,14 +7748,14 @@ function InsightsReader() {
                 <Button
                   label={tr("settings.insights.showHtml")}
                   variant="secondary"
-                  size="md"
+                  size="sm"
                   disabled={!insightsOnThisDevice()}
                   tooltip={insightsOnThisDevice() ? undefined : tr("settings.insights.htmlElsewhere")}
                   accessibilityLabel="insights-show-html"
                   onPress={() => void revealInsightsHtml(report().htmlPath)}
                 />
               </If>
-              <Button label={tr("common.close")} variant="primary" size="md" onPress={closeInsightsModal} />
+              <Button label={tr("common.close")} variant="primary" size="sm" onPress={closeInsightsModal} />
             </View>
           }
         >
@@ -9123,7 +9123,7 @@ function UnsavedChangesDialog() {
           <Button
             label={tr("settings.unsaved.keepEditing")}
             variant="ghost"
-            size="md"
+            size="sm"
             accessibilityLabel="settings-unsaved-keep"
             disabled={saving()}
             onPress={keepEditing}
@@ -9131,7 +9131,7 @@ function UnsavedChangesDialog() {
           <Button
             label={tr("settings.unsaved.discard")}
             variant="secondary"
-            size="md"
+            size="sm"
             accessibilityLabel="settings-unsaved-discard"
             disabled={saving()}
             onPress={() => {
@@ -9144,7 +9144,7 @@ function UnsavedChangesDialog() {
           <Button
             label={tr("common.save")}
             variant="primary"
-            size="md"
+            size="sm"
             loading={saving()}
             disabled={!canSave()}
             accessibilityLabel="settings-unsaved-save"
@@ -10167,17 +10167,17 @@ function ConfigImportDialog() {
           <Button
             label={tr("configTransfer.chooseFile")}
             variant="ghost"
-            size="md"
+            size="sm"
             leadingIcon="file"
             accessibilityLabel="config-import-choose"
             onPress={() => void pickConfigFile().catch(() => undefined)}
           />
           <View style={{ flex: 1 }} />
-          <Button label={tr("common.cancel")} variant="secondary" size="md" onPress={() => closeConfigImport()} />
+          <Button label={tr("common.cancel")} variant="secondary" size="sm" onPress={() => closeConfigImport()} />
           <Button
             label={tr("configTransfer.import")}
             variant="primary"
-            size="md"
+            size="sm"
             loading={configTransferBusy() === "import"}
             disabled={!configImportText().trim()}
             accessibilityLabel="config-import-confirm"

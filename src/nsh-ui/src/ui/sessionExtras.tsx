@@ -342,11 +342,11 @@ function GoalDialog(): JSX.Element {
       onClose={() => goalDialog.set(null)}
       footer={
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-          <Button label={tr("common.cancel")} variant="secondary" size="md" onPress={() => goalDialog.set(null)} />
+          <Button label={tr("common.cancel")} variant="secondary" size="sm" onPress={() => goalDialog.set(null)} />
           <Button
             label={goalDialog() === "edit" ? tr("common.save") : tr("goal.start")}
             variant="primary"
-            size="md"
+            size="sm"
             loading={goalBusy()}
             disabled={!goalDraft().trim()}
             accessibilityLabel="session-goal-save"
@@ -486,7 +486,7 @@ function BackgroundCommandsDialog(): JSX.Element {
             <Button
               label={tr("background.back")}
               variant="ghost"
-              size="md"
+              size="sm"
               leadingIcon="chevron-left"
               accessibilityLabel="background-output-back"
               onPress={() => closeBackgroundOutput()}
@@ -495,7 +495,7 @@ function BackgroundCommandsDialog(): JSX.Element {
             <Button
               label={tr("background.interrupt")}
               variant="secondary"
-              size="md"
+              size="sm"
               disabled={!running()}
               accessibilityLabel="background-output-interrupt"
               onPress={() => void controlBackgroundCommand("interrupt").catch(error => pushToast(errorText(error), "error"))}
@@ -503,7 +503,7 @@ function BackgroundCommandsDialog(): JSX.Element {
             <Button
               label={tr("background.kill")}
               variant="danger"
-              size="md"
+              size="sm"
               disabled={!running()}
               accessibilityLabel="background-output-kill"
               onPress={() => void controlBackgroundCommand("kill").catch(error => pushToast(errorText(error), "error"))}
@@ -644,11 +644,11 @@ function McpPromptDialog(): JSX.Element {
       }}
       footer={
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-          <Button label={tr("common.cancel")} variant="secondary" size="md" onPress={closeTargetMcpPrompt} />
+          <Button label={tr("common.cancel")} variant="secondary" size="sm" onPress={closeTargetMcpPrompt} />
           <Button
             label={tr("mcpPrompts.insert")}
             variant="primary"
-            size="md"
+            size="sm"
             loading={mcpPromptBusy()}
             disabled={missing()}
             accessibilityLabel="mcp-prompt-insert"

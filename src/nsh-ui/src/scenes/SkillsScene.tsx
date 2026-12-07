@@ -258,14 +258,14 @@ function FolderInstallModal() {
           <Button
             label={tr("common.cancel")}
             variant="ghost"
-            size="md"
+            size="sm"
             accessibilityLabel="skill-folder-close"
             onPress={() => installDrawerOpen.set(false)}
           />
           <Button
             label={addingFolderSkill() ? tr("common.installing") : tr("skills.installSkill")}
             variant="primary"
-            size="md"
+            size="sm"
             pill={false}
             loading={addingFolderSkill()}
             disabled={!canInstall()}

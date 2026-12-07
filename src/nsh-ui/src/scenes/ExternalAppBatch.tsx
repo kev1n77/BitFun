@@ -205,8 +205,8 @@ export function ExternalAppBatchActions(props: {
       subtitle={tr(draft().mode === "import" ? "settings.externalImports.appReviewDescription" : "settings.externalImports.appUndoWarning")}
       onClose={close} hideCloseButton={busy()} closeOnBackdropPress={!busy()} closeOnEscape={!busy()}
       footer={<>
-        <Button size="md" label={tr("common.close")} onPress={close} disabled={busy()} accessibilityLabel="external-app-batch-close" />
-        <If when={busy() || hasChoices(draft())}><Button size="md" variant={draft().mode === "remove" ? "danger" : "primary"}
+        <Button size="sm" label={tr("common.close")} onPress={close} disabled={busy()} accessibilityLabel="external-app-batch-close" />
+        <If when={busy() || hasChoices(draft())}><Button size="sm" variant={draft().mode === "remove" ? "danger" : "primary"}
           label={tr(draft().mode === "remove" ? "settings.externalImports.undoSelected" : "settings.externalImports.importSelected",
             { count: formatCount(selectedCount()) })} loading={busy()} disabled={busy() || selectedCount() === 0}
           accessibilityLabel="external-app-batch-confirm" onPress={() => void commit()} /></If>

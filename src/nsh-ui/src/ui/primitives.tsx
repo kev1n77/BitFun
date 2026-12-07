@@ -156,7 +156,7 @@ export interface ButtonProps {
 }
 
 export function Button(props: ButtonProps) {
-  const size = () => props.size ?? "md";
+  const size = () => props.size ?? "sm";
   const variant = () => props.variant === "danger" ? "fill" : props.variant ?? "secondary";
   return <UiTheme.Provider value={controlAppearance(props.surface)}>
     <LibraryButton label={props.label} testID={props.testID} variant={variant()}
@@ -437,7 +437,7 @@ export function ActionButton(props: ActionButtonProps) {
     <Button
       label={props.label}
       variant={props.variant ?? "secondary"}
-      size={props.size ?? "md"}
+      size={props.size}
       surface={props.surface}
       fullWidth={props.fullWidth}
       leadingIcon={props.leadingIcon}
@@ -681,7 +681,7 @@ export function EmptyStateCard(props: EmptyStateCardProps) {
       icon={props.icon ? <Icon name={props.icon} size={28} color={palette().textMuted} /> : undefined}
       actions={<>
         <If when={props.actionLabel && props.onAction ? props.actionLabel : ""}>
-          {label => <View style={{ marginTop: space.lg }}><Button label={label()} variant="secondary" size="md"
+          {label => <View style={{ marginTop: space.lg }}><Button label={label()} variant="secondary" size="sm"
             onPress={() => props.onAction?.()} /></View>}
         </If>
         <If when={Boolean(props.action)}><View style={{ marginTop: space.lg }}>{props.action}</View></If>

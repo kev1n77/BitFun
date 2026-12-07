@@ -614,7 +614,7 @@ function NewWorkspaceModal() {
               <Button
                 label={tr("ssh.personalAssistant")}
                 variant="ghost"
-                size="md"
+                size="sm"
                 leadingIcon="sparkles"
                 disabled={newWorkspaceBusy()}
                 tooltip={tr("ssh.personalAssistantDesc")}
@@ -628,7 +628,7 @@ function NewWorkspaceModal() {
           <Button
             label={primaryLabel()}
             variant="primary"
-            size="md"
+            size="sm"
             loading={newWorkspaceBusy()}
             disabled={!canConfirm()}
             accessibilityLabel="new-workspace-confirm"
@@ -1102,7 +1102,7 @@ function SshConnectionModal() {
               <Button
                 label={sshTesting() ? tr("common.testing") : tr("ssh.testConnection")}
                 variant="ghost"
-                size="md"
+                size="sm"
                 leadingIcon="activity"
                 loading={sshTesting()}
                 disabled={sshConnecting() || wslUnsupportedOnHost()}
@@ -1115,7 +1115,7 @@ function SshConnectionModal() {
             <Button
               label={tr("common.save")}
               variant={sshEditOnly() ? "primary" : "ghost"}
-              size="md"
+              size="sm"
               disabled={!canConnect()}
               accessibilityLabel="ssh-save-btn"
               style={compactLayout() ? { minHeight: layout.touchTarget } : undefined}
@@ -1128,7 +1128,7 @@ function SshConnectionModal() {
                   (sshConnecting() ? tr("ssh.connectingEllipsis") : tr("common.connect"))
                 }
                 variant="primary"
-                size="md"
+                size="sm"
                 loading={sshConnecting()}
                 disabled={sshTesting() || wslUnsupportedOnHost()}
                 accessibilityLabel="ssh-connect-btn"
@@ -2185,7 +2185,7 @@ function SshAuthPromptModal() {
           <Button
             label={tr("common.cancel")}
             variant="ghost"
-            size="md"
+            size="sm"
             disabled={sshConnecting()}
             accessibilityLabel="ssh-auth-cancel"
             style={compactLayout() ? { minHeight: layout.touchTarget } : undefined}
@@ -2194,7 +2194,7 @@ function SshAuthPromptModal() {
           <Button
             label={sshConnecting() ? tr("ssh.connectingEllipsis") : tr("common.connect")}
             variant="primary"
-            size="md"
+            size="sm"
             loading={sshConnecting()}
             accessibilityLabel="ssh-auth-submit"
             style={[
@@ -2565,7 +2565,7 @@ function RemoteFileBrowserModal() {
               <Button
                 label={tr("files.copyPath")}
                 variant="secondary"
-                size="md"
+                size="sm"
                 leadingIcon="copy"
                 disabled={!browserCurrentPath()}
                 accessibilityLabel="remote-browser-copy-path"
@@ -2586,7 +2586,7 @@ function RemoteFileBrowserModal() {
                         : tr("ssh.openWorkspace")
               }
               variant={browserReadOnly() ? "secondary" : "primary"}
-              size="md"
+              size="sm"
               loading={browserBusy()}
               disabled={!browserReadOnly() && (browserLoading() || !browserCurrentPath())}
               accessibilityLabel="remote-browser-open"
@@ -2988,7 +2988,7 @@ function PortForwardModal() {
         <Button
           label={tr("common.close")}
           variant="ghost"
-          size="md"
+          size="sm"
           accessibilityLabel="pf-close"
           style={compactLayout() ? { minHeight: layout.touchTarget } : undefined}
           onPress={closePortForwardModal}
@@ -3315,7 +3315,7 @@ function PortForwardModal() {
                   : tr("ssh.forwardPort")
               }
               variant="primary"
-              size="md"
+              size="sm"
               loading={portForwardSubmitting()}
               disabled={!portForwardRemotePort().trim() || portForwardSubmitting()}
               accessibilityLabel="pf-submit"

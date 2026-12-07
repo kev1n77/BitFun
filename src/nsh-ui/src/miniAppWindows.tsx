@@ -666,7 +666,7 @@ function MiniAppWindowView(props: {
                 <Button
                   label={tr("spaces.p4.tryAgain")}
                   variant="secondary"
-                  size="md"
+                  size="sm"
                   accessibilityLabel="miniapp-window-retry"
                   onPress={() => void session.open(resolvedScheme())}
                 />
@@ -833,7 +833,7 @@ function MiniAppWindowView(props: {
               <Button
                 label={tr("spaces.window.ok")}
                 variant="primary"
-                size="md"
+                size="sm"
                 accessibilityLabel="miniapp-window-message-ok"
                 onPress={() => {
                   const current = messageDialog();

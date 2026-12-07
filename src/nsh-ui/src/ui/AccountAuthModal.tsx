@@ -344,7 +344,7 @@ export function AccountAuthModal() {
           <Button
             label={authLoading() ? tr("signin.checking") : tr("launcher.signOut")}
             variant="danger"
-            size="md"
+            size="sm"
             loading={authLoading()}
             disabled={authLoading()}
             accessibilityLabel="account-auth-sign-out"
@@ -353,7 +353,7 @@ export function AccountAuthModal() {
           <Button
             label={tr("common.done")}
             variant="primary"
-            size="md"
+            size="sm"
             accessibilityLabel="account-auth-done"
             onPress={closeAccountAuthModal}
           />

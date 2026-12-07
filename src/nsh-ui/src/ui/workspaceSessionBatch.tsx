@@ -205,7 +205,7 @@ export function WorkspaceSessionBatchDialog(): JSX.Element {
           />
           <InlineDeleteConfirm
             label={tr("sessionBatch.delete")} variant="danger"
-            size="md"
+            size="sm"
             accessibilityLabel="session-batch-delete"
             confirmAccessibilityLabel="session-batch-delete-confirm"
             cancelAccessibilityLabel="session-batch-delete-cancel"

@@ -161,7 +161,7 @@ export function ToolGroupManager(props: ToolGroupManagerProps) {
                     label={tr("agents.toolGroups.createGroup")}
                     leadingIcon="plus"
                     variant="secondary"
-                    size="md"
+                    size="sm"
                     pill={false}
                     disabled={saving()}
                     accessibilityLabel="agent-tool-group-add"
@@ -170,7 +170,7 @@ export function ToolGroupManager(props: ToolGroupManagerProps) {
                   <Button
                     label={tr("common.done")}
                     variant="primary"
-                    size="md"
+                    size="sm"
                     pill={false}
                     disabled={saving()}
                     accessibilityLabel="agent-tool-group-done"
@@ -182,7 +182,7 @@ export function ToolGroupManager(props: ToolGroupManagerProps) {
               <Button
                 label={tr("common.cancel")}
                 variant="ghost"
-                size="md"
+                size="sm"
                 disabled={saving()}
                 accessibilityLabel="agent-tool-group-cancel"
                 onPress={backToList}
@@ -190,7 +190,7 @@ export function ToolGroupManager(props: ToolGroupManagerProps) {
               <Button
                 label={tr("agents.toolGroups.saveGroup")}
                 variant="primary"
-                size="md"
+                size="sm"
                 pill={false}
                 loading={saving()}
                 disabled={saving()}

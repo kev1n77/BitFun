@@ -3136,13 +3136,13 @@ export function GitScene(props: GitSceneProps = {}) {
             <Button
               label={tr("common.cancel")}
               variant="secondary"
-              size="md"
+              size="sm"
               onPress={() => closeCreateBranchModal()}
             />
             <Button
               label={tr("git.createAndCheckout")}
               variant="primary"
-              size="md"
+              size="sm"
               leadingIcon="git-branch"
               loading={gitActionBusy()}
               disabled={!newBranchName().trim() || gitActionBusy()}
@@ -3199,13 +3199,13 @@ export function GitScene(props: GitSceneProps = {}) {
             <Button
               label={tr("common.cancel")}
               variant="secondary"
-              size="md"
+              size="sm"
               onPress={() => closeAddWorktreeModal()}
             />
             <Button
               label={tr("git.createWorktree")}
               variant="primary"
-              size="md"
+              size="sm"
               leadingIcon="folder-plus"
               loading={gitActionBusy()}
               disabled={!newWorktreeBranch().trim() || gitActionBusy()}

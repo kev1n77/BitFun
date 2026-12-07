@@ -1086,14 +1086,14 @@ export function TerminalScene(props: { compact?: boolean } = {}) {
             <Button
               label={tr("common.cancel")}
               variant="secondary"
-              size="md"
+              size="sm"
               accessibilityLabel="profile-cancel"
               onPress={() => closeProfileDraft()}
             />
             <Button
               label={tr("terminal.saveProfile")}
               variant="primary"
-              size="md"
+              size="sm"
               accessibilityLabel="profile-save"
               onPress={() => void saveProfileDraft()}
             />

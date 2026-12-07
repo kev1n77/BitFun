@@ -158,11 +158,11 @@ export function ReviewLauncherDialog() {
       onClose={closeReviewLauncher}
       footer={
         <View style={{ flexDirection: "row", gap: space.sm }}>
-          <Button label={tr("common.cancel")} variant="secondary" size="md" onPress={closeReviewLauncher} />
+          <Button label={tr("common.cancel")} variant="secondary" size="sm" onPress={closeReviewLauncher} />
           <Button
             label={tr("review.start")}
             variant="primary"
-            size="md"
+            size="sm"
             accessibilityLabel="review-start"
             loading={reviewLaunching()}
             disabled={

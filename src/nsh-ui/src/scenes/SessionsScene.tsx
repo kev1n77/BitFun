@@ -12495,12 +12495,12 @@ export function SideQuestionCloseDialog() {
       accessibilityLabel="side-question-close-dialog"
       onClose={dismissSideQuestionClose}
       footer={<>
-        <Button label={tr("common.cancel")} size="md" variant="secondary"
+        <Button label={tr("common.cancel")} size="sm" variant="secondary"
           accessibilityLabel="side-question-close-cancel"
           disabled={sideQuestionClosing()} onPress={dismissSideQuestionClose} />
         <Button label={action() === "reset" ? tr("btw.resetAction")
           : action() === "replace" ? tr("btw.replaceAction") : tr("common.close")}
-          size="md" variant="danger" accessibilityLabel="side-question-close-confirm"
+          size="sm" variant="danger" accessibilityLabel="side-question-close-confirm"
           loading={sideQuestionClosing()} onPress={() => void acceptSideQuestionClose(skipNextTime())} />
       </>}
     >

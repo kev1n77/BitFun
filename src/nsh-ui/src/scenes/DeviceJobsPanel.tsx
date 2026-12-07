@@ -612,7 +612,7 @@ function JobLog() {
         <Button
           label={tr("common.send")}
           variant="primary"
-          size="md"
+          size="sm"
           disabled={observedBusy() || !observedDraft().trim()}
           style={phone() ? { height: layout.touchTarget, minHeight: layout.touchTarget } : undefined}
           accessibilityLabel="dispatch-observe-send"
@@ -634,14 +634,14 @@ function SheetFooter() {
           <Button
             label={tr("deviceJobs.refresh")}
             variant="ghost"
-            size="md"
+            size="sm"
             accessibilityLabel="dispatch-refresh"
             onPress={() => void refreshDispatchJobs()}
           />
           <Button
             label={tr("deviceJobs.newJob")}
             variant="secondary"
-            size="md"
+            size="sm"
             accessibilityLabel="dispatch-form-toggle"
             onPress={() => {
               // This computer's folder means nothing on a server: a remote target starts empty.
@@ -651,15 +651,15 @@ function SheetFooter() {
               if (!hadPath && target !== null && target.kind !== "local") dispatchWorkspacePath.set("");
             }}
           />
-          <Button label={tr("common.close")} variant="primary" size="md" onPress={closeSheet} />
+          <Button label={tr("common.close")} variant="primary" size="sm" onPress={closeSheet} />
         </>
       }
     >
-      <Button label={tr("common.cancel")} variant="secondary" size="md" onPress={() => dispatchFormOpen.set(false)} />
+      <Button label={tr("common.cancel")} variant="secondary" size="sm" onPress={() => dispatchFormOpen.set(false)} />
       <Button
         label={tr("deviceJobs.submit")}
         variant="primary"
-        size="md"
+        size="sm"
         accessibilityLabel="dispatch-submit"
         disabled={!dispatchTargetReady()}
         tooltip={dispatchTargetReady() ? undefined : dispatchProbe()?.message || tr("deviceJobs.notReady")}

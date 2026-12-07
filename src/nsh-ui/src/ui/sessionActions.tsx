@@ -341,11 +341,11 @@ export function SessionActionDialogs(): JSX.Element {
       onClose={closeRename}
       footer={
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-          <Button label={tr("common.cancel")} variant="secondary" size="md" onPress={closeRename} />
+          <Button label={tr("common.cancel")} variant="secondary" size="sm" onPress={closeRename} />
           <Button
             label={tr("common.save")}
             variant="primary"
-            size="md"
+            size="sm"
             loading={renameBusy()}
             disabled={!renameDraft().trim()}
             accessibilityLabel="session-rename-save"

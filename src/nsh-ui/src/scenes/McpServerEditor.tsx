@@ -82,8 +82,8 @@ export function McpServerEditor(props: { onClose: () => void; onReload: () => vo
       <View style={{ flex: 1, minWidth: 0 }}>
         <If when={id() === undefined}><Text style={textStyle("caption")}>{tr("settings.mcp.storedDisabledHint")}</Text></If>
       </View>
-      <Button label={tr("common.cancel")} variant="fill" size="md" disabled={busy()} accessibilityLabel="mcp-draft-cancel" onPress={props.onClose} />
-      <Button label={tr("common.save")} variant="primary" size="md" disabled={!canSaveMcpDraft()} loading={saving()}
+      <Button label={tr("common.cancel")} variant="fill" size="sm" disabled={busy()} accessibilityLabel="mcp-draft-cancel" onPress={props.onClose} />
+      <Button label={tr("common.save")} variant="primary" size="sm" disabled={!canSaveMcpDraft()} loading={saving()}
         accessibilityLabel="mcp-draft-save" onPress={props.onSave} />
     </View>}>
     <If when={mcpDraft()}>{draft => <View style={{ gap: space.md }}>

@@ -182,7 +182,7 @@ export function LanWebUiDialog() {
               <Button
                 label={tr("devices.obp.openBrowser")}
                 variant="primary"
-                size="md"
+                size="sm"
                 fullWidth
                 leadingIcon="external-link"
                 disabled={obpBusy()}

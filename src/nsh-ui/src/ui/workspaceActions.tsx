@@ -408,7 +408,7 @@ export function WorkspaceActionDialogs(): JSX.Element {
             <Button
               label={tr("common.cancel")}
               variant="secondary"
-              size="md"
+              size="sm"
               disabled={renameBusy()}
               style={compactLayout() ? { minHeight: layout.touchTarget } : undefined}
               onPress={() => renameTarget.set(null)}
@@ -416,7 +416,7 @@ export function WorkspaceActionDialogs(): JSX.Element {
             <Button
               label={tr("common.save")}
               variant="primary"
-              size="md"
+              size="sm"
               loading={renameBusy()}
               disabled={renameBusy() || !renameDraft().trim()}
               accessibilityLabel="workspace-rename-save"
@@ -461,7 +461,7 @@ export function WorkspaceActionDialogs(): JSX.Element {
             <Button
               label={tr("common.cancel")}
               variant="secondary"
-              size="md"
+              size="sm"
               disabled={assistantBusy()}
               style={compactLayout() ? { minHeight: layout.touchTarget } : undefined}
               onPress={() => assistantTarget.set(null)}
@@ -469,7 +469,7 @@ export function WorkspaceActionDialogs(): JSX.Element {
             <Button
               label={assistantTarget()?.action === "delete" ? tr("common.delete") : tr("shell.ws.resetConfirm")}
               variant="danger"
-              size="md"
+              size="sm"
               loading={assistantBusy()}
               disabled={assistantBusy()}
               accessibilityLabel="assistant-action-confirm"
@@ -739,14 +739,14 @@ function WorkspaceIconDialog(): JSX.Element {
           <Button
             label={tr("common.cancel")}
             variant="secondary"
-            size="md"
+            size="sm"
             style={compactLayout() ? { minHeight: layout.touchTarget } : undefined}
             onPress={() => iconTarget.set(null)}
           />
           <Button
             label={tr("common.save")}
             variant="primary"
-            size="md"
+            size="sm"
             loading={iconBusy()}
             disabled={assistant()
               ? iconChoice() === iconTarget()?.assistantAvatar
@@ -1000,7 +1000,7 @@ function TransferDialog(): JSX.Element {
           <Button
             label={running() ? tr("transfer.stop") : tr("common.cancel")}
             variant="secondary"
-            size="md"
+            size="sm"
             accessibilityLabel="workspace-transfer-cancel"
             style={compactLayout() ? { minHeight: layout.touchTarget } : undefined}
             onPress={() => void cancelTransfer()}
@@ -1008,7 +1008,7 @@ function TransferDialog(): JSX.Element {
           <Button
             label={upload() ? tr("transfer.upload") : tr("transfer.download")}
             variant="primary"
-            size="md"
+            size="sm"
             loading={running()}
             disabled={running() || !transferLocal().trim() || !transferRemote().trim()}
             accessibilityLabel="workspace-transfer-start"

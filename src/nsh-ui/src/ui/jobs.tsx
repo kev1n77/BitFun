@@ -1386,11 +1386,11 @@ export function ConversationDialogs() {
         onClose={() => renameTarget.set(null)}
         footer={
           <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: space.sm }}>
-            <Button label={tr("common.cancel")} variant="secondary" size="md" onPress={() => renameTarget.set(null)} />
+            <Button label={tr("common.cancel")} variant="secondary" size="sm" onPress={() => renameTarget.set(null)} />
             <Button
               label={tr("common.save")}
               variant="primary"
-              size="md"
+              size="sm"
               loading={conversationDialogBusy()}
               disabled={!renameDraft().trim()}
               onPress={() => {

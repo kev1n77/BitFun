@@ -212,7 +212,7 @@ export function AgentHarnessOverview(props: { agents: readonly AgentCatalogItem[
           <PreviewStage profile={profile()} />
           <Text style={{ ...textStyle("micro"), maxWidth: 236, alignSelf: "center", textAlign: "center",
             marginTop: space.lg, marginBottom: space.x3l }}>{tr(`agents.harness.${profile()}`)}</Text>
-          <Button label={tr("common.manage")} size="md" variant="primary" testID="harness-preview-manage" disabled={props.loading}
+          <Button label={tr("common.manage")} size="sm" variant="primary" testID="harness-preview-manage" disabled={props.loading}
             style={{ width: "100%" }} onPress={() => {
               const agent = selected();
               if (!agent) return;

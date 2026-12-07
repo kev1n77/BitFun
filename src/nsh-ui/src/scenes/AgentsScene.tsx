@@ -544,7 +544,7 @@ function AgentBuilderModal() {
                 <Button
                   label={tr("common.cancel")}
                   variant="ghost"
-                  size="md"
+                  size="sm"
                   accessibilityLabel="agent-builder-close"
                   onPress={handleClose}
                 />
@@ -558,7 +558,7 @@ function AgentBuilderModal() {
                           : tr("common.saveChanges")
                     }
                     variant="primary"
-                    size="md"
+                    size="sm"
                     pill={false}
                     loading={builderSaving()}
                     disabled={builderSaving() || builderLoading()}
@@ -570,7 +570,7 @@ function AgentBuilderModal() {
                   <Button
                     label={builderSaving() ? tr("common.saving") : tr("agents.saveSubagentConfig")}
                     variant="primary"
-                    size="md"
+                    size="sm"
                     pill={false}
                     loading={builderSaving()}
                     disabled={builderSaving()}
@@ -588,7 +588,7 @@ function AgentBuilderModal() {
                   <Button
                     label={tr("common.resetDefaults")}
                     variant="ghost"
-                    size="md"
+                    size="sm"
                     accessibilityLabel={`${copy().id}-reset`}
                     disabled={
                       busy() ||
@@ -601,7 +601,7 @@ function AgentBuilderModal() {
                   <Button
                     label={tr("common.saveChanges")}
                     variant="primary"
-                    size="md"
+                    size="sm"
                     pill={false}
                     accessibilityLabel={`${copy().id}-save`}
                     loading={saving()}

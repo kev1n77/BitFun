@@ -222,7 +222,7 @@ export function ConfirmDialog(props: {
     }
   };
   const secondary = () => <If when={props.onSecondary && props.secondaryText}>
-    <Button label={props.secondaryText!} variant="secondary" disabled={busy()} loading={active() === "secondary"}
+    <Button label={props.secondaryText!} variant="secondary" size="sm" disabled={busy()} loading={active() === "secondary"}
       onPress={() => void run("secondary")} />
   </If>;
   return <Dialog open={props.open} title={props.title} description={props.message} size="sm" alert testID={props.testID}
@@ -231,10 +231,10 @@ export function ConfirmDialog(props: {
     footer={<>
       <If when={props.secondaryActionPlacement === "leading"}>{secondary()}</If>
       <If when={props.showCancel !== false && props.cancelText}>
-        <Button label={props.cancelText!} variant="secondary" testID={props.cancelTestID} onPress={dismiss} disabled={busy()} />
+        <Button label={props.cancelText!} variant="secondary" size="sm" testID={props.cancelTestID} onPress={dismiss} disabled={busy()} />
       </If>
       <If when={props.secondaryActionPlacement !== "leading"}>{secondary()}</If>
-      <Button label={props.confirmText} variant="primary" tone={props.confirmDanger || severity(props.type) === "danger" ? "danger" : "neutral"}
+      <Button label={props.confirmText} variant="primary" size="sm" tone={props.confirmDanger || severity(props.type) === "danger" ? "danger" : "neutral"}
         testID={props.confirmTestID} disabled={busy()} loading={props.pending || active() === "confirm"} onPress={() => void run("confirm")} />
     </>}>
     {props.preview}

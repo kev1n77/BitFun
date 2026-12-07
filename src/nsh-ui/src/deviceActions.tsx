@@ -227,11 +227,11 @@ export function DeviceRenameDialog(): JSX.Element {
       onClose={() => renameTarget.set(null)}
       footer={
         <>
-          <Button label={tr("common.cancel")} variant="secondary" size="md" onPress={() => renameTarget.set(null)} />
+          <Button label={tr("common.cancel")} variant="secondary" size="sm" onPress={() => renameTarget.set(null)} />
           <Button
             label={tr("common.save")}
             variant="primary"
-            size="md"
+            size="sm"
             disabled={!canSave()}
             accessibilityLabel="device-rename-save"
             onPress={submit}
@@ -264,7 +264,7 @@ function UpdateDialog(): JSX.Element {
       title={updateTarget()?.name ?? ""}
       accessibilityLabel="device-update-dialog"
       onClose={() => updateTarget.set(null)}
-      footer={<Button label={tr("common.close")} variant="secondary" size="md" onPress={() => updateTarget.set(null)} />}
+      footer={<Button label={tr("common.close")} variant="secondary" size="sm" onPress={() => updateTarget.set(null)} />}
     >
       <View style={{ gap: space.md }}>
         <Text style={textStyle("body", { color: stateColor("needs_you") })}>

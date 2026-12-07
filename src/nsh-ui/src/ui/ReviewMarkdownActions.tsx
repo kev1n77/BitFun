@@ -85,10 +85,10 @@ export function ReviewMarkdownActions(props: { report: CodeReviewReport }) {
     <ModalDialog open={original() !== null} title={title()} size="lg" accessibilityLabel="review-markdown-editor"
       keepOpenOnBackdrop={draft() !== original() || exporting()} onClose={closeEditor}
       footer={<View style={{ flexDirection: "row", justifyContent: "flex-end", gap: space.sm }}>
-        <Button label={tr("common.close")} size="md" variant="secondary" disabled={exporting()}
+        <Button label={tr("common.close")} size="sm" variant="secondary" disabled={exporting()}
           accessibilityLabel="review-editor-close" onPress={closeEditor} />
         <If when={!!fileExport}>
-          <Button label={exportLabel()} size="md" variant="primary" loading={exporting()}
+          <Button label={exportLabel()} size="sm" variant="primary" loading={exporting()}
             accessibilityLabel={sharing ? "review-editor-share" : "review-editor-save"}
             onPress={() => void exportMarkdown(draft(), true)} />
         </If>

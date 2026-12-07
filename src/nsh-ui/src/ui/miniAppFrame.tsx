@@ -534,7 +534,7 @@ function CustomizeSheet() {
             <Button
               label={tr("spaces.p4.startDraft")}
               variant="primary"
-              size="md"
+              size="sm"
               pill={false}
               disabled={spaceSheetBusy()}
               accessibilityLabel="space-draft-start"
@@ -546,7 +546,7 @@ function CustomizeSheet() {
             <Button
               label={tr("spaces.p4.discard")}
               variant="ghost"
-              size="md"
+              size="sm"
               disabled={spaceSheetBusy()}
               accessibilityLabel="space-draft-discard"
               onPress={() => void discardSpaceDraft()}
@@ -557,7 +557,7 @@ function CustomizeSheet() {
                 <Button
                   label={tr("spaces.p4.review")}
                   variant="primary"
-                  size="md"
+                  size="sm"
                   pill={false}
                   disabled={spaceSheetBusy()}
                   accessibilityLabel="space-draft-review"
@@ -568,7 +568,7 @@ function CustomizeSheet() {
               <Button
                 label={tr("spaces.p4.apply")}
                 variant={diff()?.highRisk ? "danger" : "primary"}
-                size="md"
+                size="sm"
                 pill={false}
                 disabled={spaceSheetBusy()}
                 accessibilityLabel="space-draft-apply"

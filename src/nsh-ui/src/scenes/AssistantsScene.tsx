@@ -1672,14 +1672,14 @@ function NewAssistantModal() {
           <Button
             label={tr("common.cancel")}
             variant="ghost"
-            size="md"
+            size="sm"
             disabled={assistantsBusy()}
             onPress={closeNewAssistantModal}
           />
           <Button
             label={assistantsBusy() ? tr("assistants.creating") : tr("assistants.createAssistant")}
             variant="primary"
-            size="md"
+            size="sm"
             pill={false}
             loading={assistantsBusy()}
             disabled={assistantsBusy()}

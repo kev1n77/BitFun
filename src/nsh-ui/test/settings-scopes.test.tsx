@@ -147,6 +147,22 @@ test("the device scope chip lists runtime devices, disables an offline one and m
   await app.waitUntil(() => host.fleetCalls.some(call => call.target === "dev-a" && call.command === "get_mcp_servers"));
 });
 
+test("MCP page and editor share the small action button height", async () => {
+  const { app } = await openSettings();
+  await app.press("nav-settings-page-mcp");
+  await app.waitFor("mcp-add");
+  const height = designTokens.metrics.controlHeight.sm;
+  expect(app.layout("mcp-add")?.height).toBe(height);
+
+  await app.press("mcp-add");
+  await app.waitFor("mcp-draft-save");
+  expect(app.layout("mcp-draft-cancel")?.height).toBe(height);
+  expect(app.layout("mcp-draft-save")?.height).toBe(height);
+
+  await app.press("mcp-draft-cancel");
+  await app.waitFor("mcp-draft-modal", { state: "gone" });
+});
+
 test("MCP ignores delayed catalog and config responses from the previous device", async () => {
   const host = fleetObpHost(createBackend(), {
     fleet: { protocol: 1, cursorState: {}, deviceId: "dev-a" }, navigator: fleetNavigator(),

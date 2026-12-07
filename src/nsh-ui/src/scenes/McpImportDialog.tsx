@@ -34,9 +34,9 @@ export function McpImportDialog(props: { onClose: () => void; onSave: () => void
     size="lg" accessibilityLabel="mcp-import-modal" keepsInputOnClose closeOnBackdropPress={false} closeOnEscape={!importBusy()}
     onClose={props.onClose} footer={<View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm, alignItems: "center", flex: 1 }}>
       <Text style={{ ...textStyle("caption"), flex: 1, minWidth: 0 }}>{tr("settings.mcp.importDisabledHint")}</Text>
-      <Button label={tr("common.cancel")} variant="secondary" size="md" accessibilityLabel="mcp-import-close"
+      <Button label={tr("common.cancel")} variant="secondary" size="sm" accessibilityLabel="mcp-import-close"
         disabled={importBusy()} onPress={props.onClose} />
-      <Button label={tr("settings.mcp.importSelected")} variant="primary" size="md" accessibilityLabel="mcp-import-save"
+      <Button label={tr("settings.mcp.importSelected")} variant="primary" size="sm" accessibilityLabel="mcp-import-save"
         disabled={!canImportMcpServers()} loading={mcpBusy() === "mcp-import"} onPress={props.onSave} />
     </View>}>
     <View style={{ gap: space.md }}>

@@ -633,13 +633,13 @@ function ChannelsSection() {
             <Button
               label={tr("common.done")}
               variant="secondary"
-              size="md"
+              size="sm"
               onPress={closeChannelModal}
             />
             <Button
               label={tr("devices.saveConnectTelegram")}
               variant="primary"
-              size="md"
+              size="sm"
               accessibilityLabel="connector-telegram-connect"
               disabled={connectorBusy() || !canConnectOnHost()}
               onPress={() => {
@@ -689,13 +689,13 @@ function ChannelsSection() {
             <Button
               label={tr("common.done")}
               variant="secondary"
-              size="md"
+              size="sm"
               onPress={closeChannelModal}
             />
             <Button
               label={tr("devices.saveConnectFeishu")}
               variant="primary"
-              size="md"
+              size="sm"
               accessibilityLabel="connector-feishu-connect"
               disabled={connectorBusy() || !canConnectOnHost()}
               onPress={() => {
@@ -756,7 +756,7 @@ function ChannelsSection() {
                       <Button
                         label={tr("devices.refreshWechatQr")}
                         variant={qr().status === "error" ? "primary" : "secondary"}
-                        size="md"
+                        size="sm"
                         leadingIcon="refresh"
                         accessibilityLabel="connector-weixin-qr-start"
                         loading={qr().status === "error" && connectorBusy()}
@@ -770,7 +770,7 @@ function ChannelsSection() {
                         <Button
                           label={tr("devices.checkWechatQr")}
                           variant={qr().status === "need_verify_code" ? "secondary" : "primary"}
-                          size="md"
+                          size="sm"
                           accessibilityLabel="connector-weixin-qr-poll"
                           loading={qr().status !== "need_verify_code" && connectorBusy()}
                           disabled={connectorBusy()}
@@ -786,7 +786,7 @@ function ChannelsSection() {
                   <Button
                     label={tr("common.done")}
                     variant="primary"
-                    size="md"
+                    size="sm"
                     onPress={closeChannelModal}
                   />
                 </If>
@@ -803,7 +803,7 @@ function ChannelsSection() {
               <Button
                 label={tr("devices.startWechatQr")}
                 variant="primary"
-                size="md"
+                size="sm"
                 leadingIcon="smartphone"
                 accessibilityLabel="connector-weixin-qr-start"
                 loading={connectorBusy()}
@@ -868,7 +868,7 @@ function ChannelsSection() {
                       <Button
                         label={tr("devices.weixinVerifySubmit")}
                         variant="primary"
-                        size="md"
+                        size="sm"
                         accessibilityLabel="connector-weixin-verify-submit"
                         loading={connectorBusy()}
                         disabled={connectorBusy() || !weixinVerifyCode().trim()}
@@ -918,14 +918,14 @@ function ChannelsSection() {
             <Button
               label={tr("common.cancel")}
               variant="secondary"
-              size="md"
+              size="sm"
               disabled={connectorBusy()}
               onPress={closeMigrateModal}
             />
             <Button
               label={tr("devices.botMigrateSubmit")}
               variant="primary"
-              size="md"
+              size="sm"
               accessibilityLabel="connector-migrate-confirm"
               loading={connectorBusy()}
               disabled={connectorBusy() || !migrateToDeviceId()}
@@ -982,7 +982,7 @@ function ChannelsSection() {
             <Button
               label={tr("common.cancel")}
               variant="secondary"
-              size="md"
+              size="sm"
               disabled={connectorBusy()}
               onPress={closeUnbindModal}
             />
@@ -993,7 +993,7 @@ function ChannelsSection() {
                   : tr("devices.botActionUnbind")
               }
               variant="danger"
-              size="md"
+              size="sm"
               accessibilityLabel="connector-unbind-confirm"
               loading={connectorBusy()}
               disabled={connectorBusy()}

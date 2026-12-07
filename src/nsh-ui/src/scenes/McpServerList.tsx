@@ -112,7 +112,7 @@ function McpServerDetails(props: { row: McpServerRow; onClose: () => void }) {
   return <ModalDialog open title={row().name} subtitle={tr("common.details")} size="md"
     accessibilityLabel="mcp-detail-dialog" onClose={props.onClose}
     footer={<If when={mcpEntryOf(row().id)}>
-      <Button label={tr("common.edit")} variant="secondary" size="md" disabled={mcpActionsLocked()}
+      <Button label={tr("common.edit")} variant="secondary" size="sm" disabled={mcpActionsLocked()}
         onPress={() => {
           const id = row().id;
           props.onClose();

@@ -75,7 +75,7 @@ function PoolMemberPicker() {
     <Button label={tr("settings.pools.addMembers")} leadingIcon="plus" size="sm" variant="primary"
       accessibilityLabel="pool-add-members" disabled={poolBusy()} onPress={() => open.set(true)} />
     <ModalDialog open={open()} title={tr("settings.pools.addMembers")} size="sm" accessibilityLabel="pool-member-picker"
-      onClose={close} footer={<Button label={tr("common.done")} size="md" accessibilityLabel="pool-member-picker-done" onPress={close} />}>
+      onClose={close} footer={<Button label={tr("common.done")} size="sm" accessibilityLabel="pool-member-picker-done" onPress={close} />}>
       <View style={{ gap: space.md }}>
         <SearchField value={search()} onChange={search.set} onClear={() => search.set("")} autoFocus
           placeholder={tr("settings.pools.searchModels")} accessibilityLabel="pool-member-search" />
