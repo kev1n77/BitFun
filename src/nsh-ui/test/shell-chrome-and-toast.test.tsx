@@ -329,6 +329,10 @@ test("Windows shares the caption row between navigation, the scene and the syste
   await app.waitFor("topbar-nav-back");
   expect(app.layout("toggle-drawer")!.y).toBeLessThan(44);
   expect(app.shows("id:scene-top-bar")).toBe(true);
+  const divider = app.layout("id:scene-top-bar >> id:collapsed-nav-divider")!;
+  const forward = app.layout("topbar-nav-forward")!;
+  expect(divider.x).toBeGreaterThan(forward.x + forward.width);
+  expect(divider.x + divider.width).toBeLessThan(app.layout("id:workbench-tabs")!.x);
   expect(app.layout("settings-scope-list")!.y).toBe(44);
   expect(app.layout("id:shell-canvas")!.x).toBe(0);
   await app.press("toggle-drawer");
@@ -629,11 +633,12 @@ test("macOS shares the window inset across the sidebar and canvas edges", async 
 
   await app.press("toggle-drawer");
   await app.waitUntil(() => !app.shows("id:docked-sidebar"));
+  expect(app.shows("id:collapsed-nav-divider")).toBe(false);
   const { x, y, width, height } = app.layout("id:shell-canvas")!;
   expect([x, y, width, height]).toEqual([6, 6, DESKTOP.width - 12, DESKTOP.height - 12]);
 });
 
-test("macOS window and navigation controls share the session and tool toolbar centerline", async () => {
+test("macOS navigation matches the size and alignment of the caption actions", async () => {
   const backend = createBackend();
   backend.handlers["openbitfun.windowChrome"] = () => ({
     ok: true,
@@ -647,6 +652,10 @@ test("macOS window and navigation controls share the session and tool toolbar ce
   const expectTitleBarCenter = (selector: string) => {
     expect(Math.abs(centerY(selector) - macWindowTitleBarHeight / 2)).toBeLessThanOrEqual(0.5);
   };
+  const buttonSize = (selector: string) => {
+    const { width, height } = app.layout(selector)!;
+    return [width, height];
+  };
 
   await openSession(app, "NSH skeleton");
   await app.waitFor("id:session-tools-toggle");
@@ -659,17 +668,29 @@ test("macOS window and navigation controls share the session and tool toolbar ce
     expect(app.layout(`${selector} >> text:${label}`)!.x).toBe(workspaceLabel.x);
   }
   expect(app.layout("id:sidebar-account-label")!.x).toBe(workspaceLabel.x);
+  expect(app.shows("id:collapsed-nav-divider")).toBe(false);
   const toggleX = app.layout("toggle-drawer")!.x;
-  for (const control of ["toggle-drawer", "nav-back", "nav-forward", "id:session-tools-toggle"]) {
+  const actionSize = buttonSize("id:session-tools-toggle");
+  expectTitleBarCenter("id:session-tools-toggle");
+  for (const control of ["toggle-drawer", "nav-back", "nav-forward"]) {
     expectTitleBarCenter(control);
+    expect(buttonSize(control)).toEqual(actionSize);
   }
 
   await app.press("toggle-drawer");
   await app.waitFor("id:session-header >> topbar-nav-back");
   expect(app.shows("id:scene-top-bar")).toBe(false);
   expect(app.layout("toggle-drawer")!.x).toBe(toggleX);
-  for (const control of ["toggle-drawer", "topbar-nav-back", "topbar-nav-forward", "id:session-tools-toggle"]) {
+  const dividerId = "id:session-header >> id:collapsed-nav-divider";
+  const divider = app.layout(dividerId)!;
+  const forward = app.layout("topbar-nav-forward")!;
+  expect([divider.width, divider.height]).toEqual([1, space.lg]);
+  expect(divider.x).toBeGreaterThan(forward.x + forward.width);
+  expect(divider.x + divider.width).toBeLessThan(app.layout("id:workbench-tabs")!.x);
+  expectTitleBarCenter(dividerId);
+  for (const control of ["toggle-drawer", "topbar-nav-back", "topbar-nav-forward", "thread-actions-trigger", "id:session-split-toggle"]) {
     expectTitleBarCenter(control);
+    expect(buttonSize(control)).toEqual(actionSize);
   }
 
   await app.press("toggle-drawer");
@@ -679,6 +700,7 @@ test("macOS window and navigation controls share the session and tool toolbar ce
   await app.waitFor("id:tool-pane-header >> topbar-nav-back");
   expect(app.shows("id:scene-top-bar")).toBe(false);
   expectTitleBarCenter("toggle-drawer");
+  expectTitleBarCenter("id:tool-pane-header >> id:collapsed-nav-divider");
   await app.press("topbar-nav-back");
   await app.waitFor("id:session-header >> topbar-nav-forward");
   expectTitleBarCenter("id:session-tools-toggle");

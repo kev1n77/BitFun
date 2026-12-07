@@ -59,6 +59,7 @@ import {
 import { SessionWhiteboard } from "./src/ui/SessionWhiteboard";
 import { bindWhiteboardInspector } from "./src/sessionWhiteboard";
 import { CaptionActionStrip, SceneAtWindowTop, SceneCaptionInset, SceneLeadingNavigation, SceneToolbarBottomPadding, SceneWorkbenchTabs, WindowsChromeTitleBar } from "./src/ui/titleBar";
+import { ToolbarSeparator } from "./src/ui/Toolbar";
 import { closeActiveWorkbenchTab, moveWorkbenchSelection, trackWorkbenchTabs, workbenchTabCount, WorkbenchTabs } from "./src/ui/workbenchTabs";
 import { UiTheme } from "../../design-system/packages/nsh-ui/src/appearance";
 import { ScrollArea } from "../../design-system/packages/nsh-ui/src/content";
@@ -858,7 +859,7 @@ function NavBar(props: { windowInset?: number } = {}) {
         <ToolbarGroup style={{ gap: space.hair, flexShrink: 0 }}>
           <IconButton
             icon="panel-left-close"
-            size="sm"
+            size="xs"
             surface="chrome"
             accessibilityLabel="toggle-drawer"
             tooltip={<TooltipBubble text={tr("nav.toggleSidebar")} shortcut={shortcutLabelFor("panel.toggleLeft")} />}
@@ -866,7 +867,7 @@ function NavBar(props: { windowInset?: number } = {}) {
           />
           <IconButton
             icon="chevron-left"
-            size="sm"
+            size="xs"
             surface="chrome"
             disabled={!canGoBack()}
             accessibilityLabel="nav-back"
@@ -875,7 +876,7 @@ function NavBar(props: { windowInset?: number } = {}) {
           />
           <IconButton
             icon="chevron-right"
-            size="sm"
+            size="xs"
             surface="chrome"
             disabled={!canGoForward()}
             accessibilityLabel="nav-forward"
@@ -2853,12 +2854,12 @@ const sheetAuxMaxWidth = computed(() => {
 /** Effective overlay sheet width backed by `auxPaneWidth()` and clamped to the viewport. */
 const sheetAuxWidth = computed(() => Math.max(AUX_MIN_WIDTH, Math.min(sheetAuxMaxWidth(), auxPaneWidth())));
 
-function CollapsedNavActions(props: { surface?: ControlSurface }) {
+function CollapsedNavActions(props: { surface?: ControlSurface; showDivider?: boolean }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: space.hair, flexShrink: 0 }}>
       <IconButton
         icon="panel-left"
-        size="sm"
+        size="xs"
         surface={props.surface}
         accessibilityLabel="toggle-drawer"
         tooltip={<TooltipBubble text={tr("nav.toggleSidebar")} shortcut={shortcutLabelFor("panel.toggleLeft")} />}
@@ -2866,7 +2867,7 @@ function CollapsedNavActions(props: { surface?: ControlSurface }) {
       />
       <IconButton
         icon="chevron-left"
-        size="sm"
+        size="xs"
         surface={props.surface}
         disabled={!canGoBack()}
         accessibilityLabel="topbar-nav-back"
@@ -2875,13 +2876,16 @@ function CollapsedNavActions(props: { surface?: ControlSurface }) {
       />
       <IconButton
         icon="chevron-right"
-        size="sm"
+        size="xs"
         surface={props.surface}
         disabled={!canGoForward()}
         accessibilityLabel="topbar-nav-forward"
         tooltip={tr("common.forward")}
         onPress={goForwardScene}
       />
+      <If when={props.showDivider ?? true}>
+        <ToolbarSeparator testID="collapsed-nav-divider" />
+      </If>
     </View>
   );
 }
@@ -2926,7 +2930,7 @@ function SceneTopBar() {
       }}
     >
       <If when={!drawerOpen()}>
-        <CollapsedNavActions />
+        <CollapsedNavActions showDivider={showWorkbenchTabStrip()} />
       </If>
       <If when={showWorkbenchTabStrip()} else={<View
         focusable={false}
