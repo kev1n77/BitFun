@@ -537,31 +537,30 @@ test("editing or cancelling a queued message never wipes the currently running t
   expect(app.texts()).toContain("Searching now...");
 });
 
-test("the session composer starts on the action row and expands up to five input lines", async () => {
+test("the session composer keeps its toolbar below the editor as the draft grows to five lines", async () => {
   const backend = createBackend();
   const app = await open("./App.tsx", { ...DESKTOP, host: { handlers: backend.handlers } });
   const surfaceHeight = () => app.layout("id:chat-composer-surface")?.height ?? 0;
   const inputHeight = () => app.layout("id:composer-editor")?.height ?? 0;
   await app.waitFor("composer");
 
-  // The single-line editor sits between the leading and trailing actions.
+  // The toolbar has its own row even when the draft is empty.
   const baseInputHeight = inputHeight();
   const baseSurfaceHeight = surfaceHeight();
   expect(baseInputHeight).toBe(20);
-  expect(baseSurfaceHeight).toBe(42);
   const editor = app.layout("id:composer-editor")!;
   const plus = app.layout("composer-plus")!;
   const model = app.layout("bot-capsule-trigger")!;
-  expect(plus.x + plus.width).toBeLessThanOrEqual(editor.x);
-  expect(editor.x + editor.width).toBeLessThanOrEqual(model.x);
-  expect(Math.abs(plus.y + plus.height / 2 - editor.y - editor.height / 2)).toBeLessThanOrEqual(1);
+  expect(editor.y + editor.height).toBeLessThanOrEqual(plus.y);
+  expect(plus.x + plus.width).toBeLessThanOrEqual(model.x);
+  expect(Math.abs(plus.y + plus.height / 2 - model.y - model.height / 2)).toBeLessThanOrEqual(1);
 
   // Typing explicit newlines grows the text input line-by-line up to 5 lines and caps there.
   await app.type("composer", "Line 1");
   await app.keyboard.press("shift+enter");
   await app.type("composer", "Line 2");
   await app.waitUntil(() => inputHeight() === baseInputHeight * 2);
-  expect(surfaceHeight()).toBeGreaterThanOrEqual(120);
+  expect(surfaceHeight()).toBeGreaterThan(baseSurfaceHeight);
   expect(app.layout("composer-plus")!.y).toBeGreaterThan(app.layout("id:composer-editor")!.y + inputHeight());
   expect(composerValue(app)).toBe("Line 1\nLine 2");
   const expandedHeight = surfaceHeight();

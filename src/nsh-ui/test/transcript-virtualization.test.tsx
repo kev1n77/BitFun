@@ -209,6 +209,10 @@ test("auto-backfill prepend keeps visible transcript rows anchored and reopening
     ],
   });
   const transcriptCalls: Array<Record<string, unknown>> = [];
+  let releaseFirstPage!: () => void;
+  let releaseSecondPage!: () => void;
+  const firstPage = new Promise<void>(resolve => { releaseFirstPage = resolve; });
+  const secondPage = new Promise<void>(resolve => { releaseSecondPage = resolve; });
   const baseInvoke = backend.handlers["openbitfun.invoke"];
   backend.handlers["openbitfun.invoke"] = (payload: unknown) => {
     const args = (payload ?? {}) as { action?: string; request?: Record<string, unknown> };
@@ -220,7 +224,7 @@ test("auto-backfill prepend keeps visible transcript rows anchored and reopening
       if (before !== undefined) {
         const eligible = allTurns.filter(t => t.turnIndex < before);
         const start = Math.max(0, eligible.length - limit);
-        return {
+        const reply = {
           ok: true,
           value: {
             sessionId: "session-stable",
@@ -230,6 +234,8 @@ test("auto-backfill prepend keeps visible transcript rows anchored and reopening
           },
           transport: "dev",
         };
+        // Release each prepend after measuring the previous viewport.
+        return (before === 8 ? firstPage : secondPage).then(() => reply);
       }
       const cursor = typeof req.cursor === "string" ? req.cursor : undefined;
       const latest = allTurns[allTurns.length - 1]!;
@@ -268,7 +274,7 @@ test("auto-backfill prepend keeps visible transcript rows anchored and reopening
   const app = await open("../App.tsx", { ...DESKTOP, host: { handlers: backend.handlers } });
   await openSession(app, "Stable open");
   await app.waitFor("Prompt 10 check cluster status");
-  expect(transcriptCalls.length).toBe(1);
+  expect(transcriptCalls.filter(call => call.before_turn_index === undefined)).toHaveLength(1);
   expect(transcriptCalls[0]).toMatchObject({ session_id: "session-stable", limit: 2 });
 
   const beforeTurn9Prompt = app.layout("text:Prompt 9 check cluster status");
@@ -276,12 +282,15 @@ test("auto-backfill prepend keeps visible transcript rows anchored and reopening
   expect(beforeTurn10Prompt).not.toBeNull();
 
   // Wait for auto-backfill batches to prepend turns 1..8 above turns 9..10.
+  releaseFirstPage();
   await app.waitFor("turn-jump-6");
   const afterFirstBackfill = app.layout("text:Prompt 10 check cluster status");
   expect(afterFirstBackfill).not.toBeNull();
   expect(Math.abs(afterFirstBackfill!.y - beforeTurn10Prompt!.y)).toBeLessThanOrEqual(1);
 
+  releaseSecondPage();
   await app.waitFor("turn-jump-10");
+  expect(transcriptCalls.map(call => call.before_turn_index)).toEqual([undefined, 8, 4]);
   const afterAllBackfill = app.layout("text:Prompt 10 check cluster status");
   expect(afterAllBackfill).not.toBeNull();
   expect(Math.abs(afterAllBackfill!.y - beforeTurn10Prompt!.y)).toBeLessThanOrEqual(1);

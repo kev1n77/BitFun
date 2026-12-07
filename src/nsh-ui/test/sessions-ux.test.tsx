@@ -55,17 +55,18 @@ test("welcome empty state also renders when no sessions exist yet", async () => 
   const backend = createBackend({ sessions: [] });
   const app = await open("../App.tsx", { ...DESKTOP, host: { handlers: backend.handlers } });
 
-  // With no session, the new shell reaches one through All sessions › By device › "New session here".
+  // Create the first session from its workspace in the sidebar.
   await showAllSessions(app);
   await app.hover("id:sidebar-workspace-row-workspace-1");
   await app.press("sidebar-new-session-workspace-1");
   await app.waitFor("How can I help today?");
   expect(app.shows("OpenBitFun")).toBe(true);
   expect(app.shows("starter-card-plan-feature")).toBe(false);
-  const context = app.layout("id:chat-composer-context")!;
+  const welcome = app.layout("id:session-welcome")!;
   const composer = app.layout("id:chat-composer-surface")!;
-  expect(context.y + context.height).toBe(composer.y);
-  expect(context.width).toBe(composer.width);
+  expect(welcome.y + welcome.height).toBeLessThanOrEqual(composer.y);
+  await app.type("composer", "My first draft");
+  expect(composerValue(app)).toBe("My first draft");
 });
 
 test("switching to a blank session keeps the welcome area visible while its transcript loads", async () => {
@@ -2696,6 +2697,7 @@ test("image attachments render immediately in live bubbles and persist across re
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
   const backend = createBackend({
     hostQueue: true,
+    fileContent: { "/tmp/pasted-shot.png": sampleDataUrl.split(",")[1]! },
     sessions: [
       {
         sessionId: "session-img",
@@ -2737,18 +2739,7 @@ test("image attachments render immediately in live bubbles and persist across re
     ],
   });
 
-  const app = await open("../App.tsx", {
-    ...DESKTOP,
-    host: { handlers: backend.handlers },
-    modules: {
-      nsh: {
-        "Clipboard.readImage": () => ({
-          url: "file:///tmp/pasted-shot.png",
-          size: { width: 640, height: 480 },
-        }),
-      },
-    },
-  });
+  const app = await open("../App.tsx", { ...DESKTOP, host: { handlers: backend.handlers } });
 
   await openSession(app, "Image lifecycle");
   await app.waitFor("Check this screenshot");
@@ -2799,7 +2790,9 @@ test("image attachments render immediately in live bubbles and persist across re
   await app.waitFor("Stop");
 
   await app.paste("composer", { uris: ["file:///tmp/pasted-shot.png"] });
-  await app.waitFor("attachment-preview-attachment-drop-2");
+  const composerHasPreview = () => app.accessibility("id:chat-composer-surface")?.children
+    .some(node => node.label?.startsWith("attachment-preview-")) === true;
+  await app.waitUntil(composerHasPreview);
   expect(app.texts()).not.toContain("pasted-shot.png");
   expect(app.texts().join("\n")).not.toContain("from clipboard");
   expect(app.texts().join("\n")).not.toContain("Attached 1 image");
@@ -2812,7 +2805,7 @@ test("image attachments render immediately in live bubbles and persist across re
   // Edit the queued message: composer gets both the text AND the image thumbnail back.
   await app.press("label:queued-panel >> label:Edit");
   await app.waitUntil(() => composerValue(app) === "Queued follow-up with image");
-  await app.waitFor("attachment-preview-attachment-drop-2");
+  await app.waitUntil(composerHasPreview);
 
   // Settle the running turn so we can test live UserBubble image + Edit & Rerun.
   await app.host.send("openbitfun.event", {
@@ -2826,6 +2819,10 @@ test("image attachments render immediately in live bubbles and persist across re
   await app.press("Send");
   await app.waitFor("user-image-pasted-shot.png");
   const liveRequest = backend.calls.filter(call => call.action === "submit_user_message").at(-1)?.request as { turnId: string };
+  expect(liveRequest).toMatchObject({
+    text: "Queued follow-up with image",
+    attachments: [{ image_name: "pasted-shot.png", image_path: "/tmp/pasted-shot.png" }],
+  });
   await app.host.send("openbitfun.event", {
     event: "agentic://dialog-turn-cancelled",
     payload: { sessionId: "session-img", turnId: liveRequest.turnId },
