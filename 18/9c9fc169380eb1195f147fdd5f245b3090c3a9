@@ -1,0 +1,40 @@
+src/nsh-ui/assets/figure-renderer/mountWidget.tsx
+  s_03478fec615cc7::t_99be48b80a8e83 18,29,40,42-43
+  s_03478fec615cc7::t_bbd55b6bcbe272 46
+src/nsh-ui/assets/figure-renderer/VisualAnswer.scss
+  s_03478fec615cc7::t_99be48b80a8e83 10,30
+src/nsh-ui/src/ui/GlobalSearchPanel.tsx
+  s_03478fec615cc7::t_cecbf07a4b1e33 16
+src/nsh-ui/test/sidebar-tree.test.tsx
+  s_03478fec615cc7::t_cecbf07a4b1e33 11
+src/nsh-ui/src/scenes/SessionsScene.tsx
+  s_03478fec615cc7::t_cecbf07a4b1e33 10
+design-system/apps/design-lab/src/styles.css
+  s_03478fec615cc7::t_ee892b5578feed 52
+src/nsh-ui/src/ui/figurePreviewDocument.ts
+  s_03478fec615cc7::t_99be48b80a8e83 8,148,166-170
+src/nsh-ui/assets/figure-renderer/main.ts
+  s_03478fec615cc7::t_99be48b80a8e83 25,267,290,292
+src/nsh-ui/assets/figure-renderer/VisualStackTrace.tsx
+  s_03478fec615cc7::t_99be48b80a8e83 8,12,21,28
+src/nsh-ui/src/scenes/LibraryChrome.tsx
+  s_03478fec615cc7::t_cecbf07a4b1e33 29
+src/nsh-ui/src/ui/motion.tsx
+  s_03478fec615cc7::t_b90291ccb8aef3 45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "189c9fc169380eb1195f147fdd5f245b3090c3a9",
+  "prompts": {},
+  "sessions": {
+    "s_03478fec615cc7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23980-5894-73a0-9c6c-633ae79e38ef",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
