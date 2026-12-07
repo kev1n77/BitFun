@@ -1,0 +1,101 @@
+src/nsh-ui/src/deviceActions.tsx
+  s_03478fec615cc7::t_10dc98019ad408 230,234,267
+src/nsh-ui/src/scenes/DeviceJobsPanel.tsx
+  s_03478fec615cc7::t_10dc98019ad408 615,637,644,654,658,662
+src/nsh-ui/src/ui/ReviewLauncher.tsx
+  s_03478fec615cc7::t_10dc98019ad408 161,165
+src/nsh-ui/src/scenes/SkillsScene.tsx
+  s_03478fec615cc7::t_10dc98019ad408 261,268
+src/nsh-ui/src/scenes/McpServerList.tsx
+  s_03478fec615cc7::t_10dc98019ad408 115
+src/nsh-ui/src/scenes/McpServerEditor.tsx
+  s_03478fec615cc7::t_10dc98019ad408 85-86
+src/nsh-ui/src/ui/ReviewMarkdownActions.tsx
+  s_03478fec615cc7::t_10dc98019ad408 88,91
+src/nsh-ui/src/scenes/ExternalAppBatch.tsx
+  s_03478fec615cc7::t_10dc98019ad408 208-209
+src/nsh-ui/src/scenes/RoutinesScene.tsx
+  s_03478fec615cc7::t_10dc98019ad408 1067,1075
+src/nsh-ui/src/ui/miniAppFrame.tsx
+  s_03478fec615cc7::t_10dc98019ad408 537,549,560,571
+src/nsh-ui/src/ui/LanWebUiDialog.tsx
+  s_03478fec615cc7::t_10dc98019ad408 185
+src/nsh-ui/src/scenes/AgentsScene.tsx
+  s_03478fec615cc7::t_10dc98019ad408 547,561,573,591,604
+src/nsh-ui/src/scenes/AgentHarnessOverview.tsx
+  s_03478fec615cc7::t_10dc98019ad408 215
+src/nsh-ui/src/scenes/ModelPoolEditor.tsx
+  s_03478fec615cc7::t_10dc98019ad408 78
+src/nsh-ui/src/scenes/McpImportDialog.tsx
+  s_03478fec615cc7::t_10dc98019ad408 37,39
+src/nsh-ui/src/ui/RemoteDisclaimerModal.tsx
+  s_03478fec615cc7::t_10dc98019ad408 89,97
+src/nsh-ui/src/ui/workspaceSessionBatch.tsx
+  s_03478fec615cc7::t_42149b8ae06a2b 208
+src/nsh-ui/src/scenes/ExternalMcpImports.tsx
+  s_03478fec615cc7::t_10dc98019ad408 236,241
+src/nsh-ui/src/scenes/JsonConfigDialog.tsx
+  s_03478fec615cc7::t_10dc98019ad408 53,55
+src/nsh-ui/test/settings-scopes.test.tsx
+  s_03478fec615cc7::t_7981b5482d9f0b 150-165
+src/nsh-ui/src/ui/sessionExtras.tsx
+  s_03478fec615cc7::t_10dc98019ad408 345,349,489,498,506,647,651
+src/nsh-ui/src/ui/AccountAuthModal.tsx
+  s_03478fec615cc7::t_10dc98019ad408 347,356
+src/nsh-ui/src/scenes/SpacesScene.tsx
+  s_03478fec615cc7::t_42149b8ae06a2b 673
+  s_03478fec615cc7::t_10dc98019ad408 685,702,717,726
+src/nsh-ui/src/scenes/SessionsScene.tsx
+  s_03478fec615cc7::t_10dc98019ad408 12498,12503
+src/nsh-ui/src/scenes/GitScene.tsx
+  s_03478fec615cc7::t_10dc98019ad408 3139,3145,3202,3208
+src/nsh-ui/src/ui/sessionActions.tsx
+  s_03478fec615cc7::t_10dc98019ad408 344,348
+src/nsh-ui/src/scenes/SkillGroupEditor.tsx
+  s_03478fec615cc7::t_10dc98019ad408 87,95,108
+design-system/packages/nsh-ui/src/feedback.tsx
+  s_03478fec615cc7::t_7981b5482d9f0b 225,234,237
+src/nsh-ui/src/ui/primitives.tsx
+  s_03478fec615cc7::t_10dc98019ad408 684
+  s_03478fec615cc7::t_7981b5482d9f0b 159,440
+src/nsh-ui/src/scenes/AssistantsScene.tsx
+  s_03478fec615cc7::t_10dc98019ad408 1675,1682
+src/nsh-ui/src/ui/workspaceActions.tsx
+  s_03478fec615cc7::t_10dc98019ad408 411,419,464,472,742,749,1003,1011
+src/nsh-ui/src/miniAppWindows.tsx
+  s_03478fec615cc7::t_10dc98019ad408 669,836
+src/nsh-ui/src/ui/SignInView.tsx
+  s_03478fec615cc7::t_10dc98019ad408 257,269,409,489,523,576,586,597,614
+src/nsh-ui/App.tsx
+  s_03478fec615cc7::t_10dc98019ad408 1752,1759,1882,1890,1904
+src/nsh-ui/src/scenes/AccountDevicesPage.tsx
+  s_03478fec615cc7::t_10dc98019ad408 636,642,692,698,759,773,789,806,871,921,928,985,996
+src/nsh-ui/src/scenes/TerminalScene.tsx
+  s_03478fec615cc7::t_10dc98019ad408 1089,1096
+src/nsh-ui/src/scenes/ToolGroupManager.tsx
+  s_03478fec615cc7::t_10dc98019ad408 164,173,185,193
+src/nsh-ui/src/ui/jobs.tsx
+  s_03478fec615cc7::t_10dc98019ad408 1389,1393
+src/nsh-ui/src/scenes/SettingsScene.tsx
+  s_03478fec615cc7::t_10dc98019ad408 2714,2724,2731,3507,3514,3572,3675,3828,3835,5630,5640,5651,5675,5683,6567,6569,6606,6608,7742,7751,7758,9126,9134,9147,10170,10176,10180
+src/nsh-ui/src/ui/MiniAppMarket.tsx
+  s_03478fec615cc7::t_10dc98019ad408 1053,1064,1076
+src/nsh-ui/src/ui/SshWorkspaceModals.tsx
+  s_03478fec615cc7::t_10dc98019ad408 617,631,1105,1118,1131,2188,2197,2568,2589,2991,3318
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a96fa22c29d70ca6bcd1866979ce527f3e391e6e",
+  "prompts": {},
+  "sessions": {
+    "s_03478fec615cc7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23980-5894-73a0-9c6c-633ae79e38ef",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": null
+    }
+  }
+}
