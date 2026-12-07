@@ -39,6 +39,9 @@ sdk/typescript/src/internal/wire-validators.ts
 # Monaco Editor - copied from node_modules
 public/monaco-editor/
 
+# Retired React desktop UI build leftovers (node_modules/, monaco, generated/api)
+/src/web-ui/
+
 # Vditor - copied from node_modules
 public/vditor/
 
