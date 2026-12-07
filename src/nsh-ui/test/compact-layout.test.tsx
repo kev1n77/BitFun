@@ -121,6 +121,71 @@ test("user and assistant message actions have the same compact spacing on a phon
   expect(actions.x - (userCopy.x + userCopy.width)).toBe(gap);
 });
 
+test("a wrapped turn footer on a phone expands vertically without overlapping the next user message", async () => {
+  const backend = createBackend();
+  const baseInvoke = backend.handlers["openbitfun.invoke"];
+  backend.handlers["openbitfun.invoke"] = (data: unknown) => {
+    const args = (data ?? {}) as { action?: string; request?: Record<string, unknown> };
+    if (args.action === "load_session_turns" && args.request?.session_id === "session-1") {
+      return {
+        ok: true,
+        value: [
+          {
+            turnId: "turn-1",
+            turnIndex: 0,
+            status: "completed",
+            modelName: "DeepSeek-V4.1-Flash-1017-Long-Model-Name",
+            durationMs: 2272100,
+            tokenUsage: { inputTokens: 13_400_000, outputTokens: 62_900, cachedTokens: 13_300_000 },
+            userMessage: { content: "First question" },
+            modelRounds: [{ assistantMessage: { content: "First reply." } }],
+          },
+          {
+            turnId: "turn-2",
+            turnIndex: 1,
+            status: "completed",
+            userMessage: { content: "Follow-up question after long metadata" },
+            modelRounds: [{ assistantMessage: { content: "Second reply." } }],
+          },
+        ],
+        transport: "dev",
+      };
+    }
+    return baseInvoke(data);
+  };
+  const entry = fleetObpHost(backend, {
+    fleet: ENTRY,
+    navigator: {
+      revision: 2,
+      full: true,
+      removedDeviceIds: [],
+      totals: { running: 0, waiting: 2, unread: 0 },
+      devices: [
+        fleetDeviceRow("dev-a", "MacBook", [
+          {
+            workspaceId: "workspace-1",
+            name: "openbitfun",
+            rootPath: "/repo",
+            isHostCurrent: true,
+            sessions: [fleetSessionRow("dev-a", "workspace-1", "session-1", "NSH skeleton")],
+          },
+        ], { isClientDevice: true }),
+      ],
+    },
+  });
+  const app = await open("./fixtures/obpApp.tsx", { ...PHONE, host: { handlers: entry.handlers } });
+  await app.waitFor("label:NSH skeleton");
+  await app.press("label:NSH skeleton");
+  await app.waitFor("turn-footer-turn-1");
+  await app.waitFor("text:Follow-up question after long metadata");
+
+  const copyBox = app.layout("copy-answer-turn-1")!;
+  const footerBox = app.layout("turn-footer-turn-1")!;
+  const nextUserBox = app.layout("text:Follow-up question after long metadata")!;
+  expect(footerBox.height).toBeGreaterThan(copyBox.height);
+  expect(footerBox.y + footerBox.height).toBeLessThanOrEqual(nextUserBox.y);
+});
+
 test("a phone session exposes the right sidebar beside ⋯ with touch-friendly inspector chrome and no split-only entries", async () => {
   const entry = host();
   const app = await open("./fixtures/obpApp.tsx", { ...PHONE, host: { handlers: entry.handlers } });

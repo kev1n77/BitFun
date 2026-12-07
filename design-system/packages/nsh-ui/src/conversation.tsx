@@ -32,7 +32,7 @@ export function ConversationToolbar(props: { children?: JSX.Element; actions?: J
 export function MessageActionRow(props: { children?: JSX.Element; label?: string; visible?: boolean;
   live?: boolean; style?: StyleProp<ViewStyle> }) {
   return <View accessibilityLabel={props.label} accessibilityLiveRegion={props.live ? "polite" : undefined}
-    style={[{ flexDirection: "row", alignItems: "center", height: flowSize("metadataActionSize"),
+    style={[{ flexDirection: "row", alignItems: "center", minHeight: flowSize("metadataActionSize"),
       gap: sizeToken("space.1") / 2, opacity: props.visible === false ? 0 : 1 }, props.style]}
     focusWithinStyle={{ opacity: 1 }}>
     {props.children}
