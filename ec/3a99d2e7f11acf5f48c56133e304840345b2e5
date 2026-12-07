@@ -1,0 +1,84 @@
+src/apps/desktop/src/api/config_api.rs
+  s_bd368af458adb1::t_eaea0fa0f78481 68-87,509-548
+Cargo.toml
+  s_bd368af458adb1::t_eaea0fa0f78481 144-146
+docs/interactive-capabilities/capabilities.json
+  s_bd368af458adb1::t_f42a8b5b37aeaf 7,181,185,18354,18932-18977,25594,25828-25873,39612-39622,40021-40022,45152-45164,45311-45312
+docs/interactive-capabilities/capabilities/setting.ai.models.md
+  s_bd368af458adb1::t_f42a8b5b37aeaf 37-38
+src/nsh-ui/src/locales/zh-CN.ts
+  s_bd368af458adb1::t_eaea0fa0f78481 3195-3213
+docs/interactive-capabilities/capabilities/setting.data.diagnostics.md
+  s_bd368af458adb1::t_f42a8b5b37aeaf 43-46
+src/apps/desktop/Cargo.toml
+  s_bd368af458adb1::t_eaea0fa0f78481 46-48,60,105-110
+src/apps/desktop/src/internal_telemetry/exporter.rs
+  s_bd368af458adb1::t_eaea0fa0f78481 1-111
+src/nsh-ui/test/native-host.test.tsx
+  s_bd368af458adb1::t_eaea0fa0f78481 25,47,98-123
+src/nsh-ui/src/locales/zh-TW.ts
+  s_bd368af458adb1::t_eaea0fa0f78481 3195-3213
+src/crates/contracts/product-domains/src/remote_surface/table.rs
+  s_bd368af458adb1::t_eaea0fa0f78481 956,958-959
+src/apps/desktop/src/native_host.rs
+  s_bd368af458adb1::t_eaea0fa0f78481 101-116,178-189
+src/nsh-ui/src/ui/InternalFeedbackDialog.tsx
+  s_bd368af458adb1::t_eaea0fa0f78481 1-156
+docs/interactive-capabilities/README.md
+  s_bd368af458adb1::t_f42a8b5b37aeaf 4,6,32,34,38,40,43,45
+docs/interactive-capabilities/technical/product-control-open-audit.json
+  s_bd368af458adb1::t_f42a8b5b37aeaf 4-5,9-10,1823-1839,2679-2696
+src/apps/desktop/src/internal_support_upload.rs
+  s_bd368af458adb1::t_eaea0fa0f78481 1-792
+src/apps/desktop/src/lib.rs
+  s_bd368af458adb1::t_eaea0fa0f78481 37-38,863-865,1540-1543,1547-1554,1736-1741
+  s_bd368af458adb1::t_4e828fbfed7325 1544-1546
+src/nsh-ui/App.tsx
+  s_bd368af458adb1::t_eaea0fa0f78481 313,1083-1087,3981
+docs/interactive-capabilities/technical/tauri-command-map.json
+  s_bd368af458adb1::t_f42a8b5b37aeaf 4-5,7-8,2536,4273-4304,6215,9471,11456-11471,11488-11519
+src/nsh-ui/src/bridge.ts
+  s_bd368af458adb1::t_eaea0fa0f78481 654-660
+src/nsh-ui/src/generated/interactiveCapabilities.json
+  s_bd368af458adb1::t_f42a8b5b37aeaf 2,3567-3568,3616-3620,5286-5287,5322-5326
+src/shared/interactive-capabilities/catalog.json
+  s_bd368af458adb1::t_bd89093dc285df 14185-14201
+src/apps/desktop/src/backend_protocol/dispatch_generated.rs
+  s_bd368af458adb1::t_eaea0fa0f78481 748,750-751,1500,1502-1503,8999-9009,9020-9040
+src/apps/desktop/src/internal_telemetry/mod.rs
+  s_bd368af458adb1::t_eaea0fa0f78481 1-11,13-140,173-583,606-640
+  s_bd368af458adb1::t_4b175a5830348f 12,141-148,151-161,163-172
+  s_bd368af458adb1::t_bd89093dc285df 584-605
+src/crates/contracts/product-domains/src/generated/product-control-catalog.json
+  s_bd368af458adb1::t_f42a8b5b37aeaf 7,181,185,18354,18932-18977,25594,25828-25873,38626-38636,39035-39036,43842-43852,44000-44001
+src/nsh-ui/src/generated/peerSurface.ts
+  s_bd368af458adb1::t_f42a8b5b37aeaf 3,131-133
+scripts/core-boundaries/cargo-dependency-boundaries.mjs
+  s_bd368af458adb1::t_eaea0fa0f78481 373-374
+src/crates/assembly/core/src/agentic/execution/round_executor.rs
+  s_bd368af458adb1::t_4e828fbfed7325 59,63-81,737,742-746,748-752
+  s_bd368af458adb1::t_eaea0fa0f78481 738-741,747,753-755,1258,1272,1403,1408,1563,1568,1703,1706,1711
+  s_bd368af458adb1::t_85cf4571cde10f 1259,1273,1293,1409,1569,1704,1712
+src/nsh-ui/src/locales/en-US.ts
+  s_bd368af458adb1::t_eaea0fa0f78481 3196-3214
+src/nsh-ui/src/scenes/SettingsScene.tsx
+  s_bd368af458adb1::t_eaea0fa0f78481 20,4965-4969
+src/crates/contracts/product-domains/src/generated/remote-surface-registry.json
+  s_bd368af458adb1::t_f42a8b5b37aeaf 3,2181,3555-3578,4944,7410,9040-9051,9064-9087
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ec3a99d2e7f11acf5f48c56133e304840345b2e5",
+  "prompts": {},
+  "sessions": {
+    "s_bd368af458adb1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23579-87bc-7761-bae2-b2205e11f2ae",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
