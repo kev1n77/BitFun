@@ -1,0 +1,113 @@
+package.json
+  s_e323345708a4a6::t_e3402eaa3bf1d9 130,132-133,135-137,140-141,143,145-147,149,151-152
+pnpm-lock.yaml
+  s_e323345708a4a6::t_1a2503bf80fbdd 16-18,22-27,31-39,46-51,55-57,61-69,73-75,82-84,620,626,632,638,644,650,656,662,669,676,683,690,697,704,711,718,762-842,876,883,890,897,904,911,985,991,997,1003,1009,1015,1021,1027,1033,1039,1045,1051,1057,1113-1115,1236-1243,1264-1266,1335-1338,1421-1423,1443-1446,1450-1453,1471-1473,1508-1510,1608-1611,1623-1625,1771-1776,2147-2202,2388-2389,2510,2534-2541,2557-2561,2633,2637-2638,2726-2728,2743-2746,2754-2758,2778-2779,2808,2815-2818,2959-2962,2973-2974,3094-3099
+scripts/build-desktop-web-ui.mjs
+  s_e323345708a4a6::t_38d763e1dc3aae 27,83,113-124,192-199,223,269
+scripts/build-desktop-web-ui.test.mjs
+  s_e323345708a4a6::t_7aedf5debbcebd 27,41-59,62,121-122
+scripts/nsh-pdf-reader.js
+  s_e323345708a4a6::t_295d038bec374e 1-387
+scripts/nsh-pdf-review-file.js
+  s_e323345708a4a6::t_0dfea69022c77c 1-79
+scripts/nsh-pdf-review-file.test.mjs
+  s_e323345708a4a6::t_6f4d170a9e6753 1-70
+scripts/nsh-pdf-review-layer.js
+  s_e323345708a4a6::t_83e66f28cbb54c 1-190
+src/apps/desktop-nsh/native/src/lib.rs
+  s_e323345708a4a6::t_4193cff2582b47 71-82,240-257
+src/apps/desktop-nsh/native/src/runner/bridge.rs
+  s_e323345708a4a6::t_d0e0610d1feed9 121-128
+src/apps/desktop-nsh/native/src/runner/folder_picker.rs
+  s_e323345708a4a6::t_9931b6ccd7353c 10,12-14,47-148
+src/apps/desktop-nsh/src/nativeTransport.ts
+  s_e323345708a4a6::t_2ed65ef5de06da 19-20,29-34
+src/apps/mobile-nsh/nsh.json
+  s_e323345708a4a6::t_3785a6492b2a78 12-16
+src/nsh-ui/assets/document-renderer.js
+  s_e323345708a4a6::t_a9dc64bbbbe523 1-22
+src/nsh-ui/assets/figure-renderer/IllustratedPanel.scss
+  s_e323345708a4a6::t_8b6b9d3b73ba46 1-150
+src/nsh-ui/assets/figure-renderer/IllustratedPanel.tsx
+  s_e323345708a4a6::t_cb49008d377424 1-78
+src/nsh-ui/assets/figure-renderer/LayerDiagram.scss
+  s_e323345708a4a6::t_662fce3ed6f558 1-154
+src/nsh-ui/assets/figure-renderer/LayerDiagram.tsx
+  s_e323345708a4a6::t_72a4da82d443b4 1-40
+src/nsh-ui/assets/figure-renderer/VisualAnswer.scss
+  s_e323345708a4a6::t_1e5085df734567 1-164
+src/nsh-ui/assets/figure-renderer/VisualCalendar.tsx
+  s_e323345708a4a6::t_089fcd06f06abe 1-65
+src/nsh-ui/assets/figure-renderer/VisualStackTrace.tsx
+  s_e323345708a4a6::t_99afc26787988a 1-34
+src/nsh-ui/assets/figure-renderer/WidgetView.tsx
+  s_e323345708a4a6::t_43cd4d1402b842 1-781
+src/nsh-ui/assets/figure-renderer/chartConfig.ts
+  s_e323345708a4a6::t_b8d233f10c98df 1-221
+src/nsh-ui/assets/figure-renderer/chartInspection.ts
+  s_e323345708a4a6::t_df5397a1679d28 1-48
+src/nsh-ui/assets/figure-renderer/chartMath.ts
+  s_e323345708a4a6::t_dbc8f15d2cd11d 1-123
+src/nsh-ui/assets/figure-renderer/chartOptions.ts
+  s_e323345708a4a6::t_97eaaf3c2b642e 1-408
+src/nsh-ui/assets/figure-renderer/chartOverlays.ts
+  s_e323345708a4a6::t_7a831b0db62db5 1-151
+src/nsh-ui/assets/figure-renderer/diagramArtwork.tsx
+  s_e323345708a4a6::t_2a36093e659ea7 1-97
+src/nsh-ui/assets/figure-renderer/document.ts
+  s_e323345708a4a6::t_c8fb64fea46983 1-433
+src/nsh-ui/assets/figure-renderer/main.ts
+  s_e323345708a4a6::t_26624faf8b0d79 1-414
+src/nsh-ui/assets/figure-renderer/mountWidget.tsx
+  s_e323345708a4a6::t_4f1465b2f494c6 1-79
+src/nsh-ui/assets/figure-renderer/readerState.ts
+  s_e323345708a4a6::t_53e5f795c8f9e1 1-62
+src/nsh-ui/assets/figure-renderer/tsconfig.json
+  s_e323345708a4a6::t_01332e844a49ec 1-15
+src/nsh-ui/assets/figure-renderer/widgetI18n.ts
+  s_e323345708a4a6::t_ecfd22d4f5b817 1-26
+src/nsh-ui/assets/figure-renderer/widgets.ts
+  s_e323345708a4a6::t_ad3e2a21d051ae 1-275
+src/nsh-ui/assets/vendor/figure-image-loader.js
+  s_e323345708a4a6::t_0e573082096c5f 1-61
+src/nsh-ui/nsh.json
+  s_e323345708a4a6::t_a1a427823d3fe3 12-14
+src/nsh-ui/src/nshDesktopShell.ts
+  s_e323345708a4a6::t_f6a2f293e516cb 21-22,229-230
+src/nsh-ui/src/poolStrategyArtwork.ts
+  s_e323345708a4a6::t_63be4bab3f8229 1-4
+src/nsh-ui/src/registerWebRenderers.ts
+  s_e323345708a4a6::t_f941581b1b7880 6-25,27-33
+src/nsh-ui/src/windowShell.ts
+  s_e323345708a4a6::t_b2ddc55221acec 68-77,99-101
+src/nsh-ui/web/figure-image-loader.test.mjs
+  s_e323345708a4a6::t_4d85ad129e72e2 1-61
+src/nsh-ui/web/ui-loader.js
+  s_e323345708a4a6::t_f4fbf6142772fc 47-73,466-474
+src/nsh-ui/web/ui-loader.test.mjs
+  s_e323345708a4a6::t_6a0547888a9edf 171-214
+src/shared/visualize/regionalProjection.d.ts
+  s_e323345708a4a6::t_aabc814970a12c 1-9
+src/shared/visualize/regionalProjection.js
+  s_e323345708a4a6::t_2711d78aadf31c 1-287
+src/shared/visualize/streetBasemap.js
+  s_e323345708a4a6::t_545e834590209c 1-112
+src/shared/visualize/streetPlaces.js
+  s_e323345708a4a6::t_ff4fcc779d90ce 1-142
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "a223b02231ce30f9a84f5072d7275dde946bdca8",
+  "prompts": {},
+  "sessions": {
+    "s_e323345708a4a6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20b5d-8fb1-7132-983a-140d51d89ead",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
