@@ -1,0 +1,47 @@
+src/apps/desktop/src/update_maintenance/mod.rs
+  s_bd368af458adb1::t_bf25aefdf327a8 27-28,32-36,131-151,155-163
+scripts/generate-tauri-latest-json.mjs
+  s_bd368af458adb1::t_33a85dad40a800 103-104,118-119
+  s_bd368af458adb1::t_244f91404af044 19-20,31-40,53-59,67,120,140,144-156
+src/apps/desktop/src/api/update_api.rs
+  s_bd368af458adb1::t_4f6823b41efebd 171,175,191,342
+  s_bd368af458adb1::t_244f91404af044 112-117,121
+README.zh-CN.md
+  s_bd368af458adb1::t_244f91404af044 3-4
+scripts/tauri-release-manifest.test.mjs
+  s_bd368af458adb1::t_55342664174652 118-139
+  s_bd368af458adb1::t_244f91404af044 93-117
+src/apps/desktop/.tauri/openbitfun-updater.key.pub
+  s_bd368af458adb1::t_244f91404af044 1
+src/apps/desktop/src/backend_protocol/native_commands/update.rs
+  s_bd368af458adb1::t_bf25aefdf327a8 585-597,606-614,709,717,721,734-743,925,929,933,937-943,946-956
+  s_bd368af458adb1::t_4f6823b41efebd 4-5,14-15,31-35,37-39,48,84,95-96,108-109,113,117-130,195,202-207,209-231,269,277,960-961
+  s_bd368af458adb1::t_60ec8bba96afa3 270,281
+src/apps/desktop/README.md
+  s_bd368af458adb1::t_33a85dad40a800 40-48
+  s_bd368af458adb1::t_244f91404af044 32-39
+src/apps/desktop/installer/windows.iss
+  s_bd368af458adb1::t_244f91404af044 48,51,53,71-73,86-168
+src/apps/desktop/src/update_maintenance/windows.rs
+  s_bd368af458adb1::t_bf25aefdf327a8 7-10,17-52
+scripts/windows-installer.test.mjs
+  s_bd368af458adb1::t_244f91404af044 31-34
+README.md
+  s_bd368af458adb1::t_244f91404af044 3-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1a044c1489aac3a2f223b5df2be2f60927d33ad2",
+  "prompts": {},
+  "sessions": {
+    "s_bd368af458adb1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23579-87bc-7761-bae2-b2205e11f2ae",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}

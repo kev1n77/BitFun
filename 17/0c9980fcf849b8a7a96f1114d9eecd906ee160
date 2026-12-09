@@ -1,0 +1,84 @@
+src/nsh-ui/src/productGates.ts
+  s_bd368af458adb1::t_fa373ae2952022 35-74
+src/nsh-ui/test/workbench-connectors.test.tsx
+  s_bd368af458adb1::t_fa373ae2952022 341,485,526,621,860,911,956,977,1007,1041,1123,1211,1330,1396,1459,1487,1550,1640
+src/nsh-ui/src/agentToolGroups.ts
+  s_bd368af458adb1::t_fa373ae2952022 3,48
+src/nsh-ui/test/dialog-interaction.test.tsx
+  s_bd368af458adb1::t_fa373ae2952022 48,100,133
+src/nsh-ui/test/fixtures/publicEntriesOn.ts
+  s_bd368af458adb1::t_fa373ae2952022 1-4
+src/nsh-ui/test/agents-skills.test.tsx
+  s_bd368af458adb1::t_fa373ae2952022 669,739,899,996,1021,1157,1315,1385,1443,1464,1536,1575,1632
+src/nsh-ui/test/fixtures/publicObpApp.tsx
+  s_bd368af458adb1::t_fa373ae2952022 1-2
+src/nsh-ui/test/spaces-frame.test.tsx
+  s_bd368af458adb1::t_fa373ae2952022 112,289,356,365,389,429,461,484,566,669
+src/nsh-ui/src/agentsCatalogStore.ts
+  s_bd368af458adb1::t_fa373ae2952022 11,327,339,394
+src/nsh-ui/src/ui/AboutDialog.tsx
+  s_bd368af458adb1::t_fa373ae2952022 4,200,209,221,228
+src/nsh-ui/test/sidebar-tree.test.tsx
+  s_bd368af458adb1::t_fa373ae2952022 68,71,501
+src/nsh-ui/test/personal-hub.test.tsx
+  s_bd368af458adb1::t_fa373ae2952022 144,262,376,545,629,674,716,760,797,817,832,876
+src/nsh-ui/test/fixtures/signInFixture.tsx
+  s_bd368af458adb1::t_fa373ae2952022 4
+src/nsh-ui/App.test.tsx
+  s_bd368af458adb1::t_fa373ae2952022 3240,3459
+src/nsh-ui/test/fixtures/libraryApp.tsx
+  s_bd368af458adb1::t_fa373ae2952022 4
+src/nsh-ui/test/obp-websocket.test.tsx
+  s_bd368af458adb1::t_fa373ae2952022 329,365
+src/nsh-ui/test/account-identity.test.tsx
+  s_bd368af458adb1::t_fa373ae2952022 33,40
+src/nsh-ui/test/fixtures/settingsApp.tsx
+  s_bd368af458adb1::t_fa373ae2952022 4
+src/nsh-ui/test/fixtures/publicApp.tsx
+  s_bd368af458adb1::t_fa373ae2952022 1-2
+src/nsh-ui/test/internal-trial.test.tsx
+  s_bd368af458adb1::t_fa373ae2952022 1-28,30-74
+  s_bd368af458adb1::t_319ce5fddaf068 29
+src/nsh-ui/test/use-on-phone.test.tsx
+  s_bd368af458adb1::t_fa373ae2952022 12,50
+src/nsh-ui/src/scenes/SpacesScene.tsx
+  s_bd368af458adb1::t_fa373ae2952022 8,227-230,241-244,950,953,957,960,964,971,1061,1085-1088,1097-1100,1112,1231,1234,1252,1255,1269,1278,1281
+src/nsh-ui/test/miniapp-market.test.tsx
+  s_bd368af458adb1::t_fa373ae2952022 69,154,236,278,442,502,539,625,652,661,706,755,804
+src/nsh-ui/App.tsx
+  s_bd368af458adb1::t_fa373ae2952022 388,901,907,909,917,924,927-929,941,1003
+  s_bd368af458adb1::t_934518bf38d2d0 1045
+src/nsh-ui/src/capabilitySearch.ts
+  s_bd368af458adb1::t_b483658c530214 1,5,56-60,65,69
+  s_bd368af458adb1::t_fa373ae2952022 34,36-37
+src/nsh-ui/test/routines-git-spaces.test.tsx
+  s_bd368af458adb1::t_fa373ae2952022 678,794,805,817,827,1010,1077,1103,1222,1258,1315,1395,1422,1460,1496
+src/nsh-ui/src/agentModeStore.ts
+  s_bd368af458adb1::t_fa373ae2952022 19,263-266,270,276,287,290,295,325
+src/nsh-ui/test/settings-parity.test.tsx
+  s_bd368af458adb1::t_fa373ae2952022 331
+src/nsh-ui/test/account-sync.test.tsx
+  s_bd368af458adb1::t_fa373ae2952022 83,157,246,318,368
+src/nsh-ui/src/ui/AccountAuthModal.tsx
+  s_bd368af458adb1::t_fa373ae2952022 41,200
+src/nsh-ui/src/scenes/SettingsScene.tsx
+  s_bd368af458adb1::t_fa373ae2952022 701,1006,1069,1071,1079,1192,2498,9064
+src/nsh-ui/test/review-platform.test.tsx
+  s_bd368af458adb1::t_fa373ae2952022 78,138,166,186,209,241,261,280,293,309,344,363,376,387,397,440,515,546,566
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "170c9980fcf849b8a7a96f1114d9eecd906ee160",
+  "prompts": {},
+  "sessions": {
+    "s_bd368af458adb1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23579-87bc-7761-bae2-b2205e11f2ae",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": null
+    }
+  }
+}

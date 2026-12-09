@@ -1,0 +1,27 @@
+src/apps/desktop/src/api/commands.rs
+  s_bd368af458adb1::t_58de05107d80c6 5855-5860
+src/apps/desktop/src/api/mod.rs
+  s_bd368af458adb1::t_c2176875d8de9b 47
+src/apps/desktop/src/api/settings_mutation_api.rs
+  s_bd368af458adb1::t_c85c3433571d59 9,51,67,87,115
+src/apps/desktop/src/backend_protocol/dispatch_generated.rs
+  s_bd368af458adb1::t_4c3b91d65abcb0 297-298,1054-1055,4239-4260
+src/apps/desktop/src/lib.rs
+  s_bd368af458adb1::t_c6ac1838552367 706-707
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "84f836e9fe36a19ef57a003767f565b0166e21be",
+  "prompts": {},
+  "sessions": {
+    "s_bd368af458adb1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23579-87bc-7761-bae2-b2205e11f2ae",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}

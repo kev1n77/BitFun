@@ -1,0 +1,31 @@
+src/nsh-ui/App.tsx
+  s_bd368af458adb1::t_c46745748fed80 326,824,924,990-993
+src/nsh-ui/src/agentModeStore.ts
+  s_bd368af458adb1::t_6818ac7833d9ed 19,211-214,218,224,235,238,243,273
+src/nsh-ui/src/agentToolGroups.ts
+  s_bd368af458adb1::t_f48b171cf8686b 3,48
+src/nsh-ui/src/capabilitySearch.ts
+  s_bd368af458adb1::t_e98511504599c7 5,34,36-37,56,88-91
+src/nsh-ui/src/scenes/SpacesScene.tsx
+  s_bd368af458adb1::t_f58946da4c027d 8,227-230,241-244,950,953,957,960,964,971,1061,1085-1088,1097-1100,1112,1231,1234,1252,1255,1269,1278,1281
+src/nsh-ui/src/ui/AboutDialog.tsx
+  s_bd368af458adb1::t_fd2da807457f9e 4,200,209,221,228
+src/nsh-ui/src/ui/AccountAuthModal.tsx
+  s_bd368af458adb1::t_18df41aea5bbd1 40,173
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "382db45a540625b8255a599c0b2012b4d34e7d7f",
+  "prompts": {},
+  "sessions": {
+    "s_bd368af458adb1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23579-87bc-7761-bae2-b2205e11f2ae",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}

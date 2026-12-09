@@ -1,0 +1,51 @@
+src/crates/services/page-function-runtime/Cargo.toml
+  s_bd368af458adb1::t_f5c98c06c45a6b 3
+src/crates/contracts/events/Cargo.toml
+  s_bd368af458adb1::t_ac5556be5ecb7e 10
+src/crates/execution/tool-contracts/Cargo.toml
+  s_bd368af458adb1::t_ac5556be5ecb7e 18-19
+Cargo.toml
+  s_bd368af458adb1::t_f5c98c06c45a6b 82
+src/miniapp-market-web/package.json
+  s_bd368af458adb1::t_f5c98c06c45a6b 3
+src/crates/execution/tool-execution/Cargo.toml
+  s_bd368af458adb1::t_ac5556be5ecb7e 18-21
+src/crates/execution/runtime-services/Cargo.toml
+  s_bd368af458adb1::t_ac5556be5ecb7e 19-20
+src/crates/execution/agent-stream/Cargo.toml
+  s_bd368af458adb1::t_ac5556be5ecb7e 17-18,29
+src/crates/adapters/ai-adapters/Cargo.toml
+  s_bd368af458adb1::t_ac5556be5ecb7e 35-36,43,45
+src/apps/relay-server/Cargo.toml
+  s_bd368af458adb1::t_f5c98c06c45a6b 3
+src/crates/services/services-core/Cargo.toml
+  s_bd368af458adb1::t_ac5556be5ecb7e 25-27
+src/crates/services/relay-service/Cargo.toml
+  s_bd368af458adb1::t_f5c98c06c45a6b 3
+src/apps/desktop-nsh/nsh.json
+  s_bd368af458adb1::t_f5c98c06c45a6b 4
+src/crates/execution/agent-runtime/Cargo.toml
+  s_bd368af458adb1::t_ac5556be5ecb7e 84-89
+package.json
+  s_bd368af458adb1::t_f5c98c06c45a6b 4
+src/crates/contracts/runtime-ports/Cargo.toml
+  s_bd368af458adb1::t_ac5556be5ecb7e 48-49
+Cargo.lock
+  s_bd368af458adb1::t_ba09fabfa8160b 5721,5748,5755,5759,5788,5809,5830,5845,5852,5874,5896,5907,5921,5941,6004,6023,6064,6079,6158,6168,6184,6253,6276,6291,6301,6323,6347,6370,6400,6415,6427,6439,6472,6479,6511,6525,6555,6574,6584,6594,6610,6619,6631,6653,6670,6703,6719,6735,6754,6776,6802,6847,6922,6935,6969,6973,6986,6994,10513,11021
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "63706da9704585eda47efe4014f85fcb37e81673",
+  "prompts": {},
+  "sessions": {
+    "s_bd368af458adb1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23579-87bc-7761-bae2-b2205e11f2ae",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}

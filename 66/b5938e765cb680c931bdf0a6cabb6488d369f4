@@ -1,0 +1,31 @@
+src/apps/desktop/src/api/skill_api.rs
+  s_bd368af458adb1::t_0ef1e6c62e9e07 3-4,241-242,1814-1835,1841,1864,1884-1894,2177-2179,2205,2217-2219,2289
+src/apps/desktop/src/api/skill_api/internal_market.rs
+  s_bd368af458adb1::t_5cdfb1410d0b29 1-715
+src/crates/contracts/product-domains/src/generated/remote-surface-registry.json
+  s_bd368af458adb1::t_898522f482e631 3,2184,4947,7390
+src/crates/contracts/product-domains/src/remote_surface/table.rs
+  s_bd368af458adb1::t_27fc78fbd98755 310,582,796
+src/nsh-ui/src/generated/peerSurface.ts
+  s_bd368af458adb1::t_7a6570b1cd711f 3
+src/nsh-ui/src/scenes/SkillsScene.tsx
+  s_bd368af458adb1::t_a565f90e7ef263 214,216,699
+src/nsh-ui/src/skillsCatalogStore.ts
+  s_bd368af458adb1::t_4d99e369029db5 58,196,696
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "66b5938e765cb680c931bdf0a6cabb6488d369f4",
+  "prompts": {},
+  "sessions": {
+    "s_bd368af458adb1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23579-87bc-7761-bae2-b2205e11f2ae",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}

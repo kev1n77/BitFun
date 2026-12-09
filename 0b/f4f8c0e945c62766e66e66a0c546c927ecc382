@@ -1,0 +1,27 @@
+src/nsh-ui/src/skillsCatalogStore.ts
+  s_bd368af458adb1::t_6d543d8d862a53 58,196,714
+src/apps/desktop/src/api/skill_api.rs
+  s_bd368af458adb1::t_6d543d8d862a53 3-4,241-242,1814-1835,1841,1864,1884-1894,2177-2179,2205,2217-2219,2289
+src/crates/contracts/product-domains/src/remote_surface/table.rs
+  s_bd368af458adb1::t_6d543d8d862a53 320,592,808
+src/nsh-ui/src/scenes/SkillsScene.tsx
+  s_bd368af458adb1::t_6d543d8d862a53 217,219,723
+src/apps/desktop/src/api/skill_api/internal_market.rs
+  s_bd368af458adb1::t_6d543d8d862a53 1-721
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0bf4f8c0e945c62766e66e66a0c546c927ecc382",
+  "prompts": {},
+  "sessions": {
+    "s_bd368af458adb1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23579-87bc-7761-bae2-b2205e11f2ae",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}

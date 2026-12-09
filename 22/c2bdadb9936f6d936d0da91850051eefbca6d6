@@ -1,0 +1,23 @@
+scripts/windows-installer.test.mjs
+  s_bd368af458adb1::t_3be00c7baea37b 31-33
+src/apps/desktop/installer/windows.iss
+  s_bd368af458adb1::t_4987ceb0a9b0b0 96-104,106-107,109-116,118,123,126-133
+src/apps/desktop/src/backend_protocol/native_commands/update.rs
+  s_bd368af458adb1::t_181707d3a487ca 648-661
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "22c2bdadb9936f6d936d0da91850051eefbca6d6",
+  "prompts": {},
+  "sessions": {
+    "s_bd368af458adb1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23579-87bc-7761-bae2-b2205e11f2ae",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}

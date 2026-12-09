@@ -1,0 +1,50 @@
+src/apps/desktop/src/backend_protocol/dispatch_generated.rs
+  s_bd368af458adb1::t_73911cec145edc 297-298,1046-1047,4221-4242
+src/nsh-ui/src/locales/en-US.ts
+  s_bd368af458adb1::t_73911cec145edc 1926-1945
+src/nsh-ui/src/locales/zh-TW.ts
+  s_bd368af458adb1::t_73911cec145edc 1925-1944
+src/shared/interactive-capabilities/catalog.json
+  s_bd368af458adb1::t_73911cec145edc 9790-9803,14695
+src/nsh-ui/src/modelSettingsStore.ts
+  s_bd368af458adb1::t_73911cec145edc 24
+src/apps/desktop/src/api/commands.rs
+  s_bd368af458adb1::t_73911cec145edc 5823-5828
+src/apps/desktop/src/lib.rs
+  s_bd368af458adb1::t_73911cec145edc 666-667
+src/nsh-ui/src/scenes/InternalProviderUsage.tsx
+  s_bd368af458adb1::t_73911cec145edc 1-166
+src/crates/contracts/product-domains/src/remote_surface/table.rs
+  s_bd368af458adb1::t_73911cec145edc 469-470
+src/nsh-ui/src/locales/zh-CN.ts
+  s_bd368af458adb1::t_73911cec145edc 1925-1944
+src/nsh-ui/src/scenes/SettingsScene.tsx
+  s_bd368af458adb1::t_73911cec145edc 19,5185-5186,6104
+  s_bd368af458adb1::t_fecb4cb77cea85 5596-5603
+src/apps/desktop/src/api/mod.rs
+  s_bd368af458adb1::t_73911cec145edc 47
+src/apps/desktop/src/api/settings_mutation_api.rs
+  s_bd368af458adb1::t_73911cec145edc 9,51,67,87,115
+src/crates/contracts/core-types/src/installer_config_handoff.rs
+  s_bd368af458adb1::t_73911cec145edc 25
+src/apps/desktop/src/api/provider_usage_api.rs
+  s_bd368af458adb1::t_73911cec145edc 1-729
+src/shared/ai-provider-catalog/providers.json
+  s_bd368af458adb1::t_73911cec145edc 6-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c4945a09a0b6e748e3d6cc41a9f3eb193394a9c7",
+  "prompts": {},
+  "sessions": {
+    "s_bd368af458adb1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23579-87bc-7761-bae2-b2205e11f2ae",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}

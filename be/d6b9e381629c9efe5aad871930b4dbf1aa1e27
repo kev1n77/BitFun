@@ -1,0 +1,47 @@
+Cargo.lock
+  s_bd368af458adb1::t_af519115d1d587 3727-3739,5790,5912,6067,6156-6158,6161,6286,6314,6379,6605,6804,6873,6928-6999,8571-8602,8717,10898-10936,10978,10980,10983
+Cargo.toml
+  s_bd368af458adb1::t_25a2dab9315d7f 137-139
+scripts/core-boundaries/cargo-dependency-boundaries.mjs
+  s_bd368af458adb1::t_f2c3f55e85b4b6 360-361
+src/apps/desktop/Cargo.toml
+  s_bd368af458adb1::t_e0d3226e9e35e9 46-48,60,104-109
+src/apps/desktop/src/api/config_api.rs
+  s_bd368af458adb1::t_c6668b99e87c0b 66-85,501-541
+src/apps/desktop/src/backend_protocol/dispatch_generated.rs
+  s_bd368af458adb1::t_b5b24036377229 756,758-759,1516,1518-1519,9089-9099,9110-9131
+src/apps/desktop/src/internal_support_upload.rs
+  s_bd368af458adb1::t_6713c23e7da577 1-787
+src/apps/desktop/src/internal_telemetry/exporter.rs
+  s_bd368af458adb1::t_756a81031945b8 1-111
+src/apps/desktop/src/internal_telemetry/mod.rs
+  s_bd368af458adb1::t_27c6426b2083ab 1-623
+src/apps/desktop/src/lib.rs
+  s_bd368af458adb1::t_092719aa9b8370 37-38,913-915,1588-1599,1781-1786
+src/apps/desktop/src/native_host.rs
+  s_bd368af458adb1::t_23a6006d680108 102-117,179-190
+src/crates/assembly/core/src/agentic/execution/round_executor.rs
+  s_bd368af458adb1::t_c88407e1162e4b 726-754,1271-1274,1287-1290,1310-1312,1422,1427-1430,1584,1589-1592,1726-1729,1731,1736-1739
+src/crates/contracts/events/src/agentic.rs
+  s_bd368af458adb1::t_7eeec016e18280 394-414,777-778,804-805
+src/crates/contracts/product-domains/src/remote_surface/table.rs
+  s_bd368af458adb1::t_21f23a199f73ad 943,945-946
+src/nsh-ui/src/ui/InternalFeedbackDialog.tsx
+  s_bd368af458adb1::t_22cabdae737bae 1-149
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "bed6b9e381629c9efe5aad871930b4dbf1aa1e27",
+  "prompts": {},
+  "sessions": {
+    "s_bd368af458adb1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23579-87bc-7761-bae2-b2205e11f2ae",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}

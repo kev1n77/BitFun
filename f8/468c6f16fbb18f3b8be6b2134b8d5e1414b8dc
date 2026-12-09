@@ -1,0 +1,19 @@
+src/apps/desktop/src/api/provider_usage_api.rs
+  s_bd368af458adb1::t_19e4bb22012264 560-561,717-728
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "f8468c6f16fbb18f3b8be6b2134b8d5e1414b8dc",
+  "prompts": {},
+  "sessions": {
+    "s_bd368af458adb1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23579-87bc-7761-bae2-b2205e11f2ae",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
