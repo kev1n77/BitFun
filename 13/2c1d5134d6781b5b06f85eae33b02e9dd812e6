@@ -1,0 +1,25 @@
+src/nsh-ui/src/capabilitySearch.ts
+  s_e323345708a4a6::t_31e8519386ed9e 1,32-50,85,97-99,102,110
+src/nsh-ui/src/controlPresenter.ts
+  s_e323345708a4a6::t_b35a5121f8b162 168-173,176
+src/nsh-ui/test/global-search.test.tsx
+  s_e323345708a4a6::t_8edb4481f6dcfe 55-77
+src/nsh-ui/test/settings-scopes.test.tsx
+  s_e323345708a4a6::t_6f66fc9786b64e 758-759,774-775
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "132c1d5134d6781b5b06f85eae33b02e9dd812e6",
+  "prompts": {},
+  "sessions": {
+    "s_e323345708a4a6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20b5d-8fb1-7132-983a-140d51d89ead",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}

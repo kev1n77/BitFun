@@ -1,0 +1,21 @@
+src/nsh-ui/src/ui/overlays.tsx
+  s_03478fec615cc7::t_693c0a25bd2502 908
+design-system/packages/nsh-ui/src/menu.tsx
+  s_03478fec615cc7::t_693c0a25bd2502 82-83,94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f38b4eabdfa411097ba744952ecac4882a21171e",
+  "prompts": {},
+  "sessions": {
+    "s_03478fec615cc7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23980-5894-73a0-9c6c-633ae79e38ef",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}

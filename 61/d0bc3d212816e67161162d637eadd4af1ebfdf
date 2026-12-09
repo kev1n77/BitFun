@@ -1,0 +1,29 @@
+src/nsh-ui/App.tsx
+  s_e323345708a4a6::t_a7e1cda0ab827e 2806
+src/nsh-ui/src/scenes/TerminalScene.tsx
+  s_e323345708a4a6::t_b0e622ed18a229 2,55,95,102,453-478,481,489,495-497
+src/nsh-ui/src/ui/terminalLightColors.ts
+  s_e323345708a4a6::t_db39891213f416 1-114
+src/nsh-ui/test/fixtures/windowsCaptionApp.tsx
+  s_e323345708a4a6::t_68419c64bfb194 1-2
+src/nsh-ui/test/fixtures/windowsCaptionShell.ts
+  s_e323345708a4a6::t_82c9bc2488bca5 1-12
+src/nsh-ui/test/terminal-viewport.test.tsx
+  s_e323345708a4a6::t_ec5351b7153f6b 2-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "61d0bc3d212816e67161162d637eadd4af1ebfdf",
+  "prompts": {},
+  "sessions": {
+    "s_e323345708a4a6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20b5d-8fb1-7132-983a-140d51d89ead",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}

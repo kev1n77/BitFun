@@ -1,0 +1,21 @@
+src/apps/cli/src/peer_host/commands/filesystem.rs
+  s_e323345708a4a6::t_fc425a236c030f 293-303
+src/crates/services/services-core/src/file_text_encoding.rs
+  s_e323345708a4a6::t_d2eba3abe05498 1-118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "709d765f10c446ddb61d9ec42bf6f321a22669ff",
+  "prompts": {},
+  "sessions": {
+    "s_e323345708a4a6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20b5d-8fb1-7132-983a-140d51d89ead",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}

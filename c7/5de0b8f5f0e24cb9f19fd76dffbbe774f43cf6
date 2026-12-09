@@ -1,0 +1,27 @@
+src/nsh-ui/src/agentEvents.ts
+  s_e323345708a4a6::t_67d1fe42f05ecd 37,57,117-140,151,163-164,177,945,984,990-1002,1245,1313,1403,1416,1478,1537,1550,1950-1959,2487,2516
+src/nsh-ui/src/scenes/SessionsScene.tsx
+  s_e323345708a4a6::t_3dc70f3227e849 61,10779,10781-10782
+src/nsh-ui/src/toolPresentation.ts
+  s_e323345708a4a6::t_7c8996623c05bf 22-35
+src/nsh-ui/src/ui/ReviewProgress.tsx
+  s_e323345708a4a6::t_076df98a423879 7,50-51,55-56,60-64,68,70-87,90,92,106
+src/nsh-ui/test/review-progress.test.tsx
+  s_e323345708a4a6::t_e0f770e6fca149 88,98-99,101-105,107-110,114-120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "c75de0b8f5f0e24cb9f19fd76dffbbe774f43cf6",
+  "prompts": {},
+  "sessions": {
+    "s_e323345708a4a6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20b5d-8fb1-7132-983a-140d51d89ead",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
