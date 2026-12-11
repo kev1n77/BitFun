@@ -1,0 +1,26 @@
+design-system/packages/nsh-ui/src/feedback.tsx
+  s_c572c9713dc95a::t_3aa9329ab8e22e 101-103
+  s_c572c9713dc95a::t_ba42991f8a01e3 104-113
+design-system/packages/nsh-ui/preview/BaseSpecimens.tsx
+  s_c572c9713dc95a::t_51e173428a7c96 88
+design-system/packages/nsh-ui/Catalog.test.tsx
+  s_c572c9713dc95a::t_51e173428a7c96 28,39-40,42-45
+  s_c572c9713dc95a::t_ba42991f8a01e3 34-37,41
+  s_c572c9713dc95a::t_3aa9329ab8e22e 31-33,38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "eb2eccca32f88f307bb6f13f8d74755c212bfb98",
+  "prompts": {},
+  "sessions": {
+    "s_c572c9713dc95a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24e48-2e67-77f1-b4a1-b34137bdd5e4",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
