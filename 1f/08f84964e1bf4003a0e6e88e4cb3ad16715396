@@ -1,0 +1,38 @@
+design-system/apps/design-lab/native/WorkspaceControls.tsx
+  s_c572c9713dc95a::t_983b693f7ce5f6 38
+src/nsh-ui/test/btw-session.test.tsx
+  s_c572c9713dc95a::t_1a38fdd58a95cc 209,214-217,219-220,222
+src/nsh-ui/src/scenes/SessionsScene.tsx
+  s_c572c9713dc95a::t_983b693f7ce5f6 1708,1787,3068-3080
+design-system/packages/nsh-ui/preview/BaseSpecimens.tsx
+  s_c572c9713dc95a::t_983b693f7ce5f6 50
+src/nsh-ui/test/split-pane-swap.test.tsx
+  s_c572c9713dc95a::t_1a38fdd58a95cc 21,31-32,41
+design-system/packages/nsh-ui/src/calendar.tsx
+  s_c572c9713dc95a::t_983b693f7ce5f6 3,22,31
+src/nsh-ui/test/workspace-ux-upgrade.test.tsx
+  s_c572c9713dc95a::t_1a38fdd58a95cc 804,807-808,810,812-813,815,817-818,820,822-823,1054,1192,1205,1239,1246,1249
+  s_c572c9713dc95a::t_7b466533367633 816,821
+src/nsh-ui/src/scenes/DeviceJobsPanel.tsx
+  s_c572c9713dc95a::t_983b693f7ce5f6 407
+src/nsh-ui/src/ui/FigureCalendar.tsx
+  s_c572c9713dc95a::t_983b693f7ce5f6 123-126
+src/nsh-ui/src/scenes/OpenBitFunScene.tsx
+  s_c572c9713dc95a::t_983b693f7ce5f6 535
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1f08f84964e1bf4003a0e6e88e4cb3ad16715396",
+  "prompts": {},
+  "sessions": {
+    "s_c572c9713dc95a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24e48-2e67-77f1-b4a1-b34137bdd5e4",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
