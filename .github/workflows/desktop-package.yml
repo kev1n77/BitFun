@@ -7,6 +7,10 @@ on:
         description: Verify the already-published Installer upgrade
         type: boolean
         default: false
+      artifact_run_id:
+        description: Publish the verified Windows packages from this completed build run
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -22,7 +26,7 @@ env:
 
 jobs:
   package:
-    if: github.repository_id == '1154081790' && !inputs.verify_only
+    if: github.repository_id == '1154081790' && !inputs.verify_only && inputs.artifact_run_id == ''
     runs-on: windows-2022
     timeout-minutes: 55
     strategy:
@@ -104,10 +108,11 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.repository_id == '1154081790'
+    if: always() && !cancelled() && github.repository_id == '1154081790' && !inputs.verify_only && (needs.package.result == 'success' || inputs.artifact_run_id != '')
     needs: package
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
@@ -120,9 +125,24 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version-file: package.json
+          package-manager-cache: false
+      - name: Verify the source run for both Windows packages
+        if: inputs.artifact_run_id != ''
+        env:
+          ARTIFACT_RUN: ${{ inputs.artifact_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ARTIFACT_RUN" \
+            | jq -e '.head_branch == "test/windows-installer-updater" and .status == "completed"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ARTIFACT_RUN/jobs" \
+            | jq -e --arg from "package ($FIRST_VERSION)" --arg to "package ($SECOND_VERSION)" \
+              '[.jobs[] | select((.name == $from or .name == $to) and .conclusion == "success")] | length == 2'
       - uses: actions/download-artifact@v7
         with:
           path: windows-builds
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.artifact_run_id || github.run_id }}
       - name: Sign both Windows formats and generate their manifests
         env:
           OPENBITFUN_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -194,6 +214,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version-file: package.json
+          package-manager-cache: false
       - name: Install the published test.5 Installer
         shell: pwsh
         run: |
