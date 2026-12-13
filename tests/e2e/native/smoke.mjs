@@ -431,6 +431,105 @@ function listFiles(dir, out = []) {
   return out;
 }
 
+async function verifyInstallerUpgrade({ step, session, dirs, launch, exited, tokenFile, port }) {
+  const currentVersion = process.env.OPENBITFUN_E2E_FROM_VERSION;
+  const nextVersion = process.env.OPENBITFUN_E2E_EXPECT_UPDATE;
+  assert(process.platform === 'win32' && currentVersion && nextVersion, 'two Windows test versions are configured');
+  assert(!process.env.OPENBITFUN_NATIVE_UPDATER_ENDPOINT, 'testing the compiled-in feed');
+  assert(await session.call('get_app_version', { request: {} }) === currentVersion, `running ${currentVersion}`);
+  assert(await session.call('get_config', { request: { path: 'app.auto_update' } }) === true,
+    'automatic checks are enabled in the fresh profile');
+
+  const status = () => session.call('get_pending_update', { request: { includeDownload: true } });
+  await step('automatic check finds test.6 without a manual check or download', async () => {
+    const deadline = Date.now() + 110_000;
+    while (!session.events.some(event => event.event === 'update://availability')) {
+      if (session.closeInfo || Date.now() >= deadline) throw new Error('Automatic update event did not arrive');
+      await sleep(250);
+    }
+    const update = await status();
+    assert(update.available?.latestVersion === nextVersion, `channel offers ${nextVersion} (got ${summarize(update)})`);
+    assert(update.pending === null && update.download === null, 'the discovery leaves download up to the user');
+    return `${currentVersion} → ${nextVersion}`;
+  });
+
+  const cache = path.join(dirs.user, 'app-updates-nsh-setup');
+  await step('download and verify the signed Installer', async () => {
+    const update = await session.call('download_update', { request: { expectedVersion: nextVersion } }, 180_000);
+    assert(update.version === nextVersion, `download staged ${nextVersion}`);
+    const pending = JSON.parse(fs.readFileSync(path.join(cache, 'pending.json'), 'utf8'));
+    assert(pending.packageKind === 'nsh-setup' && pending.version === nextVersion,
+      'the signed Installer is staged in the Installer cache');
+    const file = fs.openSync(path.join(cache, `${pending.sha256}.package`), 'r');
+    try {
+      const magic = Buffer.alloc(2);
+      assert(fs.readSync(file, magic, 0, magic.length, 0) === 2 && magic.toString() === 'MZ',
+        'the exact staged asset is a Windows executable');
+    } finally {
+      fs.closeSync(file);
+    }
+    return nextVersion;
+  });
+
+  await step('confirm restart and run the Installer in the original directory', async () => {
+    try {
+      await session.call('install_pending_update', { request: { version: nextVersion } });
+    } catch (error) {
+      if (!error.closed) throw error;
+    }
+    const outcome = await Promise.race([exited, sleep(EXIT_TIMEOUT_MS).then(() => null)]);
+    assert(outcome?.code === 0, `the old app quit cleanly (got ${summarize(outcome)})`);
+    const receiptPath = path.join(cache, 'install-result.json');
+    const deadline = Date.now() + 180_000;
+    while (!fs.existsSync(receiptPath)) {
+      if (Date.now() >= deadline) throw new Error('The Windows update helper did not record a result');
+      await sleep(250);
+    }
+    const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
+    assert(receipt.version === nextVersion && receipt.success && !receipt.rebootRequired,
+      `Installer completed and relaunched the app (got ${summarize(receipt)})`);
+    const metadata = JSON.parse(fs.readFileSync(
+      path.join(path.dirname(launch.runner), 'openbitfun-package.json'), 'utf8',
+    ));
+    assert(metadata.version === nextVersion, `original install directory now contains ${nextVersion}`);
+    return metadata.version;
+  });
+
+  await step('the relaunched app reports test.6 on the same isolated profile', async () => {
+    const deadline = Date.now() + EXIT_TIMEOUT_MS;
+    let upgraded;
+    while (Date.now() < deadline) {
+      try {
+        const token = fs.readFileSync(tokenFile, 'utf8').trim();
+        const actualPort = findListenerPort(dirs.logs) ?? port;
+        upgraded = new ObpSession(await WsClient.connect({ port: actualPort, token, timeoutMs: 3_000 }));
+        break;
+      } catch (error) {
+        if (Date.now() >= deadline) throw error;
+        await sleep(250);
+      }
+    }
+    assert(upgraded, 'the upgraded app is listening');
+    try {
+      const hello = await upgraded.request('hello', { protocol: 1, client: 'e2e-smoke', ack: true });
+      assert(hello.backend?.version === nextVersion, `backend is running ${nextVersion}`);
+      assert(real(hello.backend.dataDir) === real(dirs.user), 'the upgraded backend still uses the same user directory');
+      try {
+        await upgraded.call('quit_app');
+      } catch (error) {
+        if (!error.closed) throw error;
+      }
+      while (fs.existsSync(tokenFile)) {
+        if (Date.now() >= deadline) throw new Error('The upgraded app did not exit');
+        await sleep(250);
+      }
+      return nextVersion;
+    } finally {
+      if (!upgraded.ws.closed) upgraded.ws.close();
+    }
+  });
+}
+
 function tail(file, lines) {
   try {
     return fs.readFileSync(file, 'utf8').split('\n').slice(-lines).join('\n');
@@ -584,160 +683,164 @@ async function main() {
       return `version ${hello.backend.version}, platform ${hello.backend.platform}, dataDir ${path.relative(tmp, real(dataDir))}`;
     });
 
-    await step('call get_app_version', async () => {
-      const version = await session.call('get_app_version', { request: {} });
-      assert(typeof version === 'string' && /^\d+\.\d+\.\d+/.test(version), `version string (got ${summarize(version)})`);
-      return version;
-    });
+    if (process.env.OPENBITFUN_E2E_EXPECT_UPDATE) {
+      await verifyInstallerUpgrade({ step, session, dirs, launch, exited, tokenFile, port });
+    } else {
+      await step('call get_app_version', async () => {
+        const version = await session.call('get_app_version', { request: {} });
+        assert(typeof version === 'string' && /^\d+\.\d+\.\d+/.test(version), `version string (got ${summarize(version)})`);
+        return version;
+      });
 
-    await step('call get_system_info', async () => {
-      const info = await session.call('get_system_info');
-      assert(typeof info?.platform === 'string' && info.platform, 'platform is set');
-      assert(typeof info?.arch === 'string' && info.arch, 'arch is set');
-      return `${info.platform}/${info.arch}`;
-    });
+      await step('call get_system_info', async () => {
+        const info = await session.call('get_system_info');
+        assert(typeof info?.platform === 'string' && info.platform, 'platform is set');
+        assert(typeof info?.arch === 'string' && info.arch, 'arch is set');
+        return `${info.platform}/${info.arch}`;
+      });
 
-    await step('call get_config (full config read)', async () => {
-      const config = await session.call('get_config', { request: { path: null } });
-      assert(config && typeof config === 'object' && !Array.isArray(config), `config is an object (got ${summarize(config)})`);
-      return `${Object.keys(config).length} top-level keys: ${Object.keys(config).slice(0, 6).join(', ')}`;
-    });
+      await step('call get_config (full config read)', async () => {
+        const config = await session.call('get_config', { request: { path: null } });
+        assert(config && typeof config === 'object' && !Array.isArray(config), `config is an object (got ${summarize(config)})`);
+        return `${Object.keys(config).length} top-level keys: ${Object.keys(config).slice(0, 6).join(', ')}`;
+      });
 
-    await step('permissions page reads back both composer switch states', async () => {
-      const path = 'app.flow_chat.show_permission_mode_control';
-      const initial = await session.call('get_permission_settings');
-      assert(initial.showPermissionModeControl === true, 'the composer switch starts visible in a fresh profile');
-      for (const value of [false, true]) {
-        await session.call('set_config', { request: { path, value } });
-        const view = await session.call('get_permission_settings');
-        assert(view.showPermissionModeControl === value, `permissions page shows the saved switch state ${value}`);
-        assert(await session.call('get_config', { request: { path } }) === value, 'config and permissions page agree');
-      }
-    });
-
-    let opened;
-    await step('call open_workspace (temporary local folder)', async () => {
-      opened = await session.call('open_workspace', { request: { createLocal: true, path: dirs.workspace } });
-      assert(typeof opened?.id === 'string' && opened.id, 'workspace id is set');
-      assert(typeof opened?.rootPath === 'string', 'workspace rootPath is set');
-      assert(real(opened.rootPath) === real(dirs.workspace), `rootPath is the temporary workspace (got ${opened.rootPath})`);
-      return `id ${opened.id}, name ${opened.name}`;
-    });
-
-    await step('call get_opened_workspaces', async () => {
-      const list = await session.call('get_opened_workspaces');
-      assert(Array.isArray(list), 'opened workspaces is an array');
-      assert(list.some(item => item.id === opened.id), 'opened workspaces include the temporary workspace');
-      return `${list.length} opened`;
-    });
-
-    await step('call get_recent_workspaces', async () => {
-      const list = await session.call('get_recent_workspaces');
-      assert(Array.isArray(list), 'recent workspaces is an array');
-      for (const item of list) {
-        assert(isInside(real(item.rootPath), tmp), `recent workspace ${item.rootPath} lies inside the temporary profile`);
-      }
-      return `${list.length} recent`;
-    });
-
-    await step('call list_sessions (temporary workspace)', async () => {
-      const list = await session.call('list_sessions', { request: { workspacePath: dirs.workspace } });
-      assert(Array.isArray(list), `sessions is an array (got ${summarize(list)})`);
-      return `${list.length} sessions`;
-    });
-
-    await step('delete a freshly created session', async () => {
-      const created = await session.call('create_session', { request: {
-        sessionName: 'Temporary session', agentType: 'Standard', workspacePath: dirs.workspace, workspaceId: opened.id,
-      } });
-      assert(typeof created.sessionId === 'string', 'created a session in the isolated workspace');
-      await session.call('delete_persisted_session', { request: { session_id: created.sessionId, workspace_id: opened.id } });
-      const rows = await session.call('list_sessions', { request: { workspacePath: dirs.workspace } });
-      assert(!rows.some(row => row.sessionId === created.sessionId || row.session_id === created.sessionId), 'deleted session is absent');
-      return 'created and deleted in one instance';
-    });
-
-    await step('terminal integration uses the active profile', async () => {
-      const shells = await session.call('terminal_get_shells');
-      assert(Array.isArray(shells) && shells.length > 0, 'the backend reports available shells');
-      const script = path.join(dirs.user, 'temp', 'scripts', process.platform === 'win32' ? 'powershell.ps1' : 'bash.sh');
-      assert(fs.statSync(script, { throwIfNoEntry: false })?.isFile(), 'shell integration script is stored inside the temporary profile');
-      assert(isInside(real(script), tmp), 'the script resolves inside the temporary profile');
-      return path.relative(tmp, script);
-    });
-
-    if (launch.packaged) {
-      await step('content search runs on the bundled Flashgrep daemon', async () => {
-        await session.call('set_config', {
-          request: { path: 'app.ai_experience.enable_workspace_search', value: true },
-        });
-        // A package without the daemon answers "Workspace search daemon is unavailable".
-        const status = await session.call('search_get_repo_status', { request: { workspaceId: opened.id } });
-        assert(status && typeof status === 'object', `repo status is an object (got ${summarize(status)})`);
-        const search = () => session.call('search_file_contents', {
-          request: { workspaceId: opened.id, pattern: 'e2e smoke workspace', maxResults: 10 },
-        });
-        const first = await search();
-        assert(first?.searchMetadata, `the search went through the workspace search daemon (got ${summarize(first)})`);
-        assert(first.results.length >= 1, `the search found README.md (got ${summarize(first.results)})`);
-        // Index the worktree and wait until the daemon answers from its index.
-        await session.call('search_build_index', { request: { workspaceId: opened.id } });
-        const deadline = Date.now() + 60_000;
-        let response = first;
-        while (!/^indexed/.test(response.searchMetadata?.backend ?? '')) {
-          if (Date.now() > deadline) {
-            throw new Error(`the index never served the search (last ${summarize(response.searchMetadata)})`);
-          }
-          await sleep(250);
-          response = await search();
+      await step('permissions page reads back both composer switch states', async () => {
+        const path = 'app.flow_chat.show_permission_mode_control';
+        const initial = await session.call('get_permission_settings');
+        assert(initial.showPermissionModeControl === true, 'the composer switch starts visible in a fresh profile');
+        for (const value of [false, true]) {
+          await session.call('set_config', { request: { path, value } });
+          const view = await session.call('get_permission_settings');
+          assert(view.showPermissionModeControl === value, `permissions page shows the saved switch state ${value}`);
+          assert(await session.call('get_config', { request: { path } }) === value, 'config and permissions page agree');
         }
-        assert(response.results.length >= 1, `the indexed search found README.md (got ${summarize(response.results)})`);
-        return `before indexing ${first.searchMetadata.backend}; indexed: backend ${response.searchMetadata.backend}, repo phase ${response.searchMetadata.repoPhase}, ${response.results.length} result(s)`;
+      });
+
+      let opened;
+      await step('call open_workspace (temporary local folder)', async () => {
+        opened = await session.call('open_workspace', { request: { createLocal: true, path: dirs.workspace } });
+        assert(typeof opened?.id === 'string' && opened.id, 'workspace id is set');
+        assert(typeof opened?.rootPath === 'string', 'workspace rootPath is set');
+        assert(real(opened.rootPath) === real(dirs.workspace), `rootPath is the temporary workspace (got ${opened.rootPath})`);
+        return `id ${opened.id}, name ${opened.name}`;
+      });
+
+      await step('call get_opened_workspaces', async () => {
+        const list = await session.call('get_opened_workspaces');
+        assert(Array.isArray(list), 'opened workspaces is an array');
+        assert(list.some(item => item.id === opened.id), 'opened workspaces include the temporary workspace');
+        return `${list.length} opened`;
+      });
+
+      await step('call get_recent_workspaces', async () => {
+        const list = await session.call('get_recent_workspaces');
+        assert(Array.isArray(list), 'recent workspaces is an array');
+        for (const item of list) {
+          assert(isInside(real(item.rootPath), tmp), `recent workspace ${item.rootPath} lies inside the temporary profile`);
+        }
+        return `${list.length} recent`;
+      });
+
+      await step('call list_sessions (temporary workspace)', async () => {
+        const list = await session.call('list_sessions', { request: { workspacePath: dirs.workspace } });
+        assert(Array.isArray(list), `sessions is an array (got ${summarize(list)})`);
+        return `${list.length} sessions`;
+      });
+
+      await step('delete a freshly created session', async () => {
+        const created = await session.call('create_session', { request: {
+          sessionName: 'Temporary session', agentType: 'Standard', workspacePath: dirs.workspace, workspaceId: opened.id,
+        } });
+        assert(typeof created.sessionId === 'string', 'created a session in the isolated workspace');
+        await session.call('delete_persisted_session', { request: { session_id: created.sessionId, workspace_id: opened.id } });
+        const rows = await session.call('list_sessions', { request: { workspacePath: dirs.workspace } });
+        assert(!rows.some(row => row.sessionId === created.sessionId || row.session_id === created.sessionId), 'deleted session is absent');
+        return 'created and deleted in one instance';
+      });
+
+      await step('terminal integration uses the active profile', async () => {
+        const shells = await session.call('terminal_get_shells');
+        assert(Array.isArray(shells) && shells.length > 0, 'the backend reports available shells');
+        const script = path.join(dirs.user, 'temp', 'scripts', process.platform === 'win32' ? 'powershell.ps1' : 'bash.sh');
+        assert(fs.statSync(script, { throwIfNoEntry: false })?.isFile(), 'shell integration script is stored inside the temporary profile');
+        assert(isInside(real(script), tmp), 'the script resolves inside the temporary profile');
+        return path.relative(tmp, script);
+      });
+
+      if (launch.packaged) {
+        await step('content search runs on the bundled Flashgrep daemon', async () => {
+          await session.call('set_config', {
+            request: { path: 'app.ai_experience.enable_workspace_search', value: true },
+          });
+          // A package without the daemon answers "Workspace search daemon is unavailable".
+          const status = await session.call('search_get_repo_status', { request: { workspaceId: opened.id } });
+          assert(status && typeof status === 'object', `repo status is an object (got ${summarize(status)})`);
+          const search = () => session.call('search_file_contents', {
+            request: { workspaceId: opened.id, pattern: 'e2e smoke workspace', maxResults: 10 },
+          });
+          const first = await search();
+          assert(first?.searchMetadata, `the search went through the workspace search daemon (got ${summarize(first)})`);
+          assert(first.results.length >= 1, `the search found README.md (got ${summarize(first.results)})`);
+          // Index the worktree and wait until the daemon answers from its index.
+          await session.call('search_build_index', { request: { workspaceId: opened.id } });
+          const deadline = Date.now() + 60_000;
+          let response = first;
+          while (!/^indexed/.test(response.searchMetadata?.backend ?? '')) {
+            if (Date.now() > deadline) {
+              throw new Error(`the index never served the search (last ${summarize(response.searchMetadata)})`);
+            }
+            await sleep(250);
+            response = await search();
+          }
+          assert(response.results.length >= 1, `the indexed search found README.md (got ${summarize(response.results)})`);
+          return `before indexing ${first.searchMetadata.backend}; indexed: backend ${response.searchMetadata.backend}, repo phase ${response.searchMetadata.repoPhase}, ${response.results.length} result(s)`;
+        });
+      }
+
+      await step('call initialize_tray_after_startup (wait for the NSH shell to attach)', async () => {
+        // The UI attaches the shell (`host_shell_attach`) once its bundle has
+        // loaded; until then shell adapters refuse with unsupported_in_native_host.
+        const deadline = Date.now() + options.timeoutMs;
+        let attempts = 0;
+        for (;;) {
+          attempts += 1;
+          try {
+            const result = await session.call('initialize_tray_after_startup');
+            assert(result === null, `result is null (got ${summarize(result)})`);
+            return `shell attached after ${attempts} attempt(s)`;
+          } catch (error) {
+            if (!/no desktop shell is attached/.test(error.message) || Date.now() > deadline) throw error;
+            await sleep(250);
+          }
+        }
+      });
+
+      await step('call set_tray_unread_count (backend -> NSH shell -> backend)', async () => {
+        const first = await session.call('set_tray_unread_count', { request: { count: 2 } });
+        assert(first === null, `result is null (got ${summarize(first)})`);
+        const reset = await session.call('set_tray_unread_count', { request: { count: 0 } });
+        assert(reset === null, `reset result is null (got ${summarize(reset)})`);
+        const shellEvents = session.events.filter(event => event.event === 'host://shell-request').length;
+        return `resolved twice; host://shell-request events seen by this owner client: ${shellEvents}`;
+      });
+
+      await step('call quit_app and wait for a clean exit', async () => {
+        try {
+          const result = await session.call('quit_app', {}, 15_000);
+          assert(result === null || result === undefined, `quit_app result is null (got ${summarize(result)})`);
+        } catch (error) {
+          // The process may exit before the reply leaves the socket.
+          if (!error.closed) throw error;
+        }
+        const outcome = await Promise.race([exited, sleep(EXIT_TIMEOUT_MS).then(() => null)]);
+        if (!outcome) throw new Error(`app still running ${EXIT_TIMEOUT_MS} ms after quit_app`);
+        if (outcome.error) throw outcome.error;
+        assert(outcome.code === 0, `exit code 0 (got code ${outcome.code}, signal ${outcome.signal})`);
+        assert(!fs.existsSync(tokenFile), 'owner token removed at shutdown');
+        return `exit code ${outcome.code}`;
       });
     }
-
-    await step('call initialize_tray_after_startup (wait for the NSH shell to attach)', async () => {
-      // The UI attaches the shell (`host_shell_attach`) once its bundle has
-      // loaded; until then shell adapters refuse with unsupported_in_native_host.
-      const deadline = Date.now() + options.timeoutMs;
-      let attempts = 0;
-      for (;;) {
-        attempts += 1;
-        try {
-          const result = await session.call('initialize_tray_after_startup');
-          assert(result === null, `result is null (got ${summarize(result)})`);
-          return `shell attached after ${attempts} attempt(s)`;
-        } catch (error) {
-          if (!/no desktop shell is attached/.test(error.message) || Date.now() > deadline) throw error;
-          await sleep(250);
-        }
-      }
-    });
-
-    await step('call set_tray_unread_count (backend -> NSH shell -> backend)', async () => {
-      const first = await session.call('set_tray_unread_count', { request: { count: 2 } });
-      assert(first === null, `result is null (got ${summarize(first)})`);
-      const reset = await session.call('set_tray_unread_count', { request: { count: 0 } });
-      assert(reset === null, `reset result is null (got ${summarize(reset)})`);
-      const shellEvents = session.events.filter(event => event.event === 'host://shell-request').length;
-      return `resolved twice; host://shell-request events seen by this owner client: ${shellEvents}`;
-    });
-
-    await step('call quit_app and wait for a clean exit', async () => {
-      try {
-        const result = await session.call('quit_app', {}, 15_000);
-        assert(result === null || result === undefined, `quit_app result is null (got ${summarize(result)})`);
-      } catch (error) {
-        // The process may exit before the reply leaves the socket.
-        if (!error.closed) throw error;
-      }
-      const outcome = await Promise.race([exited, sleep(EXIT_TIMEOUT_MS).then(() => null)]);
-      if (!outcome) throw new Error(`app still running ${EXIT_TIMEOUT_MS} ms after quit_app`);
-      if (outcome.error) throw outcome.error;
-      assert(outcome.code === 0, `exit code 0 (got code ${outcome.code}, signal ${outcome.signal})`);
-      assert(!fs.existsSync(tokenFile), 'owner token removed at shutdown');
-      return `exit code ${outcome.code}`;
-    });
   } catch (error) {
     failure = error;
   } finally {

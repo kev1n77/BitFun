@@ -2,6 +2,11 @@ name: Windows Installer Updater Test
 
 on:
   workflow_dispatch:
+    inputs:
+      verify_only:
+        description: Verify the already-published Installer upgrade
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,7 +22,7 @@ env:
 
 jobs:
   package:
-    if: github.repository_id == '1154081790'
+    if: github.repository_id == '1154081790' && !inputs.verify_only
     runs-on: windows-2022
     timeout-minutes: 55
     strategy:
@@ -175,3 +180,33 @@ jobs:
           done
           echo 'The Windows test update feed did not converge to the second release.' >&2
           exit 1
+
+  verify:
+    if: github.repository_id == '1154081790' && inputs.verify_only
+    runs-on: windows-2022
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBITFUN_E2E_FROM_VERSION: 2.0.0-updater-test.5
+      OPENBITFUN_E2E_EXPECT_UPDATE: 2.0.0-updater-test.6
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: package.json
+      - name: Install the published test.5 Installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installDir = Join-Path $env:RUNNER_TEMP 'OpenBitFun Published Installer'
+          $filename = "OpenBitFun-nsh_${env:OPENBITFUN_E2E_FROM_VERSION}_x64-windows-installer.exe"
+          gh release download "v${env:OPENBITFUN_E2E_FROM_VERSION}" --repo $env:GITHUB_REPOSITORY --pattern $filename
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $arguments = '/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="' + $installDir + '"'
+          $setup = Start-Process -FilePath (Resolve-Path -LiteralPath $filename).Path -ArgumentList $arguments -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "test.5 setup exited with $($setup.ExitCode)" }
+          if (-not (Get-ChildItem -LiteralPath $installDir -File -Filter 'unins*.dat')) { throw "Uninstall record missing" }
+          "OPENBITFUN_E2E_APP=$(Join-Path $installDir 'openbitfun-desktop.exe')" >> $env:GITHUB_ENV
+      - name: Check automatic discovery and run the Installer update through the app
+        shell: pwsh
+        run: node tests/e2e/native/smoke.mjs
