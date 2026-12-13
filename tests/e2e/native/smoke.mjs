@@ -431,7 +431,7 @@ function listFiles(dir, out = []) {
   return out;
 }
 
-async function verifyInstallerUpgrade({ step, session, dirs, launch, exited, tokenFile, port }) {
+async function verifyInstallerUpgrade({ step, session, dirs, userDataDir, launch, exited, tokenFile, port }) {
   const currentVersion = process.env.OPENBITFUN_E2E_FROM_VERSION;
   const nextVersion = process.env.OPENBITFUN_E2E_EXPECT_UPDATE;
   assert(process.platform === 'win32' && currentVersion && nextVersion, 'two Windows test versions are configured');
@@ -453,7 +453,7 @@ async function verifyInstallerUpgrade({ step, session, dirs, launch, exited, tok
     return `${currentVersion} → ${nextVersion}`;
   });
 
-  const cache = path.join(dirs.user, 'app-updates-nsh-setup');
+  const cache = path.join(userDataDir, 'app-updates-nsh-setup');
   await step('download and verify the signed Installer', async () => {
     const update = await session.call('download_update', { request: { expectedVersion: nextVersion } }, 180_000);
     assert(update.version === nextVersion, `download staged ${nextVersion}`);
@@ -513,7 +513,7 @@ async function verifyInstallerUpgrade({ step, session, dirs, launch, exited, tok
     try {
       const hello = await upgraded.request('hello', { protocol: 1, client: 'e2e-smoke', ack: true });
       assert(hello.backend?.version === nextVersion, `backend is running ${nextVersion}`);
-      assert(real(hello.backend.dataDir) === real(dirs.user), 'the upgraded backend still uses the same user directory');
+      assert(real(hello.backend.dataDir) === real(userDataDir), 'the upgraded backend still uses the same user data directory');
       try {
         await upgraded.call('quit_app');
       } catch (error) {
@@ -684,7 +684,9 @@ async function main() {
     });
 
     if (process.env.OPENBITFUN_E2E_EXPECT_UPDATE) {
-      await verifyInstallerUpgrade({ step, session, dirs, launch, exited, tokenFile, port });
+      await verifyInstallerUpgrade({
+        step, session, dirs, userDataDir: hello.backend.dataDir, launch, exited, tokenFile, port,
+      });
     } else {
       await step('call get_app_version', async () => {
         const version = await session.call('get_app_version', { request: {} });
