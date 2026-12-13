@@ -1,0 +1,139 @@
+name: Desktop Update UX Test
+
+on:
+  push:
+    branches: [test/desktop-update-ux]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-update-ux-test
+  cancel-in-progress: false
+
+env:
+  UPDATE_CHANNEL: channel-desktop-update-ux
+  UPDATE_PLATFORM: darwin-aarch64-nsh
+
+jobs:
+  package:
+    if: github.repository_id == '1154081790'
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [2.0.0-updater-test.1, 2.0.0-updater-test.2]
+    env:
+      VERSION: ${{ matrix.version }}
+      OPENBITFUN_RELEASE_CHANNEL: beta
+      OPENBITFUN_ENABLE_UPDATER_ARTIFACTS: 'true'
+      OPENBITFUN_DESKTOP_WEB_UI: 'off'
+      OPENBITFUN_SKIP_DSH_PROFILE: '1'
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: package.json
+          cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - name: Install pinned NSH and JavaScript dependencies
+        run: |
+          node scripts/ci/install-nsh.mjs
+          pnpm install --frozen-lockfile
+      - name: Set the test version and isolated feed
+        env:
+          TAURI_UPDATER_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          export TAURI_UPDATER_ENDPOINT="https://github.com/${GITHUB_REPOSITORY}/releases/download/${UPDATE_CHANNEL}/latest-v1.json"
+          export TAURI_UPDATER_FALLBACK_ENDPOINT="$TAURI_UPDATER_ENDPOINT"
+          node scripts/set-build-version.mjs --version "$VERSION"
+          node scripts/verify-release-version-sync.mjs --version "$VERSION"
+          node scripts/ci/desktop-release-env.mjs
+      - name: Build the Apple Silicon desktop test package
+        run: pnpm run desktop:package:mac -- --skip-dmg
+      - name: Verify and sign the updater archive and DMG
+        env:
+          OPENBITFUN_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          OPENBITFUN_SIGNING_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          OPENBITFUN_SIGNING_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
+        run: |
+          set -euo pipefail
+          bash scripts/ci/package-native-macos-release.sh aarch64-apple-darwin "$VERSION"
+          bundle=target/aarch64-apple-darwin/release/bundle
+          codesign --verify --deep --strict "$bundle/macos/OpenBitFun.app"
+          mkdir -p release-assets
+          cp "$bundle/macos/"*.app.tar.gz "$bundle/macos/"*.app.tar.gz.sig "$bundle/dmg/"*.dmg release-assets/
+          bash scripts/sign-release-assets.sh release-assets/*.dmg
+          node scripts/write-minisign-public-key.mjs --out release-assets/minisign.pub
+          node scripts/generate-tauri-latest-json.mjs --assets-dir release-assets \
+            --installer-assets-dir release-assets --version "$VERSION" --tag "v$VERSION" \
+            --repo "$GITHUB_REPOSITORY" --required-platforms "$UPDATE_PLATFORM" \
+            --required-manual-platforms darwin-aarch64 --out release-assets/latest-v1.json
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.version }}
+          path: release-assets/
+          if-no-files-found: error
+
+  publish:
+    if: github.repository_id == '1154081790'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FIRST_VERSION: 2.0.0-updater-test.1
+      SECOND_VERSION: 2.0.0-updater-test.2
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: package.json
+      - uses: actions/download-artifact@v7
+        with:
+          path: test-releases
+      - name: Publish both prereleases and point the test feed at the second one
+        run: |
+          set -euo pipefail
+          for version in "$FIRST_VERSION" "$SECOND_VERSION"; do
+            tag="v$version"
+            test "$(git ls-remote origin "refs/tags/$tag" | cut -f1)" = "$GITHUB_SHA"
+            assets="test-releases/$version"
+            if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+                --prerelease --latest=false --title "OpenBitFun Desktop Update UX $version" \
+                --notes "Apple Silicon updater test from $GITHUB_SHA. The app uses an ad hoc macOS code signature. The updater and installer assets have Minisign signatures. This build uses a dedicated test feed."
+            fi
+            gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber "$assets/"*
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+            node scripts/verify-tauri-latest-json.mjs --manifest "$assets/latest-v1.json" \
+              --version "$version" --required-platforms "$UPDATE_PLATFORM" \
+              --required-manual-platforms darwin-aarch64 --check-urls true
+          done
+          if ! gh release view "$UPDATE_CHANNEL" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$UPDATE_CHANNEL" --repo "$GITHUB_REPOSITORY" \
+              --prerelease --latest=false --title 'Desktop Update UX Test Channel' \
+              --notes 'Update manifest for the Apple Silicon Desktop Update UX test builds.'
+          fi
+          manifest="test-releases/$SECOND_VERSION/latest-v1.json"
+          gh release upload "$UPDATE_CHANNEL" --repo "$GITHUB_REPOSITORY" --clobber "$manifest"
+          for attempt in {1..24}; do
+            if curl -fsSL --max-time 15 \
+              "https://github.com/${GITHUB_REPOSITORY}/releases/download/${UPDATE_CHANNEL}/latest-v1.json" \
+              -o published-manifest.json && cmp -s "$manifest" published-manifest.json; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo 'The test update feed did not converge to the second release.' >&2
+          exit 1
