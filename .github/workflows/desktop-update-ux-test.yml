@@ -14,6 +14,7 @@ concurrency:
 env:
   UPDATE_CHANNEL: channel-desktop-update-ux
   UPDATE_PLATFORM: darwin-aarch64-nsh
+  PACKAGE_SOURCE: 72b67838b46d46a99a8b159cbec70bed6d8b26ee
 
 jobs:
   package:
@@ -32,6 +33,10 @@ jobs:
       CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: refs/tags/v${{ matrix.version }}
+      - name: Verify the pinned test source
+        run: test "$(git rev-parse HEAD)" = "$PACKAGE_SOURCE"
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v5
         with:
@@ -107,12 +112,12 @@ jobs:
           set -euo pipefail
           for version in "$FIRST_VERSION" "$SECOND_VERSION"; do
             tag="v$version"
-            test "$(git ls-remote origin "refs/tags/$tag" | cut -f1)" = "$GITHUB_SHA"
+            test "$(git ls-remote origin "refs/tags/$tag" | cut -f1)" = "$PACKAGE_SOURCE"
             assets="test-releases/$version"
             if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
                 --prerelease --latest=false --title "OpenBitFun Desktop Update UX $version" \
-                --notes "Apple Silicon updater test from $GITHUB_SHA. The app uses an ad hoc macOS code signature. The updater and installer assets have Minisign signatures. This build uses a dedicated test feed."
+                --notes "Apple Silicon updater test from $PACKAGE_SOURCE. The app uses an ad hoc macOS code signature. The updater and installer assets have Minisign signatures. This build uses a dedicated test feed."
             fi
             gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber "$assets/"*
             gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
