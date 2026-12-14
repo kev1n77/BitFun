@@ -1,0 +1,36 @@
+patches/README.md
+  s_b8ea0679bf1be9::t_ed9eb053794d5e 73-75,84
+  s_b8ea0679bf1be9::t_cfb156abf447c5 81
+  s_b8ea0679bf1be9::t_0e3224d0d30387 80
+  s_b8ea0679bf1be9::t_c9e6c674965574 76-79,82-83
+scripts/nsh-motion-runtime.mjs
+  s_b8ea0679bf1be9::t_3cea4e3c36e77b 23,99-101
+  s_b8ea0679bf1be9::t_e5b35b24b7252d 102-103
+scripts/nsh-motion-runtime.test.mjs
+  s_b8ea0679bf1be9::t_3cea4e3c36e77b 70
+scripts/desktop-nsh-package-common.mjs
+  s_b8ea0679bf1be9::t_3cea4e3c36e77b 54,473-474
+patches/nsh-0.9.0/core.patch
+  s_b8ea0679bf1be9::t_71b5f09a07c989 4,8,13,28,34,36-39,45,53,61,68,72,101,105,113-126,129,131,134-139,155-158,160,183,187-218,229,231-234,237,239-241,245,271,275-289,291-293,295-297
+  s_b8ea0679bf1be9::t_1ed236d6af45da 29-33,35,40-44,149-154,159,161-165,173-182,253-270,272-274,290,298-302
+  s_b8ea0679bf1be9::t_c263b8632a533d 1-3,63-67,69-71,97-100,102-104,106-110,128,133,140-143,146-148,184,186,246-252
+  s_b8ea0679bf1be9::t_861d34a74e350b 62,185
+  s_b8ea0679bf1be9::t_b384c7af22b02b 5-7,9-12,14-27,46-52,54-60,73-96,111-112,127,130,132,144-145,166-172,219-228,230,235-236,238,242-244
+  s_b8ea0679bf1be9::t_c59b18423ca45f 294
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "495ae5cbba407d2f8fa0f0e289552c3d58a439be",
+  "prompts": {},
+  "sessions": {
+    "s_b8ea0679bf1be9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27247-e149-7963-9d7e-2eda36dee5fc",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
