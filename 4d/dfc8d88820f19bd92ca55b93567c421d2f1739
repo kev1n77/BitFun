@@ -1,0 +1,30 @@
+src/nsh-ui/src/locales/zh-TW.ts
+  s_7b351e2e1f4668::t_ec9bb9e9a2a040 3026-3030
+src/nsh-ui/src/ui/QuestionOutcomeCard.tsx
+  s_7b351e2e1f4668::t_54285d13b33233 2,38,40-57,109-114,132,140,207
+src/nsh-ui/src/locales/zh-CN.ts
+  s_7b351e2e1f4668::t_ec9bb9e9a2a040 3026-3030
+src/nsh-ui/test/ask-user-outcome.test.tsx
+  s_7b351e2e1f4668::t_bbd1187df6d877 53,84,102,199-200
+  s_7b351e2e1f4668::t_2edf8c00bf679c 105-125,197
+  s_7b351e2e1f4668::t_576b9a169b2d95 103-104
+src/nsh-ui/src/locales/en-US.ts
+  s_7b351e2e1f4668::t_ec9bb9e9a2a040 3027-3029,3031
+  s_7b351e2e1f4668::t_2edf8c00bf679c 3030
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4ddfc8d88820f19bd92ca55b93567c421d2f1739",
+  "prompts": {},
+  "sessions": {
+    "s_7b351e2e1f4668": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a273c5-96f9-7bd1-86d1-3020f9cb84d5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
