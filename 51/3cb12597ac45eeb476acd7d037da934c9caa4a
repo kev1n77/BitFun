@@ -1,0 +1,75 @@
+src/apps/cli/src/peer_host/dispatch.rs
+  s_b8ea0679bf1be9::t_6f8b49ffcf94b6 271
+src/apps/desktop-nsh/native/src/runner/folder_picker.rs
+  s_b8ea0679bf1be9::t_6640ad97c020e4 96-103,108,513-520
+src/crates/assembly/core/src/product_runtime.rs
+  s_b8ea0679bf1be9::t_6f8b49ffcf94b6 3206-3213,3215,3217-3223,3225-3227
+  s_b8ea0679bf1be9::t_883c9e79341c85 6303-6308
+  s_b8ea0679bf1be9::t_f89bcc2649accc 3214,3216,3224
+src/apps/desktop/src/lib.rs
+  s_b8ea0679bf1be9::t_6f8b49ffcf94b6 999
+src/nsh-ui/test/native-host.test.tsx
+  s_b8ea0679bf1be9::t_753a7302008ec7 114-143
+src/nsh-ui/test/support.ts
+  s_b8ea0679bf1be9::t_753a7302008ec7 3002-3003
+src/apps/desktop/src/api/session_api.rs
+  s_b8ea0679bf1be9::t_6f8b49ffcf94b6 676-695
+  s_b8ea0679bf1be9::t_ba8dcd05bbb509 696-700
+src/nsh-ui/test/parity-actions.test.tsx
+  s_b8ea0679bf1be9::t_753a7302008ec7 110
+src/nsh-ui/src/ui/sessionActions.tsx
+  s_b8ea0679bf1be9::t_753a7302008ec7 15,175-184,187-192,194-200
+  s_b8ea0679bf1be9::t_5d7cd4d1664941 201
+src/nsh-ui/host.js
+  s_b8ea0679bf1be9::t_753a7302008ec7 1738
+src/crates/contracts/product-domains/src/remote_surface/table.rs
+  s_b8ea0679bf1be9::t_6f8b49ffcf94b6 745
+src/apps/cli/src/peer_host/commands/session.rs
+  s_b8ea0679bf1be9::t_6f8b49ffcf94b6 1236-1243,1246-1251
+  s_b8ea0679bf1be9::t_ce63f0337e78a5 1244-1245
+src/nsh-ui/test/fixtures/installWire.ts
+  s_b8ea0679bf1be9::t_753a7302008ec7 46
+src/shared/interactive-capabilities/catalog.json
+  s_b8ea0679bf1be9::t_6f8b49ffcf94b6 939
+src/crates/contracts/product-domains/src/remote_surface/fleet_routing.rs
+  s_b8ea0679bf1be9::t_6f8b49ffcf94b6 700
+src/nsh-ui/test/multi-device-ux-parity.test.tsx
+  s_b8ea0679bf1be9::t_753a7302008ec7 421,423-425,427-431,438-441
+src/apps/desktop/src/runtime/session_application.rs
+  s_b8ea0679bf1be9::t_6f8b49ffcf94b6 622-632
+  s_b8ea0679bf1be9::t_663a86a6b54073 633-634
+src/crates/assembly/core/src/agentic/session/transcript_render.rs
+  s_b8ea0679bf1be9::t_9872ec0966cceb 561,568-569,574-575,577,583-587
+  s_b8ea0679bf1be9::t_6f8b49ffcf94b6 551-560,562-567,570-573,576,578-582,589-590
+  s_b8ea0679bf1be9::t_385b128e5fd5ef 588,591-592
+src/apps/cli/src/peer_host/commands/mod.rs
+  s_b8ea0679bf1be9::t_6f8b49ffcf94b6 379,861
+docs/interactive-capabilities/README.md
+  s_b8ea0679bf1be9::t_ffa7ca838b4b00 32,34
+docs/interactive-capabilities/technical/product-control-open-audit.json
+  s_b8ea0679bf1be9::t_f685f6616ce1fe 65
+docs/interactive-capabilities/technical/tauri-command-map.json
+  s_b8ea0679bf1be9::t_f05389d8cb1967 5,7-8,8404-8419
+src/apps/desktop/src/backend_protocol/dispatch_generated.rs
+  s_b8ea0679bf1be9::t_3fdeeee12b1caa 557,1307,6962-6972
+src/crates/contracts/product-domains/src/generated/remote-surface-registry.json
+  s_b8ea0679bf1be9::t_ff6ddd44824708 3,6655-6665,12713-12720
+src/nsh-ui/src/generated/peerSurface.ts
+  s_b8ea0679bf1be9::t_f77295e4b93a79 3,379
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "513cb12597ac45eeb476acd7d037da934c9caa4a",
+  "prompts": {},
+  "sessions": {
+    "s_b8ea0679bf1be9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27247-e149-7963-9d7e-2eda36dee5fc",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
