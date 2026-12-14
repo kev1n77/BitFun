@@ -1,0 +1,47 @@
+src/crates/assembly/core/src/agentic/tools/mcp_artifact.rs
+  s_59726e9a0fa9f0::t_b8fdeb3dc0cf21 9,166
+  s_59726e9a0fa9f0::t_71a7c7bb321ecc 1-8,10-12,15-16,22-24,28-34,44,48-74,84,87-88,95,108-110,116-117,127-130,138-141,144-161,165,167-168
+  s_59726e9a0fa9f0::t_f6895612547e2f 13-14,17-21,25-27,35-43,45-47,75-83,85-86,89-94,96-107,111-115,118-126,131-137,142-143,162-164
+src/crates/assembly/core/src/agentic/tools/implementations/mcp_tools.rs
+  s_59726e9a0fa9f0::t_f51365a209d652 7,191,535-538
+  s_59726e9a0fa9f0::t_f6895612547e2f 539-540
+src/crates/assembly/core/src/agentic/tools/implementations/file_write_tool.rs
+  s_59726e9a0fa9f0::t_e781895bfc5d4b 855-863,871-877,884-885,890,898-905,910-911,936-937,948-949,954-956
+  s_59726e9a0fa9f0::t_b8fdeb3dc0cf21 912-935,946-947
+  s_59726e9a0fa9f0::t_a6e2799be357e7 943-945
+  s_59726e9a0fa9f0::t_f6895612547e2f 7-9,15,24,125-128,130-138,392-396,543-547,551-553,593-597,600-604,864-870,878-883,886-889,891-897,906-909,938-942,950-953
+  s_59726e9a0fa9f0::t_f82119f0f1f9c0 84,96,129,139-140,177,285-288,302,306-307,390-391,397-398,542,548-550,554,565,571,583,591-592,598-599,605-608,629,1396,1404,1406
+  s_59726e9a0fa9f0::t_845171924f6b38 227,1333
+  s_03478fec615cc7::t_587538d2511c10 854
+src/crates/assembly/core/src/agentic/tools/mod.rs
+  s_59726e9a0fa9f0::t_f51365a209d652 20
+src/crates/assembly/core/src/agentic/execution/execution_engine.rs
+  s_59726e9a0fa9f0::t_b8fdeb3dc0cf21 2354-2355,2358
+  s_59726e9a0fa9f0::t_95310f0bd66cdd 2359-2361
+src/crates/assembly/core/src/service/mcp/adapter/tool.rs
+  s_59726e9a0fa9f0::t_f51365a209d652 9,307-322
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "90d929bb377249907e35282dc4f3a5e31483d905",
+  "prompts": {},
+  "sessions": {
+    "s_03478fec615cc7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23980-5894-73a0-9c6c-633ae79e38ef",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    },
+    "s_59726e9a0fa9f0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a273ac-5c83-7ad2-acbe-f6eb3636674a",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
