@@ -804,6 +804,50 @@ test("SSH Auth Prompt modal repairs password credentials after authentication re
   expect(ssh.callsFor("ssh_connect")[1]?.raw).toBe(true);
 });
 
+test("Remote Docker in New Workspace picks a newly connected SSH host without opening its filesystem", async () => {
+  const ssh = createSshBackend({ conflictOwners: { "/workspace": "conn-staging-2" } });
+  const app = await open("../App.tsx", { ...DESKTOP, host: { handlers: ssh.base.handlers } });
+  await openNewWorkspaceViaUi(app);
+  await app.press("new-workspace-location-other");
+  await app.press("new-workspace-env-mode");
+  await app.press("new-ws-env-container");
+  await app.press("new-workspace-host-select");
+  await app.press("new-workspace-new-connection");
+  await app.waitFor("ssh-form-host");
+  await app.type("ssh-form-host", "build.example");
+  await app.type("ssh-form-username", "builder");
+  await app.type("ssh-form-password", "fixture-password");
+  await app.press("ssh-connect-btn");
+  await app.waitUntil(() => ssh.callsFor("ssh_list_docker_containers").length > 0 || app.shows("remote-file-browser-modal"));
+  expect(ssh.callsFor("remote_read_dir")).toHaveLength(0);
+  expect(app.shows("remote-file-browser-modal")).toBe(false);
+  expect(ssh.callsFor("ssh_list_docker_containers")[0]?.payload.config).toMatchObject({
+    host: "build.example", username: "builder", container: { local: false },
+  });
+  await app.press("new-workspace-env-select");
+  await app.press("api-dev");
+  await app.press("new-workspace-browse-remote");
+  await app.waitFor("remote-file-browser-modal");
+  expect(ssh.callsFor("ssh_connect")).toHaveLength(2);
+  expect(ssh.callsFor("ssh_connect")[1]?.payload.config).toMatchObject({
+    host: "build.example", container: { name: "api-dev", local: false },
+  });
+  expect(ssh.callsFor("remote_read_dir")[0]?.payload.path).toBe("/workspace");
+  await app.press("remote-browser-open");
+  await app.press("new-workspace-confirm");
+  await app.waitFor("new-workspace-modal >> text:Move Workspace");
+  await app.press("new-workspace-modal >> text:Cancel");
+  expect(ssh.callsFor("open_remote_workspace")).toHaveLength(1);
+  expect(ssh.callsFor("remote_open_workspace")).toHaveLength(0);
+  await app.press("new-workspace-confirm");
+  await app.press("new-workspace-modal >> text:Move Workspace");
+  await app.waitFor("new-workspace-modal", { state: "gone" });
+  expect(ssh.callsFor("open_remote_workspace").at(-1)?.payload).toMatchObject({
+    connectionId: asRecord(ssh.callsFor("ssh_connect")[1]?.payload.config).id,
+    remotePath: "/workspace", rebindConnection: true,
+  });
+});
+
 test("Remote Docker password in New Workspace discovers and opens a container on an SSH config host", async () => {
   const ssh = createSshBackend({
     configHosts: [{ host: "build", hostname: "build.example", port: 2202, proxyJump: "bastion" }],
@@ -1128,6 +1172,32 @@ test("the remote browser tolerates a host lacking remote_open_workspace", async 
   // The host lacks remote_open_workspace, but open_remote_workspace succeeded -> closes browser cleanly
   await app.waitUntil(() => !app.shows("remote-file-browser-modal"));
   expect(ssh.callsFor("open_remote_workspace")).toHaveLength(1);
+});
+
+test("Switching from an edited SSH profile to Local Docker or WSL never overwrites the previous profile", async () => {
+  const ssh = createSshBackend();
+  const app = await open("../App.tsx", { ...DESKTOP, host: { handlers: ssh.base.handlers } });
+  await openSshModalViaUi(app);
+  await app.press("ssh-saved-more-conn-staging-2");
+  await app.press("ssh-edit-conn-staging-2");
+  expect(app.value("ssh-form-name")).toBe("Staging Box");
+  await app.press("Local Docker");
+  await app.waitFor("ssh-discovered-container-select");
+  await app.type("ssh-form-container-name", "api-dev");
+  await app.press("ssh-save-btn");
+  await app.waitFor("Connection profile saved.");
+  expect(ssh.callsFor("ssh_save_connection")[0]?.payload.config).toMatchObject({
+    id: "docker-local-api-dev", name: "api-dev", username: "docker", container: { name: "api-dev", local: true },
+  });
+  await app.press("ssh-saved-more-docker-local-api-dev");
+  await app.press("ssh-edit-docker-local-api-dev");
+  await app.press("WSL");
+  await app.waitFor("Ubuntu-22.04");
+  await app.press("ssh-save-btn");
+  await app.waitUntil(() => ssh.callsFor("ssh_save_connection").length === 2);
+  expect(ssh.callsFor("ssh_save_connection")[1]?.payload.config).toMatchObject({
+    id: "wsl-Ubuntu-22.04@", name: "WSL · Ubuntu-22.04", wsl: { distribution: "Ubuntu-22.04" },
+  });
 });
 
 test("Local Docker / WSL target discovery in the SSH Connection modal", async () => {
@@ -1679,6 +1749,8 @@ test("Fleet mode displays remote workspace aliases instead of raw IPs and remove
       nav.revision += 1;
       const dev = nav.devices[0] as { workspaces: Array<{ workspaceId: string }> };
       dev.workspaces = dev.workspaces.filter(ws => ws.workspaceId !== closedId);
+      // fleetObpHost consumes the reply synchronously.
+      return { ok: true, value: null, transport: "dev" };
     }
     return inner(data);
   };
@@ -1708,7 +1780,10 @@ test("Fleet mode displays remote workspace aliases instead of raw IPs and remove
   await app.waitFor("Close workspace");
   await app.press("Close workspace");
   await app.waitUntil(() => !app.shows("id:sidebar-workspace-row-ws-remote"));
-  expect(ssh.callsFor("close_workspace").some(c => c.payload.workspaceId === "ws-remote")).toBe(true);
+  expect(host.fleetCalls.filter(call => call.command === "close_workspace")).toEqual([
+    { target: "dev-a", command: "close_workspace", args: { request: { workspaceId: "ws-remote" } } },
+  ]);
+  expect(host.fleetCalls.some(call => call.command === "remote_close_workspace")).toBe(false);
 });
 
 test("Local workspaces carrying sshHost='localhost' from WorkspaceInfoDto are never treated as remote or offline", async () => {
@@ -1729,4 +1804,113 @@ test("Local workspaces carrying sshHost='localhost' from WorkspaceInfoDto are ne
   await app.waitFor("Explorer");
   expect(ssh.callsFor("remote_workspace_ensure_connected")).toHaveLength(0);
   expect(app.shows("remote-link-offline")).toBe(false);
+});
+
+test("Workspace environments use the selected device's live Docker and WSL inventories, even with legacy profiles", async () => {
+  const ssh = createSshBackend({ wslDistributions: ["Debian"] });
+  const invoke = ssh.base.handlers["openbitfun.invoke"] as (data: unknown) => Promise<unknown>;
+  const base = { host: "localhost", port: 22, username: "docker", authType: { type: "PrivateKey", keyPath: "" } };
+  ssh.base.handlers["openbitfun.invoke"] = async data => {
+    if (asRecord(data).action === "ssh_list_saved_connections") {
+      return { ok: true, transport: "dev", value: [
+        { ...base, id: "foreign", name: "Other PC", container: { name: "foreign", local: true } },
+        { ...base, id: "here", name: "My API", container: { name: "api-dev", local: true } },
+        { ...base, id: "old-wsl", name: "Other distro", wsl: { distribution: "Ubuntu" } },
+        { ...base, id: "debian", name: "My Debian", wsl: { distribution: "Debian" } },
+      ] };
+    }
+    return invoke(data);
+  };
+  const app = await open("../App.tsx", { ...DESKTOP, host: { handlers: ssh.base.handlers } });
+  await openNewWorkspaceViaUi(app);
+  await app.press("new-workspace-env-mode");
+  await app.press("new-ws-env-container");
+  await app.press("new-workspace-env-select");
+  await app.waitFor("new-ws-env-opt-here");
+  expect(app.shows("new-ws-env-opt-foreign")).toBe(false);
+  expect(app.shows("new-ws-env-opt-docker-local-api-dev")).toBe(false);
+  await app.press("new-ws-env-opt-here");
+  await app.press("new-workspace-env-mode");
+  await app.press("new-ws-env-wsl");
+  await app.press("new-workspace-env-select");
+  await app.waitFor("new-ws-env-opt-debian");
+  expect(app.shows("new-ws-env-opt-old-wsl")).toBe(false);
+});
+
+test("Workspace environments do not offer a cached Docker profile when the target has no Docker CLI", async () => {
+  const ssh = createSshBackend();
+  const invoke = ssh.base.handlers["openbitfun.invoke"] as (data: unknown) => Promise<unknown>;
+  ssh.base.handlers["openbitfun.invoke"] = async data => {
+    if (asRecord(data).action === "ssh_list_docker_containers") {
+      return { ok: false, error: "Failed to start local Docker executable 'docker'", transport: "dev" };
+    }
+    if (asRecord(data).action === "ssh_list_saved_connections") {
+      return { ok: true, transport: "dev", value: [{
+        id: "stale", name: "Stale", host: "localhost", port: 22, username: "docker",
+        authType: { type: "PrivateKey", keyPath: "" }, container: { name: "stale", local: true },
+      }] };
+    }
+    return invoke(data);
+  };
+  const app = await open("../App.tsx", { ...DESKTOP, host: { handlers: ssh.base.handlers } });
+  await openNewWorkspaceViaUi(app);
+  await app.press("new-workspace-env-mode");
+  await app.press("new-ws-env-container");
+  await app.waitFor("text:Could not start docker. Check that Docker is installed and the CLI path is correct.");
+  await app.press("new-workspace-env-select");
+  await app.waitFor("new-workspace-new-connection");
+  expect(app.shows("new-ws-env-opt-stale")).toBe(false);
+  expect(ssh.callsFor("ssh_connect")).toHaveLength(0);
+});
+
+test("Saved local environments remain editable but unavailable targets cannot connect on this device", async () => {
+  const ssh = createSshBackend({ wslSupported: false });
+  const invoke = ssh.base.handlers["openbitfun.invoke"] as (data: unknown) => Promise<unknown>;
+  const base = { host: "localhost", port: 22, username: "docker", authType: { type: "PrivateKey", keyPath: "" } };
+  ssh.base.handlers["openbitfun.invoke"] = async data => {
+    if (asRecord(data).action === "ssh_list_saved_connections") {
+      return { ok: true, transport: "dev", value: [
+        { ...base, id: "missing", name: "Unavailable Docker", container: { name: "missing", local: true } },
+        { ...base, id: "distro", name: "Unavailable WSL", wsl: { distribution: "Ubuntu" } },
+      ] };
+    }
+    return invoke(data);
+  };
+  const app = await open("../App.tsx", { ...DESKTOP, host: { handlers: ssh.base.handlers } });
+  await openSshModalViaUi(app);
+  for (const [tab, id] of [["Local Docker", "missing"], ["WSL", "distro"]]) {
+    await app.press(tab);
+    await app.waitFor(`ssh-connect-${id}`);
+    await app.waitFor(`ssh-saved-${id} >> text:Unavailable`);
+    expect(app.enabled(`ssh-connect-${id}`)).toBe(false);
+    expect(ssh.callsFor("ssh_connect")).toHaveLength(0);
+    expect(app.shows(`ssh-saved-more-${id}`)).toBe(true);
+  }
+});
+
+test("Refreshing a Docker picker invalidates the prior selection and disables stopped containers", async () => {
+  const ssh = createSshBackend();
+  const invoke = ssh.base.handlers["openbitfun.invoke"] as (data: unknown) => Promise<unknown>;
+  let running = true;
+  ssh.base.handlers["openbitfun.invoke"] = async data => {
+    if (asRecord(data).action === "ssh_list_docker_containers" && !running) {
+      return { ok: true, transport: "dev", value: [
+        { name: "api-dev", id: "c1234567890", image: "node:22-alpine", state: "exited" },
+      ] };
+    }
+    return invoke(data);
+  };
+  const app = await open("../App.tsx", { ...DESKTOP, host: { handlers: ssh.base.handlers } });
+  await openNewWorkspaceViaUi(app);
+  await app.press("new-workspace-env-mode");
+  await app.press("new-ws-env-container");
+  await app.press("new-workspace-env-select");
+  await app.press("new-ws-env-opt-docker-local-api-dev");
+  expect(app.enabled("new-workspace-browse-remote")).toBe(true);
+  running = false;
+  await app.press("new-workspace-discover-containers");
+  expect(app.enabled("new-workspace-browse-remote")).toBe(false);
+  await app.press("new-workspace-env-select");
+  await app.waitFor("new-ws-env-opt-docker-local-api-dev");
+  expect(app.enabled("new-ws-env-opt-docker-local-api-dev")).toBe(false);
 });

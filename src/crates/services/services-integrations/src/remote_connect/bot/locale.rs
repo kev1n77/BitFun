@@ -52,7 +52,7 @@ pub struct BotStrings {
     // ── Main menu (one-line title) ───────────────────────────────
     pub main_title_assistant: &'static str,
     pub main_title_expert: &'static str,
-    pub settings_title: &'static str,
+    pub switch_mode_title: &'static str,
     pub welcome_title: &'static str,
     pub need_session_title: &'static str,
 
@@ -62,7 +62,6 @@ pub struct BotStrings {
     pub item_resume_session: &'static str,
     pub item_switch_assistant: &'static str,
     pub item_switch_workspace: &'static str,
-    pub item_settings: &'static str,
     pub item_devices: &'static str,
     pub item_back: &'static str,
     pub item_help: &'static str,
@@ -145,6 +144,7 @@ pub struct BotStrings {
     pub session_command_busy: &'static str,
     pub session_command_failed_prefix: &'static str,
     pub session_command_remote_unsupported: &'static str,
+    pub acp_chat_unsupported: &'static str,
     pub task_cancel_requested: &'static str,
     pub task_cancel_failed_prefix: &'static str,
     pub task_no_active: &'static str,
@@ -257,7 +257,7 @@ const STRINGS_ZH: BotStrings = BotStrings {
 
     main_title_assistant: "OpenBitFun · 助理模式",
     main_title_expert: "OpenBitFun · 专业模式",
-    settings_title: "设置",
+    switch_mode_title: "切换模式",
     welcome_title: "OpenBitFun",
     need_session_title: "请先选择或新建会话",
 
@@ -266,7 +266,6 @@ const STRINGS_ZH: BotStrings = BotStrings {
     item_resume_session: "恢复会话",
     item_switch_assistant: "切换助理",
     item_switch_workspace: "切换工作区",
-    item_settings: "设置",
     item_devices: "设备",
     item_back: "返回",
     item_help: "帮助",
@@ -343,6 +342,7 @@ const STRINGS_ZH: BotStrings = BotStrings {
     session_command_busy: "当前任务运行中，请在结束后再试。",
     session_command_failed_prefix: "命令执行失败：",
     session_command_remote_unsupported: "会话命令只能在本机会话中执行，请在该设备上运行。",
+    acp_chat_unsupported: "聊天机器人暂不支持向外部智能体发送消息。请在 OpenBitFun 中继续此会话。",
     task_cancel_requested: "已请求取消当前任务。",
     task_cancel_failed_prefix: "取消任务失败：",
     task_no_active: "当前没有正在运行的任务。",
@@ -451,7 +451,7 @@ const STRINGS_ZH_TW: BotStrings = BotStrings {
 
     main_title_assistant: "OpenBitFun · 助理模式",
     main_title_expert: "OpenBitFun · 專業模式",
-    settings_title: "設置",
+    switch_mode_title: "切換模式",
     welcome_title: "OpenBitFun",
     need_session_title: "請先選擇或新建會話",
 
@@ -460,7 +460,6 @@ const STRINGS_ZH_TW: BotStrings = BotStrings {
     item_resume_session: "恢復會話",
     item_switch_assistant: "切換助理",
     item_switch_workspace: "切換工作區",
-    item_settings: "設置",
     item_devices: "裝置",
     item_back: "返回",
     item_help: "幫助",
@@ -537,6 +536,7 @@ const STRINGS_ZH_TW: BotStrings = BotStrings {
     session_command_busy: "目前任務執行中，請在結束後再試。",
     session_command_failed_prefix: "命令執行失敗：",
     session_command_remote_unsupported: "工作階段命令只能在本機工作階段中執行，請在該裝置上執行。",
+    acp_chat_unsupported: "聊天機器人暫不支援傳送訊息給外部智慧體。請在 OpenBitFun 中繼續此對話。",
     task_cancel_requested: "已請求取消當前任務。",
     task_cancel_failed_prefix: "取消任務失敗：",
     task_no_active: "當前沒有正在運行的任務。",
@@ -645,7 +645,7 @@ Open Remote Connect in OpenBitFun Desktop and send the 6-digit pairing code here
 
     main_title_assistant: "OpenBitFun · Assistant",
     main_title_expert: "OpenBitFun · Expert",
-    settings_title: "Settings",
+    switch_mode_title: "Switch Mode",
     welcome_title: "OpenBitFun",
     need_session_title: "Pick or create a session first",
 
@@ -654,7 +654,6 @@ Open Remote Connect in OpenBitFun Desktop and send the 6-digit pairing code here
     item_resume_session: "Resume Session",
     item_switch_assistant: "Switch Assistant",
     item_switch_workspace: "Switch Workspace",
-    item_settings: "Settings",
     item_devices: "Devices",
     item_back: "Back",
     item_help: "Help",
@@ -732,6 +731,7 @@ Open Remote Connect in OpenBitFun Desktop and send the 6-digit pairing code here
     session_command_busy: "A task is running; try again when it finishes.",
     session_command_failed_prefix: "Command failed: ",
     session_command_remote_unsupported: "Session commands run only on this host's sessions; run it on that device.",
+    acp_chat_unsupported: "Bots cannot send messages to external ACP agents. Continue this conversation in OpenBitFun.",
     task_cancel_requested: "Cancellation requested.",
     task_cancel_failed_prefix: "Failed to cancel: ",
     task_no_active: "No active task to cancel.",

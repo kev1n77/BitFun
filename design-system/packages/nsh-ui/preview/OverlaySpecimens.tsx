@@ -10,7 +10,7 @@ function DialogParts(props: { labels: SpecimenLabels; modal?: boolean }) {
   const actions = () => <ui.Button label={props.labels.confirm} variant="primary" onPress={close} />;
   return <View style={{ alignItems: "flex-start" }}>
     <ui.Button label={props.labels.open} testID="open-component-dialog" onPress={() => open.set(true)} />
-    <ui.Modal open={open()} label={props.labels.settings} onClose={close}>
+    <ui.Modal open={open()} label={props.labels.settings} testID="demo-modal" onClose={close}>
       {props.modal ? <>
         <ui.ModalHeader title={props.labels.settings} subtitle={props.labels.description} onClose={close} />
         <ui.ModalBody hasHeader scrollable={false}>{editor()}</ui.ModalBody>

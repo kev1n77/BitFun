@@ -221,6 +221,20 @@ network namespaces).
     before `DirectConnector`'s 5 s poll ran, after which upstream never tried
     the LAN address.
 
+16. **Avoid `UdpSocketArray` DashMap/logging AB-BA deadlock**
+    (`connectivity/hole_punch/udp/socket_array.rs`).
+    Adds `skip(self)` to `#[instrument]` on `start`, `send_with_all`, and
+    `try_fetch_punched_socket` so span creation never invokes
+    `UdpSocketArray::fmt` (which read-locks `sockets` and `tid_to_socket`
+    shards); in `add_new_socket`'s receive loop, checks `contains_key(&tid)`
+    first, emits logs and drops `socket_map_guard` without holding a
+    `tid_to_socket` write guard, and only acquires `tid_to_socket.get_mut(&tid)`
+    for the final `push`. Why: when `tracing/log` feeds a writer-locking logger,
+    formatting `UdpSocketArray` under the log lock deadlocked against the
+    receive loop logging under `tid_to_socket.get_mut(&tid)` (and dropping
+    `socket_map_guard` under `tid_to_socket` inverted lock order with
+    `sockets`).
+
 The data plane (`DataPlaneTcpStream`/`DataPlaneTcpListener`,
 `CoreInstance::data_plane_tcp_connect/bind`) is used unchanged: it is
 upstream's in-process virtual TCP over the node's smoltcp stack.

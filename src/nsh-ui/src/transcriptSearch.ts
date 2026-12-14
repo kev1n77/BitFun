@@ -59,30 +59,69 @@ export function countOccurrences(text: string, matcher: RegExp): number {
   if (!text) return 0;
   matcher.lastIndex = 0;
   let count = 0;
-  while (matcher.exec(text)) count += 1;
+  while (matcher.test(text)) count += 1;
   matcher.lastIndex = 0;
   return count;
 }
 
+interface MatchingRow {
+  rowKey: string;
+  rowIndex: number;
+  first: number;
+}
+
+/** Keep one starting offset per matching row, even for very frequent queries. */
+export interface TranscriptSearchIndex {
+  needle: string;
+  length: number;
+  rows: readonly MatchingRow[];
+  rowKeys: ReadonlySet<string>;
+}
+
 /**
- * Every occurrence of `needle` in `rows`, in order. `textOf` returns the text a
- * row shows (empty for rows that show none, such as tool cards and live rows).
+ * The projection reuses settled row objects while a reply streams. Keep only
+ * counts for this query, so transient rows and previous queries can be freed.
+ * Always rebuild offsets: newly loaded history can move every existing row.
  */
-export function findTranscriptMatches<Row extends { key: string }>(
-  rows: readonly Row[],
+export function createTranscriptSearch<Row extends { key: string }>(
   needle: string,
   textOf: (row: Row) => string,
-): TranscriptSearchMatch[] {
-  if (!needle) return [];
-  const matcher = searchRegExp(needle);
-  const matches: TranscriptSearchMatch[] = [];
-  rows.forEach((row, rowIndex) => {
-    const count = countOccurrences(textOf(row), matcher);
-    for (let ordinal = 0; ordinal < count; ordinal += 1) {
-      matches.push({ rowKey: row.key, rowIndex, ordinal });
+): (rows: readonly Row[]) => TranscriptSearchIndex {
+  const counts = new WeakMap<Row, number>();
+  const matcher = needle ? searchRegExp(needle) : null;
+  return rows => {
+    const hits: MatchingRow[] = [];
+    const rowKeys = new Set<string>();
+    let length = 0;
+    if (matcher) {
+      rows.forEach((row, rowIndex) => {
+        let count = counts.get(row);
+        if (count === undefined) {
+          count = countOccurrences(textOf(row), matcher);
+          counts.set(row, count);
+        }
+        if (!count) return;
+        hits.push({ rowKey: row.key, rowIndex, first: length });
+        rowKeys.add(row.key);
+        length += count;
+      });
     }
-  });
-  return matches;
+    return { needle, length, rows: hits, rowKeys };
+  };
+}
+
+/** The last row whose first hit is at or before the requested occurrence. */
+export function transcriptMatchAt(index: TranscriptSearchIndex, position: number): TranscriptSearchMatch | null {
+  if (position < 0 || position >= index.length) return null;
+  let low = 0;
+  let high = index.rows.length;
+  while (low + 1 < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (index.rows[mid]!.first <= position) low = mid;
+    else high = mid;
+  }
+  const { rowKey, rowIndex, first } = index.rows[low]!;
+  return { rowKey, rowIndex, ordinal: position - first };
 }
 
 export interface SearchSegment {

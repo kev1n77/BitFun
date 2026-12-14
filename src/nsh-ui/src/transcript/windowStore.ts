@@ -306,7 +306,9 @@ export interface TranscriptWindowConfig {
     turns: TranscriptTurnView[],
     meta: { sessionId: string; workspaceId: string; deviceId: string; isBeforePage: boolean },
   ) => void;
-  captureReadStart?: (key: string) => unknown;
+  /** Start a read fence. A newer live turn can supersede metadata and replay,
+   * while the historical rows in this response are still useful. */
+  beginMetadataRead?: (key: string) => (view: SessionTranscriptView) => boolean;
   onTailCommit?: (context: {
     sessionId: string;
     key: string;
@@ -314,7 +316,6 @@ export interface TranscriptWindowConfig {
     workspaceId: string;
     view: SessionTranscriptView;
     turns: TranscriptTurnView[];
-    usageAtReadStart: unknown;
     customOnCommit?: (loaded: TranscriptTurnView[]) => void;
   }) => void;
   afterTailCommit?: (context: {
@@ -631,7 +632,7 @@ export function createTranscriptWindow(config: TranscriptWindowConfig): Transcri
 
     const epoch = sessionEpoch;
     const seq = ++tailSeq;
-    const usageAtReadStart = config.captureReadStart?.(currentKey);
+    const commitMetadata = config.beginMetadataRead?.(currentKey);
     const isCurrent = () =>
       isActive() &&
       epoch === sessionEpoch &&
@@ -725,6 +726,7 @@ export function createTranscriptWindow(config: TranscriptWindowConfig): Transcri
             ? cursor
             : null;
 
+        let currentMetadata = true;
         batch(() => {
           notice.set("");
           loading.set(false);
@@ -732,6 +734,7 @@ export function createTranscriptWindow(config: TranscriptWindowConfig): Transcri
           if (!reconciled.unchanged) {
             turns.set(reconciled.turns);
           }
+          currentMetadata = commitMetadata?.(view!) ?? true;
           config.onTailCommit?.({
             sessionId,
             key: currentKey,
@@ -739,12 +742,11 @@ export function createTranscriptWindow(config: TranscriptWindowConfig): Transcri
             workspaceId,
             view: view!,
             turns: reconciled.turns,
-            usageAtReadStart,
             customOnCommit: options?.onCommit,
           });
         });
 
-        config.afterTailCommit?.({
+        if (currentMetadata) config.afterTailCommit?.({
           sessionId,
           key: currentKey,
           deviceId,

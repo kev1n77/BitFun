@@ -1,5 +1,5 @@
 import { expect, open, test } from "nsh/test";
-import { createBackend, openSession } from "./support";
+import { composerValue, createBackend, openSession } from "./support";
 
 const desktop = { width: 1440, height: 900, platform: "macos" as const };
 const queueCommand = "manage_dialog_queue";
@@ -125,4 +125,134 @@ test("a successful Send now retry clears the earlier refusal", async () => {
   await app.waitFor("Steering");
   expect(app.shows(failureNotice)).toBe(false);
   expect(app.enabled("label:queued-panel >> label:Send now")).toBe(false);
+});
+
+test("an immediate follow-up shows before its receipt and keeps its place through handoff and history", async () => {
+  const backend = createBackend({ configs: { "app.flow_chat.send_during_turn": "immediate" } });
+  const invoke = backend.handlers["openbitfun.invoke"];
+  let accept!: (reply: unknown) => void;
+  let nextId = "";
+  const settled: Record<string, unknown>[] = [];
+  backend.handlers["openbitfun.invoke"] = data => {
+    const call = data as { action?: string; request?: Request };
+    if (call.action === "submit_user_message") {
+      nextId = call.request?.turnId ?? "";
+      return new Promise(resolve => { accept = resolve; });
+    }
+    if (call.action === "get_session_transcript_view" && settled.length) {
+      return { ok: true, value: { sessionId: firstSession, mode: "full", turns: settled, hasEarlier: false } };
+    }
+    return invoke(data);
+  };
+  const app = await open("../App.tsx", { ...desktop, host: { handlers: backend.handlers } });
+  await openSession(app, "NSH skeleton");
+  const send = (event: string, turnId: string, extra: Record<string, unknown> = {}) =>
+    app.host.send("openbitfun.event", { event, payload: { sessionId: firstSession, turnId, ...extra } });
+  const old = "sleep-turn";
+  const first = "Run sleep 20";
+  const followup = "Test steering";
+  backend.setRunningTurn(firstSession, old);
+  await send("agentic://dialog-turn-started", old, { userInput: first });
+  await send("agentic://tool-event", old, { roundId: "r1", toolEvent: {
+    event_type: "Started", tool_id: "sleep", tool_name: "ExecCommand", params: { cmd: "sleep 20" },
+  } });
+  await app.waitFor("Steer this session");
+  await app.type("composer", followup);
+  const sending = app.press("Send");
+  await app.waitUntil(() => app.texts().includes(followup));
+  await app.waitUntil(() => Boolean(nextId) && app.shows(`id:user-message-surface-pending-${nextId}`));
+  expect(composerValue(app)).toBe("");
+  expect(app.layout(followup)!.y > app.layout("label:explore-group-explore:tool:sleep")!.y).toBe(true);
+  accept({ ok: true, value: { outcome: "steered", turnId: old, queueItemId: nextId, steeringId: "s1" } });
+  await sending;
+  expect(app.shows(followup)).toBe(true);
+
+  function saveTurn(turnId: string, text: string, reply: string) {
+    settled.push({
+      turnId, turnIndex: settled.length, kind: "user_dialog", settled: true, status: "done",
+      user: { id: turnId, text, timestampMs: 2000, images: [] },
+      items: [{ kind: "text", id: turnId + "-reply", text: reply, roundIndex: 0 }],
+      publishedFigures: [], startTimeMs: 2000, assistantTimestampMs: 2100,
+    });
+  }
+  saveTurn(old, first, "Started sleep.");
+  backend.setRunningTurn(firstSession, null);
+  await send("agentic://dialog-turn-completed", old, { success: true });
+  await app.waitFor("Started sleep.");
+  expect(app.shows(followup)).toBe(true);
+
+  backend.setRunningTurn(firstSession, nextId);
+  await send("agentic://dialog-turn-started", nextId, { userInput: followup });
+  await send("agentic://text-chunk", nextId, { roundId: "r2", text: "Polling now." });
+  await app.waitFor("Polling now.");
+  await send("agentic://tool-event", nextId, { roundId: "r2", toolEvent: {
+    event_type: "Started", tool_id: "poll", tool_name: "WriteStdin", params: { session_id: 1, chars: "" },
+  } });
+  await app.waitFor("label:explore-group-explore:tool:poll");
+  expect(app.layout("label:explore-group-explore:tool:poll")!.y > app.layout(followup)!.y).toBe(true);
+  const assertOrder = () => {
+    expect(app.texts().filter(text => text === followup)).toHaveLength(1);
+    expect(app.layout(followup)!.y > app.layout("Started sleep.")!.y).toBe(true);
+    expect(app.layout("Polling now.")!.y > app.layout(followup)!.y).toBe(true);
+  };
+  assertOrder();
+  saveTurn(nextId, followup, "Polling now.");
+  backend.setRunningTurn(firstSession, null);
+  await send("agentic://dialog-turn-completed", nextId, { success: true });
+  await app.waitFor(`label:turn-footer-${nextId}`);
+  assertOrder();
+});
+
+test("refusing a second steering message restores its draft and keeps the accepted bubble", async () => {
+  const backend = createBackend({ configs: { "app.flow_chat.send_during_turn": "immediate" } });
+  const invoke = backend.handlers["openbitfun.invoke"];
+  let submission = 0;
+  let refusedTurnId = "";
+  let refuse!: (reply: unknown) => void;
+  backend.handlers["openbitfun.invoke"] = data => {
+    const call = data as { action?: string; request?: Request };
+    if (call.action !== "submit_user_message") return invoke(data);
+    if (++submission === 1) return {
+      ok: true, value: { outcome: "steered", turnId: "active", queueItemId: call.request?.turnId, steeringId: "a" },
+    };
+    refusedTurnId = call.request?.turnId ?? "";
+    return new Promise(resolve => { refuse = resolve; });
+  };
+  const app = await open("../App.tsx", { ...desktop, host: { handlers: backend.handlers } });
+  await openSession(app, "NSH skeleton");
+  backend.setRunningTurn(firstSession, "active");
+  await showRunning(app, firstSession, "active");
+  await app.waitFor("Steer this session");
+  await app.type("composer", "First follow-up");
+  await app.press("Send");
+  await app.waitFor("First follow-up");
+  await app.type("composer", "Second follow-up");
+  const sending = app.press("Send");
+  await app.waitUntil(() => typeof refuse === "function" && app.texts().includes("Second follow-up"));
+  expect(app.layout("First follow-up")!.y < app.layout("Second follow-up")!.y).toBe(true);
+  refuse({ ok: false, error: "Host refused the second message" });
+  await sending;
+  await app.waitFor("Host refused the second message");
+  expect(app.shows("First follow-up")).toBe(true);
+  expect(composerValue(app)).toBe("Second follow-up");
+  expect(app.shows(`id:user-message-surface-pending-${refusedTurnId}`)).toBe(false);
+});
+
+test("queued items align their leading index and text with the queue header", async () => {
+  const { backend, run } = steeringBackend();
+  const app = await open("../App.tsx", { ...desktop, host: { handlers: backend.handlers } });
+  await openSession(app, "NSH skeleton");
+  run(firstSession, "active-turn");
+  await showRunning(app, firstSession, "active-turn");
+  await queueMessage(app, "Aligned follow-up");
+
+  await app.waitFor("id:queued-panel-leading-icon");
+  await app.waitFor("id:queued-item-index-1");
+  const headerIcon = app.layout("id:queued-panel-leading-icon")!;
+  const itemBadge = app.layout("id:queued-item-index-1")!;
+  const headerTitle = app.layout("label:queued-panel >> text:Queued 1")!;
+  const itemMessage = app.layout("label:queued-panel >> text:Aligned follow-up")!;
+
+  expect(Math.abs((headerIcon.x + headerIcon.width / 2) - (itemBadge.x + itemBadge.width / 2))).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(headerTitle.x - itemMessage.x)).toBeLessThanOrEqual(0.5);
 });

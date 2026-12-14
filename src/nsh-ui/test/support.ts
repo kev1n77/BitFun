@@ -881,6 +881,8 @@ const DEFAULT_CONFIGS: Record<string, unknown> = {
     providers: {
       exa_search_api: { credentialId: "exa-search-api" },
       tavily: { credentialId: "tavily-search-api" },
+      parallel: { credentialId: "parallel-search-api" },
+      octen: { credentialId: "octen-search-api" },
       deepseek: { credentialId: "deepseek-search-api" },
       keenable: { credentialId: "keenable-search-api" },
       openbitfun_search_http: {
@@ -2167,7 +2169,7 @@ export function createBackend(options: BackendOptions = {}): Backend {
         const providers = { ...((document.providers ?? {}) as Record<string, Record<string, unknown>>) };
         if (payload.provider !== undefined) {
           const provider = String(payload.provider);
-          if (!["exa_mcp_free", "exa_search_api", "tavily", "deepseek", "keenable", "openbitfun_search_http"].includes(provider)) {
+          if (!["exa_mcp_free", "exa_search_api", "tavily", "parallel", "octen", "deepseek", "keenable", "openbitfun_search_http"].includes(provider)) {
             throw new Error(`Unknown web search provider '${provider}'`);
           }
           document.provider = provider;
@@ -2997,6 +2999,8 @@ export function createBackend(options: BackendOptions = {}): Backend {
           };
         }
         return { hostEpoch: 1, revision: 1, instances: [] };
+      case "render_session_markdown":
+        return "# Terminal migration\n";
       case "export_session_transcript":
         return {
           sessionId: String(payload.session_id ?? ""),

@@ -1,6 +1,6 @@
 import { expect, open, test } from "nsh/test";
 import { currentLocale, localizeHostError } from "../src/i18n";
-import { createBackend, openSession, type Backend } from "./support";
+import { createBackend, fleetDeviceRow, fleetObpHost, fleetSessionRow, openSession, type Backend } from "./support";
 
 const DESKTOP = { width: 1280, height: 820, platform: "macos" as const };
 const APP = "../App.tsx";
@@ -425,4 +425,236 @@ test("compact agent picker drills down into external agents submenu and backs ou
   await app.press("label:agent-submenu-back");
   await app.waitFor("label:agent-option-Standard");
   expect(app.shows("label:agent-option-acp:claude-code")).toBe(false);
+});
+
+function handoffHost(supported = true) {
+  const seen: Record<string, unknown>[] = [];
+  const submitted: Record<string, unknown>[] = [];
+  const backend = createBackend({
+    agentModes: [...ACP_MODES,
+      { id: "acp:agy", name: "Antigravity CLI", runtimeKind: "acp", clientId: "agy", availability: "ready" },
+      { id: "acp:codex", name: "Codex", runtimeKind: "acp", clientId: "codex", availability: "ready" },
+    ] as never,
+    sessions: [
+      { sessionId: "acp-work", sessionName: "Build a menu", workspaceId: "workspace-1",
+        agentType: "acp:claude-code", messageCount: 4, lastActiveAt: Date.now() },
+      { sessionId: "other", sessionName: "Another task", workspaceId: "workspace-1",
+        agentType: "acp:claude-code", messageCount: 2, lastActiveAt: Date.now() - 100 },
+    ],
+  });
+  const handlers = wrapInvoke(backend, {
+    get_acp_session_options: req => {
+      seen.push(req);
+      return {
+        ...(supported ? { supportsAgentHandoff: true } : {}),
+        availableCommands: [{ name: req.clientId === "codex" ? "compact" : "plan", description: "Agent command" }],
+        currentModelId: "model",
+        availableModels: [{ id: "model", name: "Model for " + req.clientId }],
+        configOptions: [],
+        ...(req.handoffFromClientId ? { handoffRevision: "v1", handoffExcerpts: [
+          { turnId: "t1", question: "Design the menu", answer: "Place it on the left", clientId: "claude-code" },
+          { turnId: "t2", question: "Check the layout", answer: "Fits on mobile", clientId: "agy" },
+        ] } : {}),
+      };
+    },
+    submit_user_message: req => {
+      submitted.push(req);
+      return { outcome: "started", turnId: req.turnId };
+    },
+  });
+  return { backend, handlers, seen, submitted };
+}
+
+async function pickRecipient(app: Awaited<ReturnType<typeof open>>, clientId: string) {
+  await app.press("agent-picker");
+  await app.waitFor("text:Next message");
+  expect(app.shows("label:agent-submenu-external")).toBe(false);
+  await app.press("label:agent-option-acp:" + clientId);
+  await app.waitFor("text:Share 2 turns");
+}
+
+test("choose another ACP inline, preview selected text and submit only IDs without rebinding the session", async () => {
+  const { handlers, backend, seen, submitted } = handoffHost();
+  const app = await open(APP, { ...DESKTOP, host: { handlers } });
+  await openSession(app, "Build a menu");
+  await app.waitFor("Model for claude-code");
+  await app.type("composer", "Implement this");
+  await pickRecipient(app, "codex");
+  await app.waitFor("Model for codex");
+  expect(app.shows("text:Claude Code → Codex")).toBe(true);
+  expect(app.value("composer")).toBe("Implement this");
+  expect(seen.some(req => req.clientId === "codex" && req.handoffFromClientId === "claude-code")).toBe(true);
+  expect(submitted).toHaveLength(0);
+  await app.press("id:acp-handoff-context");
+  await app.waitFor("text:Fits on mobile");
+  await app.press("id:acp-handoff-turn-t1");
+  await app.waitFor("text:Share 1 turn");
+  await app.submit("composer");
+  await app.waitUntil(() => submitted.length === 1);
+  expect(submitted[0]?.sessionId).toBe("acp-work");
+  expect(submitted[0]?.agentType).toBe("acp:codex");
+  expect(submitted[0]?.text).toBe("Implement this");
+  expect(submitted[0]?.displayText).toBe("Implement this");
+  expect(submitted[0]?.userMessageMetadata).toEqual({
+    acpHandoff: { fromClientId: "claude-code", toClientId: "codex", turnIds: ["t2"], revision: "v1" },
+  });
+  expect(seen.every(req => req.observeOnly === true)).toBe(true);
+  expect(backend.calls.some(call => call.action === "update_session_mode")).toBe(false);
+  await app.waitUntil(() => !app.shows("id:acp-handoff-preview"));
+  expect(app.shows("Model for codex")).toBe(true);
+});
+
+test("the proposed ACP stays with a session draft and undo restores the previous model and text", async () => {
+  const { handlers, submitted } = handoffHost();
+  const app = await open(APP, { ...DESKTOP, host: { handlers } });
+  await openSession(app, "Build a menu");
+  await app.waitFor("Model for claude-code");
+  await app.type("composer", "Validate the design");
+  await pickRecipient(app, "agy");
+  await app.press("id:acp-handoff-context");
+  await app.press("id:acp-handoff-all");
+  await app.waitFor("text:No new context");
+  await openSession(app, "Another task");
+  await app.waitUntil(() => !app.shows("id:acp-handoff-preview"));
+  await openSession(app, "Build a menu");
+  await app.waitFor("text:No new context");
+  await app.press("id:acp-handoff-undo");
+  await app.waitFor("Model for claude-code");
+  expect(app.value("composer")).toBe("Validate the design");
+  expect(submitted).toHaveLength(0);
+});
+
+test("compact ACP picker sends a recipient slash command unchanged without history or native dispatch", async () => {
+  const { handlers, backend, submitted } = handoffHost();
+  const app = await open(APP, { width: 390, height: 844, platform: "ios", host: { handlers } });
+  await openSession(app, "Build a menu");
+  await app.waitFor("label:agent-picker");
+  await pickRecipient(app, "codex");
+  await app.type("composer", "/compact");
+  await app.waitFor("text:Command only");
+  await app.submit("composer");
+  await app.waitUntil(() => submitted.length === 1);
+  expect(submitted[0]?.text).toBe("/compact");
+  expect(submitted[0]?.userMessageMetadata).toEqual({
+    acpHandoff: { fromClientId: "claude-code", toClientId: "codex", turnIds: [] },
+  });
+  expect(backend.calls.some(call => call.action === "execute_session_command")).toBe(false);
+});
+
+test("an older host keeps the active ACP and explains why handoff is unavailable", async () => {
+  const { handlers, submitted } = handoffHost(false);
+  const app = await open(APP, { ...DESKTOP, host: { handlers } });
+  await openSession(app, "Build a menu");
+  await app.waitFor("Model for claude-code");
+  await app.press("agent-picker");
+  await app.waitFor("text:Update the host to switch agents in this conversation.");
+  expect(app.shows("id:acp-handoff-preview")).toBe(false);
+  expect(submitted).toHaveLength(0);
+});
+
+test("a rejected handoff keeps the draft, recipient and selected context until the user retries", async () => {
+  const { handlers, submitted } = handoffHost();
+  const invoke = handlers["openbitfun.invoke"]!;
+  let rejected = false;
+  handlers["openbitfun.invoke"] = args => {
+    if (args.action === "submit_user_message" && !rejected) {
+      rejected = true;
+      return { ok: false, error: "The ACP conversation changed. Review the handoff again before sending." };
+    }
+    return invoke(args);
+  };
+  const app = await open(APP, { ...DESKTOP, host: { handlers } });
+  await openSession(app, "Build a menu");
+  await app.waitFor("Model for claude-code");
+  await pickRecipient(app, "agy");
+  await app.press("id:acp-handoff-context");
+  await app.press("id:acp-handoff-turn-t2");
+  await app.type("composer", "Plan the work");
+  await app.submit("composer");
+  await app.waitUntil(() => rejected && app.value("composer") === "Plan the work");
+  expect(app.shows("text:Share 1 turn")).toBe(true);
+  await app.press("id:acp-handoff-undo");
+  await app.waitFor("Model for claude-code");
+  await app.submit("composer");
+  await app.waitUntil(() => submitted.length === 1);
+  expect(submitted[0]?.agentType).toBe("acp:claude-code");
+  expect(submitted[0]?.userMessageMetadata).toBeUndefined();
+});
+
+test("handoff in the right split pane leaves the left composer intact", async () => {
+  const { handlers, submitted } = handoffHost();
+  const app = await open(APP, { ...DESKTOP, width: 1500, host: { handlers } });
+  await openSession(app, "Build a menu");
+  await app.waitFor("Model for claude-code");
+  await app.type("composer", "Stay here");
+  await app.press("id:session-split-toggle");
+  await app.waitFor("label:secondary-agent-picker");
+  await app.press("secondary-agent-picker");
+  await app.waitFor("text:Next message");
+  await app.press("label:agent-option-acp:agy");
+  await app.waitFor("text:Share 2 turns");
+  await app.type("secondary-composer", "Plan it");
+  await app.submit("secondary-composer");
+  await app.waitUntil(() => submitted.length === 1);
+  expect(submitted[0]?.sessionId).toBe("other");
+  expect(submitted[0]?.agentType).toBe("acp:agy");
+  expect(app.value("composer")).toBe("Stay here");
+  expect(app.shows("label:agent-picker >> text:Claude Code")).toBe(true);
+});
+
+test("an OBP controller previews and submits to the session owner, including on SSH workspaces", async () => {
+  const { backend, handlers, submitted } = handoffHost();
+  Object.assign(backend.handlers, handlers);
+  const host = fleetObpHost(backend, {
+    fleet: { protocol: 1, cursorState: {}, deviceId: "entry" },
+    navigator: { revision: 1, full: true, removedDeviceIds: [], devices: [
+      fleetDeviceRow("entry", "Controller", [], { isClientDevice: true }),
+      fleetDeviceRow("owner", "Developer host", [{
+        workspaceId: "workspace-1", name: "Project", rootPath: "/home/dev/project", kind: "ssh",
+        sessions: [{ ...fleetSessionRow("owner", "workspace-1", "acp-work", "Build a menu"), agentType: "acp:claude-code" }],
+      }]),
+    ] },
+  });
+  const app = await open("./fixtures/obpApp.tsx", { ...DESKTOP, platform: "web", host: { handlers: host.handlers } });
+  await app.press("id:sidebar-session-acp-work");
+  await app.waitFor("Model for claude-code");
+  await pickRecipient(app, "codex");
+  await app.type("composer", "Implement it");
+  await app.submit("composer");
+  await app.waitUntil(() => submitted.length === 1);
+  expect(submitted[0]?.workspaceId).toBe("workspace-1");
+  const requests = host.fleetCalls.filter(call =>
+    call.command === "get_acp_session_options" || call.command === "submit_user_message");
+  expect(requests.some(call => call.command === "submit_user_message")).toBe(true);
+  expect(requests.every(call => call.target === "owner")).toBe(true);
+  expect(host.pageHostCalls).toHaveLength(0);
+});
+
+test("a host downgrade after preview blocks recipient model writes and submission", async () => {
+  const { handlers, submitted } = handoffHost();
+  const invoke = handlers["openbitfun.invoke"]!;
+  let downgraded = false;
+  let writes = 0;
+  handlers["openbitfun.invoke"] = args => {
+    if (downgraded && args.action === "get_acp_session_options") {
+      return { ok: true, value: { availableModels: [], configOptions: [] } };
+    }
+    if (args.action === "set_acp_session_model") writes++;
+    return invoke(args);
+  };
+  const app = await open(APP, { ...DESKTOP, host: { handlers } });
+  await openSession(app, "Build a menu");
+  await app.waitFor("Model for claude-code");
+  await pickRecipient(app, "codex");
+  downgraded = true;
+  await app.press("bot-capsule-trigger");
+  await app.waitFor("label:acp-model-option-model");
+  await app.press("acp-model-option-model");
+  await app.waitFor("text:Update the host to switch agents in this conversation.");
+  expect(writes).toBe(0);
+  await app.keyboard.press("escape");
+  await app.type("composer", "Do the work");
+  await app.submit("composer");
+  await app.waitUntil(() => app.value("composer") === "Do the work" && app.shows("id:acp-handoff-preview"));
+  expect(submitted).toHaveLength(0);
 });

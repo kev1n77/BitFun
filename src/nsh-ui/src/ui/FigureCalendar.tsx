@@ -39,16 +39,6 @@ function eventLabel(event: FigureEvent) {
   return `${event.title} · ${event.start}–${event.end}`;
 }
 
-function stripeColor(event: FigureEvent) {
-  switch (event.tone) {
-    case "green": return palette().success;
-    case "red": return palette().danger;
-    case "orange":
-    case "yellow": return palette().warning;
-    default: return figurePaint().accent;
-  }
-}
-
 export function FigureCalendar(props: { figure: FigureWidget<"calendar">; showCaption: boolean }) {
   const { state: selection, failed: saveFailed, update } = createFigureWidgetReader(props.figure.readerKey, props.figure.initial);
 
@@ -130,12 +120,10 @@ export function FigureCalendar(props: { figure: FigureWidget<"calendar">; showCa
               }}>
                 <If when={timed() && day().key === data().date ? timeNow() : undefined}>
                   {now => (
-                    <View style={{
-                      position: "absolute", top: `${percent(minutes(now()))}%`, left: 0, right: 0,
-                      borderTopWidth: 1, borderColor: figurePaint().info, pointerEvents: "none",
-                    }}>
-                      <Text style={textStyle("micro")}>{tr("chat.figures.widget.now")} {now()}</Text>
-                    </View>
+                    <Text style={{
+                      ...textStyle("micro"), position: "absolute", top: `${percent(minutes(now()))}%`,
+                      left: 0, pointerEvents: "none",
+                    }}>{tr("chat.figures.widget.now")} {now()}</Text>
                   )}
                 </If>
                 <Each of={day().items} key={item => item.index}>
@@ -158,8 +146,6 @@ export function FigureCalendar(props: { figure: FigureWidget<"calendar">; showCa
                           minHeight: EVENT_MIN_HEIGHT, paddingHorizontal: space.sm, paddingVertical: space.xs,
                           flexShrink: 0, alignItems: "stretch", justifyContent: "center", overflow: "hidden",
                           borderWidth: 1, borderColor: pressed() ? figurePaint().accent : palette().border,
-                          borderLeftWidth: timed() ? space.xs : 1,
-                          borderLeftColor: timed() ? stripeColor(item().event) : pressed() ? figurePaint().accent : palette().border,
                           borderRadius: radii.sm, backgroundColor: figurePaint().canvas, cursor: "pointer",
                         }}>
                         <Text style={{

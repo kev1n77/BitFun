@@ -120,7 +120,7 @@ impl PointerMap {
             .map(Self::full_window)
             .map_err(OpenBitFunError::tool)
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     pub(super) fn image_delta_to_global(&self, dx: i32, dy: i32) -> OpenBitFunResult<(f64, f64)> {
         Ok(self.geometry.image_delta_to_global(dx, dy))
     }
@@ -137,7 +137,7 @@ impl PointerMap {
     pub(super) fn at_window_bounds(self, bounds: [f64; 4]) -> OpenBitFunResult<Self> {
         if bounds[2..] != self.window_size {
             return Err(OpenBitFunError::tool(
-                "[STALE_CAPTURE] Target resized; observe again before coordinate input",
+                "[STALE_CAPTURE] Target resized. Observe the authorized window again before sending input.",
             ));
         }
         let region = self.geometry.bounds();
@@ -348,13 +348,13 @@ impl NativeComputerUseHost {
         Ok(shot)
     }
 
-    /// Capture the foreground window on Windows, build a [`ComputerScreenshot`]
+    /// Capture the bound window on Windows, build a [`ComputerScreenshot`]
     /// whose image pixels map 1:1 to the window's screen rectangle, and register
     /// the resulting [`PointerMap`] under both `pid` and the screenshot id so
     /// follow-up `ClickTarget::ImageXy` / `ImageGrid` calls resolve image pixels
     /// back to the right screen coordinates.
     ///
-    /// `hwnd_raw` is the foreground window handle the AX snapshot was taken from
+    /// `hwnd_raw` is the exact window handle the AX snapshot was taken from
     /// (so the screenshot and the tree describe the same window). The capture is
     /// the window's own WGC pixels, with authoritative physical frame bounds.
     #[cfg(target_os = "windows")]
@@ -666,7 +666,9 @@ impl NativeComputerUseHost {
             shot.image_global_bounds = None;
         }
         if update_navigation && shot.image_global_bounds.is_none() {
-            self.state_for_scope(&scope)?.observations.clear_images();
+            let mut state = self.state_for_scope(&scope)?;
+            state.observations.clear_images();
+            state.input_readiness = super::InputReadiness::NeedsObservation;
         }
         if update_navigation && shot.image_global_bounds.is_some() {
             let map = PointerMap::from_screenshot(&shot)?;
@@ -884,10 +886,8 @@ impl NativeComputerUseHost {
 
 #[cfg(test)]
 mod window_projection_tests {
-    #[cfg(target_os = "macos")]
     use super::NativeComputerUseHost;
     use super::{bound_window_identity, CaptureGeometry, PointerMap};
-    #[cfg(target_os = "macos")]
     use openbitfun_agent_tools::computer_use_host::ComputerUseHost;
 
     #[test]
@@ -929,7 +929,65 @@ mod window_projection_tests {
         )
     }
 
-    #[cfg(target_os = "macos")]
+    #[test]
+    fn observed_primary_click_allows_one_enter_but_no_second_click() {
+        use super::super::InputReadiness;
+        let host = NativeComputerUseHost::new();
+        host.state
+            .lock()
+            .unwrap()
+            .transition_after_screenshot("field".into(), capture_map());
+        // click_target moves to the resolved target before its authoritative press.
+        host.computer_use_after_pointer_mutation();
+        assert!(!host.state.lock().unwrap().input_readiness.enter_ready());
+        host.record_native_click("left");
+        assert!(host.computer_use_guard_click_allowed().is_err());
+        let mut state = host.state.lock().unwrap();
+        assert!(state.input_readiness.enter_ready());
+        assert!(state.pending_verify_screenshot);
+        assert_eq!(
+            state.take_enter_readiness(),
+            InputReadiness::AfterPrimaryClick
+        );
+        assert_eq!(
+            state.take_enter_readiness(),
+            InputReadiness::NeedsObservation
+        );
+    }
+
+    #[test]
+    fn click_does_not_enable_enter_without_geometry_or_after_a_target_change() {
+        use openbitfun_agent_tools::computer_use_control::ObservationScope;
+        let host = NativeComputerUseHost::new();
+        let mut scope = ObservationScope {
+            generation: 1,
+            target_revision: 1,
+            target: Some("pid:12/window:34".into()),
+        };
+        host.state.lock().unwrap().synchronize(&scope);
+        host.record_native_click("left");
+        assert!(!host.state.lock().unwrap().input_readiness.enter_ready());
+        host.state
+            .lock()
+            .unwrap()
+            .transition_after_screenshot("field".into(), capture_map());
+        host.record_native_click("right");
+        assert!(!host.state.lock().unwrap().input_readiness.enter_ready());
+        host.record_native_click("left");
+        host.state.lock().unwrap().forget_click_focus();
+        assert!(!host.state.lock().unwrap().input_readiness.enter_ready());
+        host.record_native_click("left");
+        host.computer_use_after_pointer_mutation();
+        assert!(!host.state.lock().unwrap().input_readiness.enter_ready());
+        host.record_native_click("left");
+        scope.target_revision += 1;
+        let mut state = host.state.lock().unwrap();
+        state.synchronize(&scope);
+        assert!(!state.input_readiness.enter_ready());
+        assert!(state.observations.latest_image().is_none());
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     #[test]
     fn relative_movement_after_capture_uses_geometry_without_ocr_navigation_gate() {
         let host = NativeComputerUseHost::new();

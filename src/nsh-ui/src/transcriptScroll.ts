@@ -24,7 +24,7 @@
 // 6. Coarse signals only & constant work per scroll frame.
 
 import { platform, signal, type Point, type ScrollEvent, type Signal, type WheelEvent } from "nsh";
-import { isHeadlessMotionSync } from "./ui/motion";
+import { isHeadlessMotionSync, motionReduced } from "./ui/motion";
 
 /**
  * Points one mouse-wheel line scrolls a conversation (`wheelLineHeight`), set to
@@ -165,6 +165,15 @@ const DOWNWARD_WHEEL_INTENT_MS = 400;
 const JUMP_SETTLE_DELAY_MS = 180;
 /** Bounded follow-up passes when `jumpToEnd({ animated: true })` crosses unmeasured virtualized cells. */
 const JUMP_SETTLE_MAX_PASSES = 5;
+
+/**
+ * Only animate if the destination viewport overlaps the current one. Flying
+ * through unmounted history can re-anchor cells mid-flight, which looks like
+ * an upward gesture to the follow controller.
+ */
+export function canAnimateTranscriptScroll(distance: number, viewportHeight: number): boolean {
+  return Math.abs(distance) < viewportHeight && !motionReduced();
+}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
@@ -637,6 +646,7 @@ export function createTranscriptScrollController(
     const prevViewportHeight = lastViewportHeight;
     const prevDistFromEnd = prevObserved ? Math.max(0, prevRawMax - prevClampedY) : distFromEnd;
     const maxShrink = prevObserved ? Math.max(0, prevRawMax - rawMax) : 0;
+    const resized = prevObserved && Math.abs(viewportHeight - prevViewportHeight) > 1;
 
     hasObservedScroll = true;
     lastClampedY = clampedY;
@@ -673,6 +683,15 @@ export function createTranscriptScrollController(
     }
 
     if (following() && movedUp) {
+      // A preview can resize the viewport just as NSH re-anchors a settled
+      // tool row. Its offset may drop even if another new row grew the list.
+      // Wheel intent already detached in handleWheel. Never override a drag,
+      // momentum, a reader away from the tail, or a normal keyboard scroll.
+      if (resized && prevDistFromEnd <= 4 && !userDragging && !inMomentum) {
+        highWaterY = clampedY;
+        if (distFromEnd > 4) scheduleFollowEnd();
+        return;
+      }
       // Detach immediately even if the user is still inside the bottom band.
       detachWithWheelGrace();
       wasNearStartWhileDetached = nearStartNow;
@@ -698,7 +717,7 @@ export function createTranscriptScrollController(
         !userDragging &&
         prevObserved &&
         distFromEnd > 4 &&
-        (rawMax > prevRawMax + 2 || Math.abs(viewportHeight - prevViewportHeight) > 1)
+        (rawMax > prevRawMax + 2 || resized)
       ) {
         // Content expanded (for example, viewport resize re-wrapped markdown or
         // bottom cells measured taller) while following tail: stay pinned at end.
@@ -770,7 +789,10 @@ export function createTranscriptScrollController(
     cancelFollowFrame();
     cancelJumpSettle();
     if (following()) following.set(false);
-    target.scrollToOffset?.({ offset: lastClampedY + deltaPoints, animated: true });
+    target.scrollToOffset?.({
+      offset: lastClampedY + deltaPoints,
+      animated: canAnimateTranscriptScroll(deltaPoints, lastViewportHeight),
+    });
   };
 
   const notifyPrepended = () => {
@@ -801,7 +823,8 @@ export function createTranscriptScrollController(
     following.set(true);
     highWaterY = lastClampedY;
     if (!target) return;
-    const animated = Boolean(jumpOptions?.animated) && !isHeadlessMotionSync();
+    const animated = Boolean(jumpOptions?.animated) && !isHeadlessMotionSync() &&
+      canAnimateTranscriptScroll(lastRawMax - lastClampedY, lastViewportHeight);
     target.scrollToEnd({ animated });
     if (!animated) {
       scheduleFollowEnd();

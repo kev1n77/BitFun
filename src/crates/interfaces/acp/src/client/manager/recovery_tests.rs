@@ -14,6 +14,8 @@ use openbitfun_core::agentic::persistence::PersistenceManager;
 use openbitfun_core::service::session::{SessionStorageLayout, TurnStatus};
 use openbitfun_core::service::{config::ConfigManagerSettings, session::SessionMetadata};
 
+mod handoff;
+
 const CHAT: &str = "acp_chat";
 
 struct TestSession {
@@ -103,9 +105,14 @@ impl TestSession {
     }
 
     async fn connect(&self, capabilities: Option<AgentCapabilities>) -> Harness {
+        self.connect_as("opencode", capabilities).await
+    }
+
+    async fn connect_as(&self, id: &str, capabilities: Option<AgentCapabilities>) -> Harness {
         let agent = Harness::new().await;
-        let key = session_client_connection_id("opencode", CHAT);
-        let client = test_client_connection(&key);
+        let key = session_client_connection_id(id, CHAT);
+        let mut client = test_client_connection(&key);
+        Arc::get_mut(&mut client).unwrap().client_id = id.to_owned();
         *client.connection.write().await = Some(agent.active.connection());
         *client.agent_capabilities.write().await = Some(capabilities.unwrap_or_else(|| {
             AgentCapabilities::new()

@@ -206,20 +206,20 @@ test("BTW shares model config side panel, composer controls, and aligned pane fo
   await app.press("Send");
   await app.waitFor("id:side-question-pane");
 
-  // Equal 50/50 split widths and aligned active focus indicator on BTW pane.
+  // Equal split widths, aligned headers, and selected state on the focused pane.
   const primaryBox = app.layout("id:primary-session-pane")!;
   const btwBox = app.layout("id:side-question-pane")!;
   expect(Math.abs(primaryBox.width - btwBox.width)).toBeLessThanOrEqual(2);
-  expect(app.shows("id:btw-pane-active-indicator")).toBe(true);
-  expect(app.shows("id:primary-pane-active-indicator")).toBe(false);
   const primaryHeader = app.layout("id:session-header")!;
-  const btwIndicator = app.layout("id:btw-pane-active-indicator")!;
-  expect(Math.abs((btwIndicator.y + btwIndicator.height) - (primaryHeader.y + primaryHeader.height))).toBeLessThanOrEqual(1);
+  const btwHeader = app.layout("id:side-question-header")!;
+  expect(Math.abs((btwHeader.y + btwHeader.height) - (primaryHeader.y + primaryHeader.height))).toBeLessThanOrEqual(1);
+  await app.waitUntil(() => app.accessibility("btw-pane-focus")?.selected === true);
+  expect(app.accessibility("primary-pane-focus")?.selected).toBe(false);
   await app.press("primary-pane-focus");
-  await app.waitFor("id:primary-pane-active-indicator");
-  expect(app.shows("id:btw-pane-active-indicator")).toBe(false);
+  await app.waitUntil(() => app.accessibility("primary-pane-focus")?.selected === true);
+  expect(app.accessibility("btw-pane-focus")?.selected).toBe(false);
   await app.press("btw-pane-focus");
-  await app.waitFor("id:btw-pane-active-indicator");
+  await app.waitUntil(() => app.accessibility("btw-pane-focus")?.selected === true);
 
   // Unified composer controls: agent badge, model capsule, permission shield, and + menu parity.
   expect(app.shows("btw-agent-picker")).toBe(true);
@@ -250,10 +250,11 @@ test("BTW shares model config side panel, composer controls, and aligned pane fo
   expect(app.shows("context-option-256000")).toBe(true);
   await app.press("reasoning-option-low");
   await app.press("context-option-256000");
-  await app.press("model-config-close");
+  await app.keyboard.press("escape");
   await app.waitFor("id:model-config-side-panel", { state: "gone" });
   expect(modelWrites).toHaveLength(0);
-  expect(app.shows("label:btw-bot-capsule-trigger >> text:Low · 256K")).toBe(true);
+  expect(app.shows("label:btw-bot-capsule-trigger >> text:Low")).toBe(true);
+  expect(app.shows("label:btw-bot-capsule-trigger >> text:256K")).toBe(false);
 
   await app.type("side-question-input", "Check the config panel");
   await app.press("side-question-ask");

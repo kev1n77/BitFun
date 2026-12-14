@@ -175,25 +175,40 @@ impl SessionManager {
                 factory.get_client_resolved(model_id).await
             }
             crate::service::config::types::TaskModelSelection::Inherit => {
-                let (model_id, fingerprint) = match admitted {
-                    Some((id, fingerprint)) => (id.to_owned(), fingerprint.to_owned()),
-                    None => {
-                        self.resolve_session_model_binding(
-                            session,
-                            ai_config,
-                            None,
-                            None,
-                            ImageInputRequirement::None,
-                        )
-                        .await?
-                    }
-                };
-                factory
-                    .get_client_by_approved_binding(&model_id, &fingerprint)
-                    .await
+                return self
+                    .session_title_main_client(session, ai_config, admitted, factory)
+                    .await;
             }
         }
         .map_err(|e| OpenBitFunError::AIClient(format!("Failed to get AI client: {}", e)))
+    }
+
+    pub(super) async fn session_title_main_client(
+        &self,
+        session: &Session,
+        ai_config: &AIConfig,
+        admitted: Option<(&str, &str)>,
+        factory: &crate::infrastructure::ai::AIClientFactory,
+    ) -> OpenBitFunResult<Arc<crate::infrastructure::ai::AIClient>> {
+        let (model_id, fingerprint) = match admitted {
+            Some((id, fingerprint)) => (id.to_owned(), fingerprint.to_owned()),
+            None => {
+                self.resolve_session_model_binding(
+                    session,
+                    ai_config,
+                    None,
+                    None,
+                    ImageInputRequirement::None,
+                )
+                .await?
+            }
+        };
+        factory
+            .get_client_by_approved_binding(&model_id, &fingerprint)
+            .await
+            .map_err(|e| {
+                OpenBitFunError::AIClient(format!("Failed to get session title model: {e}"))
+            })
     }
 
     /// Resolve a concrete attempt using the session owner's catalog and pool router.

@@ -8,16 +8,16 @@
 // user's stored `app.flow_chat.file_link_open_behavior` preference, and runs
 // the returned UI or external-open action without duplicating policy rules.
 
-import { getConfig } from "./api";
+import { getConfig, revealInExplorer } from "./api";
 import { invokeCommand } from "./bridge";
 import { pdfPreviewSupported } from "./fileStore";
 import { fleetDeviceById } from "./fleetStore";
-import { basename } from "./format";
+import { basename, formatBytes } from "./format";
 import { isCommandUnavailable } from "./hostCommands";
 import { localizeHostError, tr } from "./i18n";
 import { isDesktopLocalShell, isDeviceOnThisMachine } from "./shared/deviceScope";
 import { errorMessageOf } from "./shared/errorUtils";
-import { openInAuxPane } from "./state";
+import { activeWorkspaceKey, openInAuxPane, secondarySessionDevice, secondaryWorkspaceId } from "./state";
 import { pushToast } from "./ui/overlays";
 
 export const FILE_LINK_OPEN_BEHAVIOR_CONFIG_PATH = "app.flow_chat.file_link_open_behavior";
@@ -75,12 +75,13 @@ export interface OpenFileExternallyOptions {
   workspaceId?: string | null;
   deviceId?: string | null;
   isRemoteWorkspace?: boolean;
-  /** Optional decision reason so safety-limit or missing-viewer fallbacks surface an explicit notice. */
+  /** Only automatic handoffs need an explanation. */
   reason?: FileOpenReason;
 }
 
 export interface OpenSessionFileLinkOptions extends OpenFileExternallyOptions {
   pane?: 0 | 1;
+  line?: number;
 }
 
 export function clientLocalityForDevice(deviceId?: string | null): FileOpenClientLocality {
@@ -142,32 +143,48 @@ function pushUnsupportedToast(
   }
 }
 
-/**
- * Opens a workspace or local file using the operating system's default
- * application. Explicitly rejects remote workspaces, fleet peers, and
- * non-desktop clients without local fallback; degrades visibly if default-app
- * launch fails.
- */
-export async function openFileExternally(options: OpenFileExternallyOptions): Promise<boolean> {
-  const name = displayNameOf(options.path);
-  if (options.isRemoteWorkspace) {
-    pushToast(tr("files.openExternalRemoteWorkspace", { name }), "warning");
-    return false;
-  }
-  const locality = clientLocalityForDevice(options.deviceId);
-  if (locality === "no_local_shell") {
-    pushToast(tr("files.openExternalNoLocalShell", { name }), "warning");
-    return false;
-  }
-  if (locality === "remote_device") {
-    pushToast(
-      tr("files.openExternalRemoteDevice", { name, device: deviceLabelOf(options.deviceId) }),
-      "warning",
-    );
-    return false;
-  }
+type FileLocation = Pick<OpenFileExternallyOptions, "isRemoteWorkspace" | "deviceId">;
 
-  const route = options.deviceId ? { target: options.deviceId } : undefined;
+function localActionUnavailable(location: FileLocation): FileOpenReason | undefined {
+  if (location.isRemoteWorkspace) return "remote_workspace_external_unavailable";
+  const locality = clientLocalityForDevice(location.deviceId);
+  if (locality === "no_local_shell") return "client_no_local_shell";
+  if (locality === "remote_device") return "remote_device_external_unavailable";
+  return undefined;
+}
+
+export function canUseLocalFileActions(location: FileLocation): boolean {
+  return !localActionUnavailable(location);
+}
+
+function checkLocalFileAction(options: OpenFileExternallyOptions): boolean {
+  const reason = localActionUnavailable(options);
+  if (!reason) return true;
+  pushUnsupportedToast(options.path, reason, options.deviceId);
+  return false;
+}
+
+/** Reveal selects a file without executing it. Unlike default-app launch, this
+ * command is routed by workspace, so keep the originating device explicit. */
+export async function revealFileInManager(options: OpenFileExternallyOptions): Promise<boolean> {
+  if (!checkLocalFileAction(options)) return false;
+  try {
+    await revealInExplorer(options.path, options.workspaceId ?? undefined,
+      options.deviceId ? { target: options.deviceId } : undefined);
+    return true;
+  } catch (error) {
+    pushToast(tr("files.revealFailed", {
+      name: displayNameOf(options.path),
+      error: localizeHostError(errorMessageOf(error)),
+    }), "error");
+    return false;
+  }
+}
+
+/** Explicitly opening a local file with the system default application. */
+export async function openFileExternally(options: OpenFileExternallyOptions): Promise<boolean> {
+  if (!checkLocalFileAction(options)) return false;
+  const name = displayNameOf(options.path);
   const payload = {
     path: options.path,
     ...(options.workspaceId ? { workspaceId: options.workspaceId } : {}),
@@ -182,9 +199,11 @@ export async function openFileExternally(options: OpenFileExternallyOptions): Pr
       pushToast(tr("files.openExternalRevealedFallback", { name }), "warning");
       return true;
     }
-    if (options.reason === "exceeds_inline_safety_limit") {
-      pushToast(tr("files.openExternalSafetyLimitFallback", { name }), "warning");
-    } else if (options.reason === "inline_preview_unavailable") {
+    if (reply?.outcome !== "opened_external") {
+      pushToast(tr("files.openExternalUnconfirmed", { name }), "warning");
+      return false;
+    }
+    if (options.reason === "inline_preview_unavailable") {
       pushToast(tr("files.openExternalPreviewUnavailableFallback", { name }), "info");
     } else {
       pushToast(tr("files.openedInExternalApp", { name }), "info");
@@ -194,20 +213,9 @@ export async function openFileExternally(options: OpenFileExternallyOptions): Pr
     if (isCommandUnavailable(error, "open_file_in_external_app")) {
       // Older 2.0 desktop backend without `open_file_in_external_app`: try
       // revealing in the OS file manager and surface an explicit notice.
-      try {
-        await invokeCommand<unknown>("reveal_in_explorer", payload, route);
-        pushToast(tr("files.openExternalRevealedFallback", { name }), "warning");
-        return true;
-      } catch (revealError) {
-        pushToast(
-          tr("files.openExternalFailed", {
-            name,
-            error: localizeHostError(errorMessageOf(revealError)),
-          }),
-          "error",
-        );
-        return false;
-      }
+      if (!await revealFileInManager(options)) return false;
+      pushToast(tr("files.openExternalRevealedFallback", { name }), "warning");
+      return true;
     }
     pushToast(
       tr("files.openExternalFailed", {
@@ -218,6 +226,17 @@ export async function openFileExternally(options: OpenFileExternallyOptions): Pr
     );
     return false;
   }
+}
+
+function previewSessionFile(options: OpenSessionFileLinkOptions): void {
+  // A delayed decision must not send a path to a different workspace after a
+  // split closes or the reader switches sessions.
+  const owner = options.pane === 1
+    ? { workspaceId: secondaryWorkspaceId(), deviceId: secondarySessionDevice() }
+    : activeWorkspaceKey();
+  if ((options.workspaceId && owner?.workspaceId !== options.workspaceId) ||
+      (options.deviceId && owner?.deviceId !== options.deviceId)) return;
+  openInAuxPane("files", options.path, options.pane, options.line);
 }
 
 /**
@@ -253,7 +272,7 @@ export async function openSessionFileLink(options: OpenSessionFileLinkOptions): 
     if (isCommandUnavailable(error, "resolve_file_open_action")) {
       // Older 2.0 backend without `resolve_file_open_action`: fall back to the
       // existing Files pane path (which still checks file size before reading).
-      openInAuxPane("files", options.path, options.pane);
+      previewSessionFile(options);
       return;
     }
     pushToast(
@@ -267,18 +286,32 @@ export async function openSessionFileLink(options: OpenSessionFileLinkOptions): 
   }
 
   if (decision.action === "inline_preview") {
-    openInAuxPane("files", options.path, options.pane);
+    previewSessionFile(options);
     return;
   }
 
   if (decision.action === "open_external") {
-    await openFileExternally({
-      path: options.path,
-      workspaceId: options.workspaceId,
-      deviceId: options.deviceId,
-      isRemoteWorkspace: decision.isRemoteWorkspace ?? options.isRemoteWorkspace,
+    const target = {
+      ...options,
+      isRemoteWorkspace: options.isRemoteWorkspace || decision.isRemoteWorkspace,
       reason: decision.reason,
-    });
+    };
+    // The owner decides what the preview can handle. Only the delivery of
+    // these reasons differs from a normal request to launch a default app.
+    switch (decision.reason) {
+      case "exceeds_inline_size_limit":
+      case "exceeds_inline_safety_limit":
+      case "format_not_previewable_inline": {
+        if (!await revealFileInManager(target)) return;
+        const name = displayNameOf(options.path);
+        pushToast(decision.reason !== "format_not_previewable_inline" && decision.sizeBytes != null
+          ? tr("files.revealedLargeFile", { name, size: formatBytes(decision.sizeBytes) })
+          : tr("files.revealedNoPreview", { name }), "info");
+        return;
+      }
+      default:
+        await openFileExternally(target);
+    }
     return;
   }
 

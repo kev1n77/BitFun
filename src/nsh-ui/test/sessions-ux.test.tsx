@@ -139,6 +139,10 @@ for (const { name, root, input, resolved, expected } of [
     const app = await open("../App.tsx", { ...DESKTOP, platform: "windows", host: { handlers: backend.handlers } });
     await openSession(app, "NSH skeleton");
     await app.press("label:explore-group-explore:tool:view-image");
+    await app.rightClick("open-tool-file-view_image");
+    await app.chooseMenuItem("Reveal in file manager");
+    await app.waitUntil(() => backend.reveals.length === 1);
+    expect(backend.reveals).toEqual([expected]);
     await app.press("open-tool-file-view_image");
     await app.waitUntil(() => backend.calls.some(call => call.action === "get_file_metadata"));
     expect(backend.calls.find(call => call.action === "get_file_metadata")?.request)
@@ -160,6 +164,10 @@ test("tool file preview opens a glob match relative to the search directory", as
   await openSession(app, "NSH skeleton");
   await app.press("label:explore-group-explore:tool:glob-call");
   await app.press("tool-card-Glob");
+  await app.rightClick(name);
+  await app.chooseMenuItem("Reveal in file manager");
+  await app.waitUntil(() => backend.reveals.length === 1);
+  expect(backend.reveals).toEqual([full]);
   await app.press(name);
   await app.waitFor("image-viewer-toolbar");
   expect(backend.calls.find(call => call.action === "read_file_content")?.request)
@@ -195,11 +203,7 @@ test("tool file preview fetches a shortened result path before opening it", asyn
     .toMatchObject({ workspaceId: "workspace-1", path: full });
 });
 
-test("tool file preview in a split session reads a relative POSIX filename on its fleet device", async () => {
-  const input = "docs/找茬记录/a\\b#1%20.png";
-  const path = `/srv/repo/${input}`;
-  const backend = createBackend({ fileContent: { [path]: previewPng } });
-  withCustomTurns(backend, { "s-b1": [imageToolTurn(input)] });
+async function openSplitWithRemoteSession(backend: ReturnType<typeof createBackend>) {
   const host = fleetObpHost(backend, {
     fleet: { protocol: 1, cursorState: {}, deviceId: "dev-a" },
     navigator: { revision: 1, full: true, removedDeviceIds: [], totals: { running: 0, waiting: 0, unread: 0 }, devices: [
@@ -214,6 +218,40 @@ test("tool file preview in a split session reads a relative POSIX filename on it
   await app.press("id:session-split-toggle");
   await app.waitFor("id:secondary-session-pane");
   await app.press("id:sidebar-session-s-b1");
+  return { app, host };
+}
+
+test("an oversized media link uses the split session owner for both metadata and fallback", async () => {
+  const backend = createBackend();
+  const path = "/srv/repo/clips/demo.mp4";
+  withCustomTurns(backend, { "s-b1": [{
+    id: "media", userMessage: { content: "Show the video" },
+    modelRounds: [{ assistantMessage: { content: '<video src="clips/demo.mp4"></video>' } }],
+  }] });
+  const invoke = backend.handlers["openbitfun.invoke"];
+  backend.handlers["openbitfun.invoke"] = data => {
+    const { action } = data as { action: string };
+    if (action === "get_file_metadata") return { ok: true, value: { size: 100 * 1024 * 1024 } };
+    if (action === "resolve_file_open_action") {
+      return { ok: true, value: { action: "unsupported", category: "media", reason: "remote_workspace_external_unavailable" } };
+    }
+    return invoke(data);
+  };
+  const { app, host } = await openSplitWithRemoteSession(backend);
+  await app.press("id:secondary-session-pane >> label:doc-video-open");
+  await app.waitUntil(() => host.fleetCalls.some(c => c.command === "resolve_file_open_action"));
+  const calls = host.fleetCalls.filter(c => ["get_file_metadata", "resolve_file_open_action", "read_file_content"].includes(c.command));
+  expect(calls.map(c => [c.command, c.target])).toEqual([["get_file_metadata", "dev-b"], ["resolve_file_open_action", "dev-b"]]);
+  for (const call of calls) expect(call.args.request).toMatchObject({ workspaceId: "ws-b", path });
+  expect(backend.reveals).toEqual([]);
+});
+
+test("tool file preview in a split session reads a relative POSIX filename on its fleet device", async () => {
+  const input = "docs/找茬记录/a\\b#1%20.png";
+  const path = `/srv/repo/${input}`;
+  const backend = createBackend({ fileContent: { [path]: previewPng } });
+  withCustomTurns(backend, { "s-b1": [imageToolTurn(input)] });
+  const { app, host } = await openSplitWithRemoteSession(backend);
   await app.press("id:secondary-session-pane >> label:explore-group-explore:tool:view-image");
   await app.press("id:secondary-session-pane >> label:open-tool-file-view_image");
   await app.waitFor("image-viewer-toolbar");
@@ -987,7 +1025,7 @@ test("the permission pill writes the session's mode", async () => {
     workspaceId: "workspace-1",
   });
   await app.waitFor("permission-mode-warning");
-  expect(app.shows("id:permission-mode-icon-unlock")).toBe(true);
+  expect(app.shows("id:permission-mode-icon-shield-alert")).toBe(true);
 
   // Toggling the warning button opens and closes right-aligned over itself, and switching across auto / ask updates the icon.
   await app.press("permission-mode-warning");
@@ -999,7 +1037,7 @@ test("the permission pill writes the session's mode", async () => {
   await app.waitFor("label:permission-mode-popover-end");
   await app.press("permission-mode-auto");
   await app.waitFor("permission-mode-pill");
-  expect(app.shows("id:permission-mode-icon-sparkles")).toBe(true);
+  expect(app.shows("id:permission-mode-icon-shield-check")).toBe(true);
 
   await app.press("permission-mode-pill");
   await app.waitFor("label:permission-mode-popover-end");
@@ -1032,6 +1070,12 @@ test("a user message rolls back without resending", async () => {
   await app.press("id:message-actions-turn-2");
   await app.press("Rollback to before this turn");
   await app.waitFor("Rollback to before turn 2?");
+  const dialogTitle = app.layout("text:Rollback to before turn 2?")!;
+  const confirmButton = app.layout("id:message-history-confirm")!;
+  expect(dialogTitle.x).toBeGreaterThan(400);
+  expect(dialogTitle.y).toBeGreaterThan(250);
+  expect(confirmButton.x).toBeGreaterThan(400);
+  expect(confirmButton.y).toBeGreaterThan(250);
   expect(app.shows("Undo all file modifications from that turn onwards")).toBe(true);
   expect(app.shows("Delete that turn and all following dialog records (irreversible)")).toBe(true);
   expect(app.shows("rerun-input")).toBe(false);
@@ -1347,6 +1391,30 @@ test("the context ring reports the window the host measured", async () => {
   expect(app.shows("id:context-breakdown-toolsSkills")).toBe(true);
   expect(app.shows("id:context-breakdown-summary")).toBe(true);
   expect(app.shows("id:context-breakdown-conversation")).toBe(true);
+
+  // Segments sit inside one unified capsule fill with a tight 1px hairline seam between adjacent slices.
+  const meterFill = app.layout("id:context-usage-meter-fill")!;
+  const segSys = app.layout("id:context-meter-seg-systemRules")!;
+  const segTools = app.layout("id:context-meter-seg-toolsSkills")!;
+  const segConv = app.layout("id:context-meter-seg-conversation")!;
+  expect(Math.abs(segSys.x - meterFill.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs((segTools.x - (segSys.x + segSys.width)) - 1)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs((segConv.x + segConv.width) - (meterFill.x + meterFill.width))).toBeLessThanOrEqual(1);
+
+  // Bidirectional hover cross-highlighting between breakdown rows and segmented capsule slices.
+  await app.hover("id:context-breakdown-toolsSkills");
+  expect(app.accessibility("id:context-breakdown-toolsSkills")?.selected).toBe(true);
+  expect(app.accessibility("id:context-meter-seg-toolsSkills")?.selected).toBe(true);
+  expect(app.accessibility("id:context-meter-seg-conversation")?.selected).toBe(false);
+
+  await app.hover("id:context-meter-seg-conversation");
+  expect(app.accessibility("id:context-meter-seg-conversation")?.selected).toBe(true);
+  expect(app.accessibility("id:context-breakdown-conversation")?.selected).toBe(true);
+  expect(app.accessibility("id:context-breakdown-toolsSkills")?.selected).toBe(false);
+
+  await app.hover("id:context-compact-button");
+  expect(app.accessibility("id:context-breakdown-conversation")?.selected).toBe(false);
+  expect(app.accessibility("id:context-meter-seg-conversation")?.selected).toBe(false);
 
   // Manual compaction button runs the shared host `compact` command and dismisses the popover.
   await app.waitFor("id:context-compact-button");
@@ -1801,15 +1869,25 @@ test("a narrow chat runs full width with the composer controls in its + menu", a
   await app.press("agent-picker");
   await app.waitFor("agent-option-Standard");
 
-  // A first turn started by another client arrives while the picker is open.
+  // A first turn started by another client arrives while the picker is open:
+  // the list stays inspectable, but mode rows immediately become non-switchable,
+  // and the "+" menu trigger stays enabled so the user can still inspect the list.
   await app.host.send("openbitfun.event", {
     event: "agentic://dialog-turn-started",
     payload: { sessionId: "fresh", turnId: "first-turn", userInput: "Hello" },
   });
+  await app.waitUntil(() => !app.enabled("agent-option-Minimal"));
+  expect(app.enabled("agent-option-Standard")).toBe(false);
+  await app.keyboard.press("escape");
   await app.waitFor("agent-option-Standard", { state: "gone" });
   await app.press("composer-plus");
   await app.waitFor("agent-picker");
-  expect(app.enabled("agent-picker")).toBe(false);
+  expect(app.enabled("agent-picker")).toBe(true);
+  await app.press("agent-picker");
+  await app.waitFor("agent-option-Minimal");
+  expect(app.enabled("agent-option-Minimal")).toBe(false);
+  await app.keyboard.press("escape");
+  await app.waitFor("agent-option-Minimal", { state: "gone" });
 
   // Back to a wide window, the row shows its controls again.
   await app.setViewport(1440, 900);
@@ -2168,7 +2246,7 @@ test("native visualize figures hydrate their sealed source from a summary transc
     Boolean((call.request as Record<string, unknown>)?.figure_source))).toBe(true);
 });
 
-test("assistant workspace exposes only Claw, locks composer switcher, and does not pollute project defaults", async () => {
+test("assistant workspace exposes only Claw, hides composer mode picker, and does not pollute project defaults", async () => {
   const backend = createBackend({
     openedWorkspaces: [
       { id: "workspace-1", name: "OpenBitFun", rootPath: "/repo", workspaceKind: "local" },
@@ -2222,10 +2300,9 @@ test("assistant workspace exposes only Claw, locks composer switcher, and does n
     agentType: "Claw",
   });
 
-  // Composer calmly displays Claw as a non-interactive locked badge (not a mode switcher).
-  await app.waitFor("label:agent-picker >> text:Claw");
-  expect(app.shows("label:agent-picker >> text:Claw")).toBe(true);
-  expect(app.enabled("agent-picker")).toBe(false);
+  // Assistant workspaces hide the composer mode selector completely.
+  await app.waitFor("agent-picker", { state: "gone" });
+  expect(app.shows("agent-picker")).toBe(false);
   expect(app.shows("agent-option-Standard")).toBe(false);
   expect(app.shows("agent-option-Ultimate")).toBe(false);
   expect(app.shows("agent-option-Creative")).toBe(false);
@@ -2251,19 +2328,19 @@ test("assistant workspace exposes only Claw, locks composer switcher, and does n
   });
   await app.waitFor("label:agent-picker >> text:Creative");
 
-  // Re-open the assistant session on a compact viewport: the `+` menu keeps Agent: Claw disabled.
+  // Re-open the assistant session on a compact viewport: the `+` menu omits the mode picker completely.
   await showAllSessions(app);
   await app.hover("id:sidebar-workspace-row-asst-1");
   await app.press("sidebar-new-session-asst-1");
-  await app.waitFor("label:agent-picker >> text:Claw");
+  await app.waitFor("agent-picker", { state: "gone" });
   await app.setViewport(480, 900);
   await app.waitFor("composer-plus");
   await app.press("composer-plus");
-  await app.waitFor("label:agent-picker >> text:Agent: Claw");
-  expect(app.enabled("agent-picker")).toBe(false);
+  await app.waitFor("attach-image-file");
+  expect(app.shows("agent-picker")).toBe(false);
 });
 
-test("creating a session from the sidebar assistant `+` clears stale project mode choices and locks to Claw", async () => {
+test("creating a session from the sidebar assistant `+` clears stale project mode choices and hides the mode picker", async () => {
   const backend = createBackend({
     openedWorkspaces: [
       { id: "workspace-1", name: "openbitfun", rootPath: "/Users/me/openbitfun", workspaceKind: "local" },
@@ -2286,7 +2363,7 @@ test("creating a session from the sidebar assistant `+` clears stale project mod
   await app.waitFor("label:agent-picker >> text:Creative");
 
   // Starting a new session from the sidebar `+` icon on Muse switches workspace,
-  // clears stale project modes, creates a Claw session, and locks the picker.
+  // clears stale project modes, creates a Claw session, and hides the mode picker.
   await app.hover("sidebar-workspace-toggle-asst-1");
   await app.press("sidebar-new-session-asst-1");
   await app.waitUntil(() =>
@@ -2298,10 +2375,77 @@ test("creating a session from the sidebar assistant `+` clears stale project mod
     call => call.action === "create_session" && (call.request as Record<string, unknown>)?.workspaceId === "asst-1",
   );
   expect(created?.request).toMatchObject({ workspaceId: "asst-1", agentType: "Claw" });
-  await app.waitFor("label:agent-picker >> text:Claw");
-  expect(app.enabled("agent-picker")).toBe(false);
+  await app.waitFor("agent-picker", { state: "gone" });
+  expect(app.shows("agent-picker")).toBe(false);
   expect(app.shows("agent-option-Standard")).toBe(false);
   expect(app.shows("agent-option-Creative")).toBe(false);
+});
+
+test("split pane opens a read-only mode list for its own session and hides it for assistant sessions", async () => {
+  const backend = createBackend({
+    openedWorkspaces: [
+      { id: "workspace-1", name: "openbitfun", rootPath: "/Users/me/openbitfun", workspaceKind: "local" },
+      { id: "asst-1", name: "Muse", rootPath: "/assistants/muse", workspaceKind: "assistant" },
+    ],
+    sessions: [
+      {
+        sessionId: "proj-fresh",
+        sessionName: "Fresh project thread",
+        lastUpdated: 1763200000000,
+        messageCount: 0,
+        agentType: "Standard",
+        workspaceId: "workspace-1",
+      },
+      {
+        sessionId: "proj-started",
+        sessionName: "Started project thread",
+        lastUpdated: 1763150000000,
+        messageCount: 2,
+        agentType: "Ultimate",
+        workspaceId: "workspace-1",
+      },
+      {
+        sessionId: "asst-session-1",
+        sessionName: "Assistant chat",
+        lastUpdated: 1763100000000,
+        messageCount: 1,
+        agentType: "Claw",
+        workspaceId: "asst-1",
+      },
+    ],
+  });
+
+  const app = await open("../App.tsx", { ...DESKTOP, host: { handlers: backend.handlers } });
+  await openSession(app, "Fresh project thread");
+  await app.waitFor("label:agent-picker >> text:Standard");
+
+  // Open split view: Pane 1 loads "Started project thread" (Ultimate).
+  await app.press("id:session-split-toggle");
+  await app.waitFor("id:secondary-session-pane");
+  await app.waitFor("label:secondary-agent-picker >> text:Ultimate");
+  expect(app.enabled("secondary-agent-picker")).toBe(true);
+
+  // Clicking Pane 1's mode trigger opens a read-only list highlighting Ultimate,
+  // even while Pane 0 is an unstarted session, without allowing mode switches.
+  await app.press("secondary-agent-picker");
+  await app.waitFor("agent-option-Ultimate");
+  expect(app.shows("✓ Ultimate")).toBe(true);
+  expect(app.enabled("agent-option-Minimal")).toBe(false);
+  expect(app.enabled("agent-option-Standard")).toBe(false);
+  expect(app.enabled("agent-option-Ultimate")).toBe(false);
+  expect(app.enabled("agent-option-Creative")).toBe(false);
+  expect(backend.sessionModeWrites).toHaveLength(0);
+  await app.keyboard.press("escape");
+  await app.waitFor("agent-option-Ultimate", { state: "gone" });
+
+  // Opening an assistant session in Pane 1 hides secondary-agent-picker completely.
+  await app.hover("id:sidebar-session-asst-session-1");
+  await app.press("sidebar-session-actions-asst-session-1");
+  await app.waitFor("Open in split view");
+  await app.press("Open in split view");
+  await app.waitFor("secondary-agent-picker", { state: "gone" });
+  expect(app.shows("secondary-agent-picker")).toBe(false);
+  expect(app.shows("label:agent-picker >> text:Standard")).toBe(true);
 });
 
 test("a restored primary selector with no configured primary prompts for a model", async () => {
@@ -2420,7 +2564,8 @@ test("composer syncs session model from get_session_model_target, omits open ske
     modelName: "cfg-fast",
     reasoningPreset: "low",
   });
-  await app.press("model-config-close");
+  await app.keyboard.press("escape");
+  await app.waitFor("id:model-picker", { state: "gone" });
 
   // While a turn is running, the redundant footer caption ("Steering the running turn")
   // is not rendered underneath the composer.
@@ -2501,7 +2646,8 @@ test("the model menu validates and applies custom session context length", async
         (call.request as { contextWindowOverride?: number })?.contextWindowOverride === 64_000,
     ),
   );
-  await app.waitFor("label:bot-capsule-trigger >> text:64K");
+  await app.waitFor("id:model-config-side-panel >> text:64K");
+  expect(app.shows("label:bot-capsule-trigger >> text:64K")).toBe(false);
 });
 
 test("hovering model picker rows keeps the list width and position steady across desktop widths", async () => {
@@ -2531,7 +2677,8 @@ test("hovering model picker rows keeps the list width and position steady across
   expect(Math.abs(duringPrimary.x - before.x)).toBeLessThan(0.5);
   expect(Math.abs(duringPrimary.y - before.y)).toBeLessThan(0.5);
   expect(sidePrimary.width).toBeLessThanOrEqual(264);
-  expect(sidePrimary.width).toBeGreaterThan(app.layout("id:model-config-side-panel >> model-config-close")!.width);
+  expect(sidePrimary.width).toBeGreaterThanOrEqual(200);
+  expect(app.shows("model-config-close")).toBe(false);
   assertNoOverlap(duringPrimary, sidePrimary);
 
   await app.hover("label:model-option-cfg-fast");
@@ -2552,7 +2699,7 @@ test("hovering model picker rows keeps the list width and position steady across
   expect(app.shows("id:model-picker")).toBe(true);
 
   // Close and reopen on a tighter desktop viewport where the submenu may need to flip to the left.
-  await app.press("model-config-close");
+  await app.keyboard.press("escape");
   await app.waitFor("id:model-picker", { state: "gone" });
   await app.setViewport(900, 820);
   await app.press("bot-capsule-trigger");
@@ -3086,17 +3233,24 @@ test("prompt suggestion hydrates from persisted transcript view after restart, u
   await openSession(app, "NSH skeleton");
   await app.waitFor("Add the plan and fix the imports.");
 
-  // 1. Persisted suggestion from session metadata is restored immediately on session open (post-restart)
-  // without any extra dismiss `×` button beside the aligned `Tab` pill.
+  // 1. Restored suggestions have one icon aligned with the first line and the send control.
   await app.waitFor("accept-prompt-suggestion");
   expect(app.shows("dismiss-prompt-suggestion")).toBe(false);
+  expect(app.shows("label:accept-prompt-suggestion >> text:Tab")).toBe(false);
+  const arrow = app.layout("accept-prompt-suggestion")!;
+  const editor = app.layout("composer-editor")!;
+  const send = app.layout("Send")!;
+  const card = app.layout("id:chat-composer-surface")!;
+  expect(arrow.width).toBe(arrow.height);
+  expect(Math.abs(arrow.y + arrow.height / 2 - editor.y - editor.height / 2)).toBeLessThanOrEqual(1);
+  expect(Math.abs(arrow.x + arrow.width / 2 - send.x - send.width / 2)).toBeLessThanOrEqual(1);
+  expect(card.height).toBeLessThanOrEqual(96);
 
-  // Clicking the Tab accept button fills the composer and hides the button while text is present;
-  // deleting the accepted text restores the suggestion and Tab button.
-  expect(app.shows("label:accept-prompt-suggestion >> text:Tab")).toBe(true);
+  // Accepting a one-line suggestion keeps the card in place.
   await app.press("accept-prompt-suggestion");
   await app.waitUntil(() => composerValue(app) === "Run the focused unit tests next");
   expect(app.shows("accept-prompt-suggestion")).toBe(false);
+  expect(app.layout("id:chat-composer-surface")).toEqual(card);
 
   await clearComposer(app);
   await app.waitUntil(() => composerValue(app) === "");
@@ -3160,7 +3314,7 @@ test("prompt suggestion hydrates from persisted transcript view after restart, u
   });
   await app.waitFor("accept-prompt-suggestion", { state: "gone" });
 
-  // 4. Compact layout also renders the unified "Tab" keycap (never "Use" / "采用") without inflating to 44x44.
+  // 4. The same arrow stays compact on narrow screens.
   persistedSuggestion = {
     sourceTurnId: "turn-2",
     suggestion: "Run the focused unit tests next",
@@ -3172,11 +3326,11 @@ test("prompt suggestion hydrates from persisted transcript view after restart, u
     host: { handlers: backend.handlers },
   });
   await openSession(compactApp, "NSH skeleton");
-  await compactApp.waitFor("label:accept-prompt-suggestion >> text:Tab");
-  expect(compactApp.shows("label:accept-prompt-suggestion >> text:Use")).toBe(false);
-  const compactTabBox = compactApp.layout("label:accept-prompt-suggestion");
-  expect(compactTabBox).not.toBeNull();
-  expect(compactTabBox!.height).toBeLessThan(32);
+  await compactApp.waitFor("accept-prompt-suggestion");
+  expect(compactApp.shows("label:accept-prompt-suggestion >> text:Tab")).toBe(false);
+  const compactArrow = compactApp.layout("accept-prompt-suggestion")!;
+  expect(compactArrow.height).toBeLessThan(32);
+  expect(compactArrow.width).toBe(compactArrow.height);
 });
 
 test("per-turn snapshot file changes start collapsed, expand on click, and open the diff review modal", async () => {
@@ -3292,7 +3446,7 @@ test("per-turn snapshot file changes start collapsed, expand on click, and open 
     operationId: "op-1",
   });
 
-  // Compact layout keeps the same balanced review bar/button proportions, column alignment, and tight footer spacing (touch area via hitSlop).
+  // The review bar stays compact. Its footer actions have independent touch targets.
   const compactApp = await open("../App.tsx", {
     width: 640,
     height: 820,
@@ -3310,9 +3464,13 @@ test("per-turn snapshot file changes start collapsed, expand on click, and open 
   expect(compactReviewBtn.height).toBeLessThanOrEqual(26);
   const compactCopy = compactApp.layout("copy-answer-turn-2")!;
   const compactFork = compactApp.layout("fork-turn-turn-2")!;
-  expect(compactCopy.width).toBe(28);
-  expect(compactCopy.height).toBe(28);
-  expect(compactFork.x - (compactCopy.x + compactCopy.width)).toBeLessThanOrEqual(2);
+  for (const action of [compactCopy, compactFork]) {
+    expect(action.width).toBe(44);
+    expect(action.height).toBe(44);
+  }
+  const actionGap = compactFork.x - (compactCopy.x + compactCopy.width);
+  expect(actionGap).toBeGreaterThanOrEqual(0);
+  expect(actionGap).toBeLessThanOrEqual(2);
 });
 
 test("welcome page hides the composer and session actions until a session opens", async () => {
@@ -4287,34 +4445,100 @@ test("composer endActions keep uniform optical spacing across model pill, shield
   });
   await app.waitFor("context-usage");
 
+  const leftCapsule = app.layout("id:composer-left-capsule")!;
+  const rightCapsule = app.layout("id:composer-right-capsule")!;
+  const actionCapsule = app.layout("id:composer-action-capsule")!;
   const plus = app.layout("composer-plus")!;
   const agent = app.layout("agent-picker")!;
   const model = app.layout("bot-capsule-trigger")!;
-  const shield = app.layout("permission-mode-pill")!;
   const ring = app.layout("context-usage")!;
+  const shield = app.layout("permission-mode-pill")!;
   const submit = app.layout("Send")!;
 
+  expect(leftCapsule).not.toBeNull();
+  expect(rightCapsule).not.toBeNull();
+  expect(actionCapsule).not.toBeNull();
   expect(plus).not.toBeNull();
   expect(agent).not.toBeNull();
   expect(model).not.toBeNull();
-  expect(shield).not.toBeNull();
   expect(ring).not.toBeNull();
+  expect(shield).not.toBeNull();
   expect(submit).not.toBeNull();
 
-  // Every desktop composer toolbar control shares the same 30px height and baseline; circular icon buttons are 30x30.
-  for (const box of [plus, agent, model, shield, ring, submit]) {
-    expect(Math.abs(box.height - 30)).toBeLessThanOrEqual(1);
+  // All three outer capsules share the exact 34px height; every embedded control shares the 26px concentric track.
+  for (const cap of [leftCapsule, rightCapsule, actionCapsule]) {
+    expect(Math.abs(cap.height - 34)).toBeLessThanOrEqual(1);
+    expect(Math.abs((cap.y + cap.height / 2) - (actionCapsule.y + actionCapsule.height / 2))).toBeLessThanOrEqual(1);
+  }
+  for (const box of [plus, agent, model, ring, shield, submit]) {
+    expect(Math.abs(box.height - 26)).toBeLessThanOrEqual(1);
     expect(Math.abs((box.y + box.height / 2) - (submit.y + submit.height / 2))).toBeLessThanOrEqual(1);
   }
-  for (const circle of [plus, shield, ring, submit]) {
-    expect(Math.abs(circle.width - 30)).toBeLessThanOrEqual(1);
+  for (const circle of [plus, ring, shield, submit]) {
+    expect(Math.abs(circle.width - 26)).toBeLessThanOrEqual(1);
   }
 
-  // Transparent 30x30 controls sit 2px apart; the solid submit circle adds 6px left optical compensation (8px box gap).
-  const modelToShield = shield.x - (model.x + model.width);
-  const shieldToRing = ring.x - (shield.x + shield.width);
-  const ringToSubmit = submit.x - (ring.x + ring.width);
-  expect(Math.abs(modelToShield - 2)).toBeLessThanOrEqual(1);
-  expect(Math.abs(shieldToRing - 2)).toBeLessThanOrEqual(1);
-  expect(Math.abs(ringToSubmit - 8)).toBeLessThanOrEqual(1);
+  // Concentric 4px inset on top, bottom, left, and right edges of all three capsules (outer r=17, inner r=13).
+  expect(Math.abs((plus.y - leftCapsule.y) - 4)).toBeLessThanOrEqual(1);
+  expect(Math.abs(((leftCapsule.y + leftCapsule.height) - (plus.y + plus.height)) - 4)).toBeLessThanOrEqual(1);
+  expect(Math.abs((plus.x - leftCapsule.x) - 4)).toBeLessThanOrEqual(1);
+  expect(Math.abs(((leftCapsule.x + leftCapsule.width) - (agent.x + agent.width)) - 4)).toBeLessThanOrEqual(1);
+
+  expect(Math.abs((model.y - rightCapsule.y) - 4)).toBeLessThanOrEqual(1);
+  expect(Math.abs(((rightCapsule.y + rightCapsule.height) - (model.y + model.height)) - 4)).toBeLessThanOrEqual(1);
+  expect(Math.abs((model.x - rightCapsule.x) - 4)).toBeLessThanOrEqual(1);
+  expect(Math.abs(((rightCapsule.x + rightCapsule.width) - (ring.x + ring.width)) - 4)).toBeLessThanOrEqual(1);
+
+  expect(Math.abs((shield.y - actionCapsule.y) - 4)).toBeLessThanOrEqual(1);
+  expect(Math.abs(((actionCapsule.y + actionCapsule.height) - (submit.y + submit.height)) - 4)).toBeLessThanOrEqual(1);
+  expect(Math.abs((shield.x - actionCapsule.x) - 4)).toBeLessThanOrEqual(1);
+  expect(Math.abs(((actionCapsule.x + actionCapsule.width) - (submit.x + submit.width)) - 4)).toBeLessThanOrEqual(1);
+
+  // Left capsule separates `+` and agent by 9px (4+1+4); engine capsule separates model and ring by 9px;
+  // action capsule sits 6px to the right and pairs permission shield right next to submit (4px gap).
+  const plusToAgent = agent.x - (plus.x + plus.width);
+  const modelToRing = ring.x - (model.x + model.width);
+  const engineToAction = actionCapsule.x - (rightCapsule.x + rightCapsule.width);
+  const shieldToSubmit = submit.x - (shield.x + shield.width);
+  expect(Math.abs(plusToAgent - 9)).toBeLessThanOrEqual(1);
+  expect(Math.abs(modelToRing - 9)).toBeLessThanOrEqual(1);
+  expect(Math.abs(engineToAction - 6)).toBeLessThanOrEqual(1);
+  expect(Math.abs(shieldToSubmit - 4)).toBeLessThanOrEqual(1);
+
+  // Adjacent capsule dividers hide while either neighboring control is hovered, and stay visible for non-adjacent hovers.
+  expect(app.viewStyle("id:composer-left-divider")?.opacity).toBe(1);
+  expect(app.viewStyle("id:composer-right-divider")?.opacity).toBe(1);
+
+  await app.hover("composer-plus");
+  await app.waitUntil(() => app.viewStyle("id:composer-left-divider")?.opacity === 0);
+  expect(app.viewStyle("id:composer-right-divider")?.opacity).toBe(1);
+
+  await app.hover("agent-picker");
+  await app.waitUntil(() => app.viewStyle("id:composer-left-divider")?.opacity === 0);
+  expect(app.viewStyle("id:composer-right-divider")?.opacity).toBe(1);
+
+  await app.hover("bot-capsule-trigger");
+  await app.waitUntil(() => app.viewStyle("id:composer-right-divider")?.opacity === 0);
+  await app.waitUntil(() => app.viewStyle("id:composer-left-divider")?.opacity === 1);
+
+  await app.hover("context-usage");
+  await app.waitUntil(() => app.viewStyle("id:composer-right-divider")?.opacity === 0);
+  await app.waitFor("id:context-usage-pill-label");
+  expect(app.shows("label:context-usage >> text:128K")).toBe(true);
+  const expandedRing = app.layout("context-usage")!;
+  const expandedPill = app.layout("id:context-usage-pill")!;
+  const expandedFill = app.layout("id:context-usage-pill-fill")!;
+  expect(expandedRing.width).toBeGreaterThan(36);
+  expect(Math.abs(expandedRing.height - 26)).toBeLessThanOrEqual(1);
+  expect(Math.abs(expandedPill.height - 20)).toBeLessThanOrEqual(1);
+  expect(Math.abs((expandedPill.y + expandedPill.height / 2) - (expandedRing.y + expandedRing.height / 2))).toBeLessThanOrEqual(1);
+  expect(Math.abs((expandedRing.x + expandedRing.width) - (ring.x + ring.width))).toBeLessThanOrEqual(1);
+  expect(expandedFill.width).toBeGreaterThan(0);
+  expect(expandedFill.width).toBeLessThan(expandedPill.width);
+  expect(Math.abs(expandedFill.height - expandedPill.height)).toBeLessThanOrEqual(1);
+
+  await app.hover("permission-mode-pill");
+  await app.waitUntil(() => app.viewStyle("id:composer-right-divider")?.opacity === 1);
+  await app.waitFor("id:context-usage-pill-label", { state: "gone" });
+  expect(Math.abs(app.layout("context-usage")!.width - 26)).toBeLessThanOrEqual(1);
 });

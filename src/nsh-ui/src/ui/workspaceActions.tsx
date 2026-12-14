@@ -7,8 +7,8 @@
 // backend without the fleet layer, or the current device context) keeps the
 // `state.ts` / `sshRemoteStore.ts` actions so the open lists update in place;
 // a workspace of another device is reached with an explicit `fleet_call`
-// target and the navigator is read again. File-manager and SSH-connection
-// actions belong to the machine this window runs on and say so elsewhere.
+// target and the navigator is read again. SSH actions keep the workspace's
+// device even when a session on another device is in the foreground.
 
 import { Clipboard, signal, Text, View, type JSX } from "nsh";
 import { revealInExplorer, type WorkspaceRecord } from "../api";
@@ -22,7 +22,7 @@ import { isAssistantWorkspace } from "../shared/workspaceUtils";
 import { localizeHostError, tr } from "../i18n";
 import {
   closeWorkspaceRecord,
-  connectionStatuses,
+  connectionStatusOf,
   disconnectSsh,
   openPortForwardModal,
   openSshConnectionModal,
@@ -30,7 +30,6 @@ import {
   remoteWorkspaceAliasOf,
 } from "../sshRemoteStore";
 import {
-  activeWorkspaceId,
   closeWorkspace,
   deviceContext,
   loadWorkspaces,
@@ -54,7 +53,7 @@ import {
 import { Icon, type IconName } from "./icons";
 import { pressTransition, tactileActiveStyle } from "./motion";
 import { sessionIsOnThisMachine } from "./sessionActions";
-import { ASSISTANT_AVATAR_PRESETS, AssistantAvatar, assistantAvatarPreset } from "./studio";
+import { ASSISTANT_AVATAR_PRESETS, AssistantAvatar, assistantAvatarPreset, DEFAULT_ASSISTANT_AVATAR } from "./studio";
 import { openWorkspaceSessionBatch, WorkspaceSessionBatchDialog } from "./workspaceSessionBatch";
 import { FloatingNotice, ModalDialog, pushToast, type DropdownMenuItem } from "./overlays";
 import { Button, focusRingStyle, IconButton, SkeletonBlock, TextField } from "./primitives";
@@ -160,20 +159,11 @@ async function rename(target: WorkspaceActionTarget, name: string): Promise<bool
 async function close(target: WorkspaceActionTarget): Promise<void> {
   try {
     const record = loadedRecord(target);
-    const isRemote = isRemoteKind(target.kind, record);
-    if (record && (record.connectionId || isRemote)) {
-      await closeWorkspaceRecord(target.workspaceId);
-    } else if (record) {
-      await closeWorkspace(target.workspaceId);
-      if (fleetActive()) await refreshFleetNavigator();
+    const deviceId = fleetActive() ? target.deviceId : "";
+    if (record && (record.connectionId || isRemoteKind(target.kind, record))) {
+      await closeWorkspaceRecord(target.workspaceId, deviceId);
     } else {
-      await invokeCommand<unknown>("close_workspace", { workspaceId: target.workspaceId }, routeOptions(target));
-      if (fleetActive()) {
-        await refreshFleetNavigator();
-      }
-      if (activeWorkspaceId() === target.workspaceId) {
-        await loadWorkspaces();
-      }
+      await closeWorkspace(target.workspaceId, deviceId);
     }
   } catch (error) {
     pushToast(errorText(error), "error");
@@ -210,7 +200,7 @@ async function runAssistantAction(): Promise<void> {
 
 /**
  * The workspace ⋯ menu: start work here, then rename and the path, then the
- * SSH connection (workspaces of this machine's SSH connections), the assistant
+ * workspace's SSH connection, the assistant
  * reset/delete, then batch session management and Close last.
  */
 export function workspaceMenuItems(target: WorkspaceActionTarget): DropdownMenuItem[] {
@@ -249,7 +239,9 @@ export function workspaceMenuItems(target: WorkspaceActionTarget): DropdownMenuI
       accessibilityLabel: `workspace-menu-browse-files-${key}`,
       onSelect: () => {
         focus(target);
-        openInAuxPane("files");
+        // A sidebar selection changes the primary workspace. Drop any
+        // pending file path from a previously pinned secondary explorer.
+        openInAuxPane("files", null, 0);
       },
     },
     {
@@ -283,15 +275,17 @@ export function workspaceMenuItems(target: WorkspaceActionTarget): DropdownMenuI
   }
   const connectionId = record?.connectionId ?? target.connectionId;
   if (connectionId) {
+    const deviceId = fleetActive() ? target.deviceId : "";
     const host = (record?.sshHost ?? target.sshHost ?? "").trim() || undefined;
     const alias =
       remoteWorkspaceAliasOf({
+        deviceId,
         kind: target.kind ?? record?.workspaceKind,
         connectionId,
         connectionName: record?.connectionName ?? target.connectionName,
         sshHost: host,
       }) ?? target.name;
-    const connected = connectionStatuses()[connectionId] === "connected";
+    const connected = connectionStatusOf(connectionId, deviceId) === "connected";
     items.push(
       {
         id: `workspace-port-forward-${key}`,
@@ -299,7 +293,7 @@ export function workspaceMenuItems(target: WorkspaceActionTarget): DropdownMenuI
         icon: "network",
         separator: true,
         accessibilityLabel: `workspace-menu-port-forward-${key}`,
-        onSelect: () => void openPortForwardModal(connectionId, alias),
+        onSelect: () => void openPortForwardModal(connectionId, alias, deviceId),
       },
       {
         id: `workspace-ssh-${key}`,
@@ -307,8 +301,11 @@ export function workspaceMenuItems(target: WorkspaceActionTarget): DropdownMenuI
         icon: "server",
         accessibilityLabel: `workspace-menu-ssh-${key}`,
         onSelect: () => {
-          if (connected) void disconnectSsh(connectionId);
-          else void openSshConnectionModal(connectionId);
+          if (connected) {
+            void disconnectSsh(connectionId, deviceId).catch(error => pushToast(errorText(error), "error"));
+          } else {
+            void openSshConnectionModal(connectionId, { deviceId });
+          }
         },
       },
     );
@@ -565,7 +562,7 @@ export function defaultWorkspaceIcon(
   open = false,
 ): IconName {
   const kind = (workspace.kind ?? workspace.workspaceKind ?? "").toLowerCase();
-  if (kind.includes("assistant")) return "bot";
+  if (kind.includes("assistant")) return "agent";
   if (
     kind === "remote" ||
     kind.includes("ssh") ||
@@ -764,7 +761,9 @@ function WorkspaceIconDialog(): JSX.Element {
             <Each of={ASSISTANT_AVATAR_PRESETS} key={preset => preset}>
               {preset => (
                 <IconTile value={preset()} accessibilityLabel={`workspace-icon-avatar-${preset()}`}>
-                  <AssistantAvatar avatar={preset()} size={space.xxl} />
+                  <If when={preset() === DEFAULT_ASSISTANT_AVATAR} else={<AssistantAvatar avatar={preset()} size={space.xxl} />}>
+                    <Icon name="agent" size={space.xxl} color={palette().textSecondary} />
+                  </If>
                 </IconTile>
               )}
             </Each>

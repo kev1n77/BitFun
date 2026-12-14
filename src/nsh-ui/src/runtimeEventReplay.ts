@@ -7,6 +7,14 @@ const CHUNK_SPANS_KEY = "__openbitfunChunkSpans";
 
 export interface RuntimeReplayFloor { streamId: string; cursor: number }
 
+export function runtimeEventCursor(payload: unknown): RuntimeReplayFloor | undefined {
+  if (!payload || typeof payload !== "object") return;
+  const record = payload as Record<string, unknown>;
+  const streamId = record[RUNTIME_STREAM_KEY];
+  const cursor = record[RUNTIME_CURSOR_KEY];
+  if (typeof streamId === "string" && typeof cursor === "number") return { streamId, cursor };
+}
+
 export function admitRuntimeEvent(event: string, payload: unknown, floor?: RuntimeReplayFloor): unknown {
   if (!payload || typeof payload !== "object") return payload;
   const record = payload as Record<string, unknown>;

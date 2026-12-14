@@ -44,10 +44,10 @@ export function baseSpecimens() {
     ActivityItem: () => <ui.ActivityItem title="Workspace created" description="The folder is ready to use." timestamp="10:42"
       leading={icon()} status={<ui.StatusPill tone="success" label="Ready" />} />,
     Alert: () => <ui.Alert title="Unable to save" message="Choose a writable folder and retry." tone="danger" actions={button("Retry")} />,
-    Avatar: () => <ui.Avatar name="Open BitFun" size={40} />,
+    Avatar: () => <ui.Avatar name="OpenBitFun" size={40} />,
     CalendarCell: () => surface(<>
       <ui.CalendarCell date={{ value: "2026-12-07", placeholder: "Choose a date" }} />
-      <ui.CalendarCell agenda={{ time: "09:00–10:00", title: "Planning", description: "Workspace review", tone: "accent" }} />
+      <ui.CalendarCell agenda={{ time: "09:00–10:00", title: "Planning", description: "Workspace review" }} />
     </>),
     CalendarGrid: () => <ui.CalendarGrid columns={3}>{["Mon", "Tue", "Wed"].map(day =>
       <ui.CalendarCell label={day}>{text(day)}</ui.CalendarCell>)}</ui.CalendarGrid>,
@@ -85,12 +85,12 @@ export function baseSpecimens() {
     Combobox: () => surface(<><ui.Combobox label="Workspace" options={options} placeholder="Select a workspace" clearable clearLabel="Clear"
       testID="demo-combo" onValueChange={value => message.set(value ?? "Cleared")} />{text(message())}</>),
     ConfirmDialog: () => surface(<>{button("Remove workspace", () => open.set(true))}
-      <ui.ConfirmDialog title="Remove workspace" message="Remove the workspace from your list?" open={open()} type="danger"
+      <ui.ConfirmDialog title="Remove workspace" message="Remove the workspace from your list?" open={open()} type="danger" testID="remove-workspace-dialog"
         onConfirm={() => { message.set("Workspace removed"); }} onOpenChange={open.set} confirmText="Remove" cancelText="Cancel" />{text(message())}</>),
     InlineConfirmBar: () => surface(<ui.InlineConfirmBar message="Restore the workspace?" confirmLabel="Restore"
       cancelLabel="Cancel" onConfirm={() => message.set("Restored")} onCancel={() => message.set("Canceled")} />),
-    InlineDeleteConfirm: () => surface(<ui.InlineDeleteConfirm label="Remove workspace" icon="trash" confirmLabel="Remove"
-      cancelLabel="Cancel" onConfirm={() => message.set("Workspace removed")} />),
+    InlineDeleteConfirm: () => surface(<><ui.InlineDeleteConfirm label="Remove workspace" icon="trash" confirmLabel="Remove"
+      cancelLabel="Cancel" onConfirm={() => message.set("Workspace removed")} />{text(message())}</>),
     DropdownMenu: () => surface(<>
       <ui.Button buttonRef={anchor.set} label="Workspace actions" onPress={() => open.set(true)} />
       <ui.DropdownMenu anchor={anchor()} open={open()} onClose={() => open.set(false)}

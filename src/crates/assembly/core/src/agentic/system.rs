@@ -321,7 +321,7 @@ mod tests {
         );
         assert_eq!(
             session_manager_config_for_profile(DeliveryProfile::ProductFull).session_idle_timeout,
-            Duration::from_secs(3600)
+            Duration::from_secs(15 * 60)
         );
     }
 }

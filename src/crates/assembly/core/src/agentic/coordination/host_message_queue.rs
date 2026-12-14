@@ -513,6 +513,28 @@ impl DialogScheduler {
     pub(super) async fn admit_user_message(
         &self,
         request: AgentDialogTurnRequest,
+        steer_target: Option<&str>,
+    ) -> PortResult<DialogQueueSnapshot> {
+        // A disconnected controller must not cancel admission between reserving
+        // its receipt and publishing the handoff to the executor.
+        let scheduler = self
+            .self_ref
+            .upgrade()
+            .ok_or_else(|| error("Queue owner unavailable"))?;
+        let target = steer_target.map(str::to_owned);
+        tokio::spawn(async move {
+            scheduler
+                .admit_user_message_on_host(request, target.as_deref())
+                .await
+        })
+        .await
+        .map_err(|e| PortError::new(PortErrorKind::Backend, e.to_string()))?
+    }
+
+    async fn admit_user_message_on_host(
+        &self,
+        request: AgentDialogTurnRequest,
+        steer_target: Option<&str>,
     ) -> PortResult<DialogQueueSnapshot> {
         let session = request.session_id.clone();
         openbitfun_core_types::validate_session_id(&session).map_err(error)?;
@@ -543,6 +565,9 @@ impl DialogScheduler {
                 ));
             }
         }
+        // Keep the accepted receipt and its target consistent through the reply,
+        // even if the executor reaches the handoff while this submission runs.
+        let _guard = self.lock_session_operation(&session).await;
         // Initializes the session's queue record before the receipt is reserved.
         let _ = self.queue_snapshot(&session, None);
         let message = DialogQueueMessage {
@@ -557,7 +582,13 @@ impl DialogScheduler {
         if let Some(duplicate) = self.reserve_host_entry(&session, &message, digest)? {
             return Ok(duplicate);
         }
-        let result = AgentDialogTurnPort::submit_dialog_turn(self, request).await;
+        let result = match self.prepare_agent_dialog_turn(request, false) {
+            Ok((id, turn, reject_if_busy)) => self
+                .submit_queued_turn_locked(session.clone(), id, turn, reject_if_busy, steer_target)
+                .await
+                .map_err(SchedulerSubmitError::into_port_error),
+            Err(error) => Err(error),
+        };
         let mut state = self.queue_state();
         let s = state.sessions.get_mut(&session).expect("queue initialized");
         if let Err(err) = result {
@@ -636,6 +667,85 @@ impl DialogScheduler {
         );
         s.order.push(message.turn_id.clone());
         Ok(None)
+    }
+    pub(super) fn hold_for_steering(
+        &self,
+        session: &str,
+        id: &str,
+        target: &str,
+        turn: QueuedTurn,
+    ) -> PortResult<()> {
+        let attachments = turn
+            .image_contexts
+            .clone()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|image| {
+                AgentInputAttachment::image_context(
+                    image.id,
+                    image.image_path,
+                    image.data_url,
+                    image.mime_type,
+                    image.metadata,
+                )
+            })
+            .collect();
+        let steering_id = Uuid::new_v4().to_string();
+        let metadata = turn
+            .user_message_metadata
+            .as_ref()
+            .and_then(|v| v.as_object())
+            .cloned()
+            .unwrap_or_default();
+        let decision = resolve_dialog_steering_action(
+            Some(target),
+            session,
+            target,
+            turn.user_input.clone(),
+            turn.original_user_input.clone(),
+            attachments,
+            metadata,
+            steering_id.clone(),
+            SystemTime::now(),
+        );
+        if let DialogSteeringAction::Buffer { injection, .. } = decision {
+            {
+                let mut state = self.queue_state();
+                let e = state
+                    .sessions
+                    .get_mut(session)
+                    .unwrap()
+                    .entries
+                    .get_mut(id)
+                    .unwrap();
+                e.view.status = DialogQueueStatus::SteeringPending;
+                e.view.reason = None;
+                e.view.target_turn_id = Some(target.to_owned());
+                e.view.steering_id = Some(steering_id);
+                e.view.steering_display =
+                    Some(openbitfun_runtime_ports::DialogQueueSteeringDisplay {
+                        target_turn_id: target.to_owned(),
+                        content: turn
+                            .original_user_input
+                            .clone()
+                            .unwrap_or_else(|| turn.user_input.clone()),
+                        composer_presentation: turn
+                            .user_message_metadata
+                            .as_ref()
+                            .and_then(|metadata| metadata.get("composerPresentation"))
+                            .cloned(),
+                    });
+                e.held = Some(turn);
+            }
+            self.execution
+                .round_injection_buffer
+                .push(session, injection);
+        } else {
+            self.queue_state()
+                .hold(session, &turn, "Unable to steer queued message");
+            return Err(error("Unable to steer queued message"));
+        }
+        Ok(())
     }
     async fn mutate_host_queue(
         &self,
@@ -814,76 +924,7 @@ impl DialogScheduler {
                 expected_active_turn_id: Some(target),
                 ..
             } => {
-                let attachments = turn
-                    .image_contexts
-                    .clone()
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|image| {
-                        AgentInputAttachment::image_context(
-                            image.id,
-                            image.image_path,
-                            image.data_url,
-                            image.mime_type,
-                            image.metadata,
-                        )
-                    })
-                    .collect();
-                let steering_id = Uuid::new_v4().to_string();
-                let metadata = turn
-                    .user_message_metadata
-                    .as_ref()
-                    .and_then(|v| v.as_object())
-                    .cloned()
-                    .unwrap_or_default();
-                let decision = resolve_dialog_steering_action(
-                    Some(target),
-                    session,
-                    target,
-                    turn.user_input.clone(),
-                    turn.original_user_input.clone(),
-                    attachments,
-                    metadata,
-                    steering_id.clone(),
-                    SystemTime::now(),
-                );
-                if let DialogSteeringAction::Buffer { injection, .. } = decision {
-                    {
-                        let mut state = self.queue_state();
-                        let e = state
-                            .sessions
-                            .get_mut(session)
-                            .unwrap()
-                            .entries
-                            .get_mut(&id)
-                            .unwrap();
-                        e.view.status = DialogQueueStatus::SteeringPending;
-                        e.view.reason = None;
-                        e.view.target_turn_id = Some(target.clone());
-                        e.view.steering_id = Some(steering_id);
-                        e.view.steering_display =
-                            Some(openbitfun_runtime_ports::DialogQueueSteeringDisplay {
-                                target_turn_id: target.clone(),
-                                content: turn
-                                    .original_user_input
-                                    .clone()
-                                    .unwrap_or_else(|| turn.user_input.clone()),
-                                composer_presentation: turn
-                                    .user_message_metadata
-                                    .as_ref()
-                                    .and_then(|metadata| metadata.get("composerPresentation"))
-                                    .cloned(),
-                            });
-                        e.held = Some(turn);
-                    }
-                    self.execution
-                        .round_injection_buffer
-                        .push(session, injection);
-                } else {
-                    self.queue_state()
-                        .hold(session, &turn, "Unable to steer queued message");
-                    return Err(error("Unable to steer queued message"));
-                }
+                self.hold_for_steering(session, &id, target, turn)?;
             }
             DialogQueueAction::Promote {
                 expected_active_turn_id: None,

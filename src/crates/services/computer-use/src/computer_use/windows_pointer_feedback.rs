@@ -458,6 +458,10 @@ pub(super) fn show_pointer(target: usize, x: i32, y: i32, clicked: bool) {
 }
 
 fn run_pointer(mailbox: &FeedbackMailbox) {
+    let Ok(_dpi) = super::windows_dpi::physical_pixels() else {
+        log::warn!("Cannot draw the Windows pointer without physical monitor coordinates");
+        return;
+    };
     // SAFETY: every HWND/GDI object is owned and used on this thread. The
     // mailbox carries only integer target identities and presentation data.
     unsafe {

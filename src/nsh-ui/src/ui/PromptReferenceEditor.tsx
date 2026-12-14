@@ -169,7 +169,7 @@ export function PromptReferenceEditor(props: {
     props.onSubmit?.();
   });
   const pickerKeys = new RichEditorPlugin("composer-picker").captureKeys(
-    ["ArrowUp", "ArrowDown", "Escape", "Tab"], key => {
+    ["ArrowUp", "ArrowDown", "Escape", "Tab", "Shift-Tab"], key => {
       if (mounted && !composition && !editor.composing) props.onPickerKey?.(key);
     },
   );
@@ -473,6 +473,7 @@ export function PromptReferenceEditor(props: {
     />
     <ContextMenuOverlay open={menuPosition() !== null} position={menuPosition()}
       items={menuPosition() ? editMenuItems() : []}
+      itemShape="pill"
       onClose={() => {
         menuPosition.set(null);
         ref?.focus();

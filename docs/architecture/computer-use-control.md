@@ -56,6 +56,13 @@ announces that mode change and selects it through `start_control`; native input
 never silently escalates or retries. A generated agent plan cannot override the
 original user's constraints, Stop, cancellation or OS permission denial.
 
+The native host uses the runtime's session and dialog turn identifiers for
+explicit starts and implicit first observations. A user Stop revokes the
+generation and records the stopped turn. A delayed action or mode switch from
+that turn receives `[CONTROL_STOPPED]` with instructions to end GUI work.
+A new user turn can start again without inheriting the old target. Older host
+implementations keep their existing generation checks via the default trait methods.
+
 The operating system owns privacy/sharing indicators. OpenBitFun neither imitates
 macOS's Sharing menu on other systems nor suppresses native capture borders.
 Product feedback adds target, mode, action, preview and Stop without claiming to
@@ -65,8 +72,9 @@ The Desktop status response advertises `control-status-wait-v1`. After observing
 an idle or stopped state, a controller can pass its `generation` and `state` to
 the same status command. The native service registers a transition notification
 before reading state and returns on a change or after five seconds. Active,
-starting and sharing-request states return immediately. The card retains its
-one-second refresh gap and scopes pending responses to the device activation.
+starting and sharing-request states return immediately. The expanded active panel
+checks status every 450 ms, with a one-second gap when collapsed or idle.
+It requests an image only when needed and scopes pending responses to the active device.
 Legacy hosts use the existing immediate status read. Status waits use background
 transport capacity, while Stop uses the interactive request queue.
 
@@ -402,12 +410,13 @@ action shape, fails before any input with `INVALID_PARAMS` naming the unknown
 fields and the expected shape. Step decoding reports the failing step index and
 action.
 
-For an observed search field whose Return-to-search behavior is already known,
-a program can combine `app_type_text` with that field as `focus`, followed by
-`app_key_chord` with `["return"]`. Inspect the resulting search results before
-choosing one. Focus-and-type alone is already one input step. Model-facing schemas
-retain this concrete combination for both image and node targets; a batch changes
-neither native delivery capability nor authorization.
+On hosts with directed keyboard input, a known search field and its submit
+key can share a batch. Windows advertises `foreground-only-key-chords-v1`.
+Its model schema offers the observed submit button in place of an app chord.
+The executor rejects a batch containing `app_key_chord` before dispatching
+any step. An authorized foreground `key_chord` remains a separate action
+after exact-window activation and focus verification. Older hosts retain
+their existing batch behavior.
 
 The executor checks active owner/generation/target scope before each step and
 before final observation. Cancellation interrupts side-effect-free waits. Native
@@ -690,6 +699,15 @@ they never read/write the driving surface's clipboard as a fallback.
 
 ## Native input rules
 
+The foreground host tracks coordinate readiness separately from permission to
+send a single Return or Enter. A primary click invalidates coordinate reuse but
+can leave one Enter available on the observed window. Before dispatch the host
+consumes that opportunity, checks the capture scope and live geometry, then
+validates foreground ownership again after pressing any modifiers. A second
+Enter needs fresh evidence. The tool exposes `interaction_state.enter_ready`.
+If a click may already have submitted a form, check the result before sending
+any more input. Failed or interrupted chords release pressed modifiers.
+
 Background actions capture desktop witnesses before and after submission.
 macOS checks foreground identity plus its activation epoch, the physical pointer
 and relative order of existing windows; Windows checks foreground HWND, pointer
@@ -732,6 +750,15 @@ an unknown write outcome stops without resubmission. An already focused control
 is not focused again, preserving its selection. Semantic Unicode field input
 passed the dedicated production Tool fixture; support for other applications
 still depends on their native accessibility implementation.
+
+For a background Command-A in a focused native macOS text field, the provider
+uses the editor's reported character count and writable `AXSelectedTextRange`.
+It checks the bound window, focus and resulting range before the batch can
+continue. The selection check reads no text. Web fields, terminals and editors
+without native range support keep directed keyboard delivery. An uncertain
+selection write stops the batch. Run
+`node scripts/test-macos-input-controls.mjs --native-semantic` to exercise
+replacement of a Unicode selection in an occluded AppKit field.
 
 Explicit foreground mode may use its authorized pointer-focus path. An unknown
 AX outcome never implies successful focus. Scroll `focus` is only a coordinate
@@ -813,6 +840,24 @@ capture errors. No unlock, wake or automatic activation is a recovery action.
 
 ### Windows
 
+Explicit and bound HWNDs have priority over window ranking, including during
+shortcut discovery. A name shared by several processes requires an exact
+selector unless the bound process matches. An implicit first foreground
+observation preserves the foreground HWND, even for a utility window.
+
+Foreground movement, UIA geometry and WGC use signed physical screen pixels.
+Press and wheel input check the actual hit window and cursor again after a move.
+Foreground text sends Unicode packets in bounded groups and checks focus
+between groups. A partial submission is never retried. A failed result read
+after semantic activation cannot trigger a second click at cached coordinates.
+
+The `background-image-scroll-v1` capability adds window-directed wheel
+messages anchored to an observed image. Node anchors retain UIA Scroll.
+Posted mouse messages use the receiving window's DPI context. Popup input
+must still belong to the bound window, and cleanup stays on the original
+recipient. WGC rechecks popup membership, geometry and capture restrictions
+around each one-shot read and checks the main window before reusing frames.
+
 Observation, semantic actions, locate, hit-testing and shortcut discovery share
 a retained MTA UIA worker/cache. Validate
 root PID, HWND, generation, target revision, enabled state and geometry before supported Invoke,
@@ -861,7 +906,7 @@ recursive `ChildWindowFromPointEx` within the bound HWND, then retains that exac
 child's UIA element; it does not hit-test a covering application's global point.
 Without explicit focus, `GetGUIThreadInfo` reads the bound window thread's focused
 native control. PID, UIA process, root HWND, enabled state and read-only state
-must match before input. Unsupported OCR/grid or non-edit targets return
+must match before input. Unsupported OCR/visual-grid or non-edit targets return
 `BACKGROUND_TEXT_UNAVAILABLE`; timeout after submission is an unknown outcome,
 not a retry. No clipboard, foreground switch or arbitrary whole-value replacement
 substitutes for insertion. The point/focus routes and their native fixture have
@@ -910,23 +955,25 @@ retained-velocity approach in
 [open-computer-use Cursor Motion](https://github.com/ifuryst/open-computer-use/blob/43eb4b53de7a15b3f99ec2c9922bedeb95602266/packages/OpenComputerUseKit/Sources/OpenComputerUseKit/CursorMotionModel.swift);
 the native integration remains asynchronous.
 
-The physical preview cursor is a deterministic 240 Hz simulation sampled by
-`requestAnimationFrame`, with retargeting, directional rotation, speed stretch,
-arrival deformation, opacity/blur and resize behavior from the reference. Motion
-never acknowledges, schedules or delays native input. Rust-generated golden traces test the mathematical port,
-not native OS delivery. The click ring expires independently of the persistent
-pointer.
-Both the Agent control card and the shared interactive preview use this renderer
-on macOS, Windows and Linux, including peer-host previews. Position is written
-through `translate3d` rather than per-frame layout properties. Unchanged resize
-notifications do not retarget it, and direct user manipulation cancels animation
-immediately. The golden model is unchanged; component tests separately cover
-render scheduling, cancellation and resize.
+In NSH, each visible session pane can show the active control above the composer.
+The panel checks the session owner and device before showing the target, mode,
+latest action and generation-bound Stop button. The control remains accessible
+when the user collapses the picture. The pointer uses the published desktop
+origin and span together with the fitted image bounds, including letterboxing.
+Images are snapshots of observations the host already made. Opening the panel
+does not request a new native capture.
 
-The product surface shows authoritative target, mode, status and Stop while the
-chat card is collapsed. Preview sampling is bounded and stops when unobserved;
-React component lifetime does not own native capture lifetime. Generation/target
-checks discard stale preview responses and device-switch results.
+`computer_use_control_status` reports `preview_revision` without copying image
+bytes. Zero means the current target has no preview. The panel requests a JPEG
+only while expanded, checks generation, target and target revision, and discards
+late replies after a device switch or Stop. Older hosts that omit the preview
+revision are sampled on action transitions and reopening. The native provider
+owns capture lifetime independently of the UI.
+
+When a single tool image was saved successfully, the transcript retains its
+session-relative `source_image_reference` even if the accessibility tree filled
+the text budget. Expanding the corresponding step reads that attachment from
+the session's own runtime. Viewing a saved image requires no vision model.
 
 ## Remote and upgrade compatibility
 
@@ -1230,9 +1277,10 @@ generation/binding continuity and foreground preservation.
 
 The Windows production native modules pass cross-compilation with
 `test-windows-computer-use-native.mjs --check --target x86_64-pc-windows-msvc`.
-A full Desktop cross-build on macOS is blocked by the unavailable Windows C SDK
-headers required by `ring`; module type-checking does not cover that build or
-native execution. Linux production modules were compiled and executed in an
+With the MSVC SDK available, `cargo xwin test --locked --target x86_64-pc-windows-msvc -p openbitfun-computer-use --lib --no-run` also links the shared provider test
+executable on macOS. This covers compilation of the owned popup, wheel and
+mid-drag Stop fixture. It leaves native execution and the full Desktop build
+unverified. Linux production modules were compiled and executed in an
 ARM64 Debian container with real D-Bus, AT-SPI, GTK and Xvfb: 65 focused tests
 passed, with two opt-in native tests ignored; the separate GTK fixture then
 passed button activation and UTF-8 EditableText insertion while preserving
@@ -1253,7 +1301,7 @@ background-input run.
 
 | Area | Recorded evidence | Remaining scope |
 |---|---|---|
-| CLI shared native provider | macOS real CLI process observed a disposable native window, returned AX and image content, and stopped control; shared native directed-input and Desktop full Tool fixtures passed. Linux CLI compiled; shared-provider tests, GTK/AT-SPI under D-Bus/Xvfb, generated GStreamer frames, real Tesseract OCR and missing-runtime-library errors passed. Windows shared Rust library and tests type-checked | Windows native runtime/C linkage; Linux Wayland portal chooser, PipeWire seat input; all four remote scenarios remain without end-to-end GUI evidence |
+| CLI shared native provider | macOS real CLI process observed a disposable native window, returned AX and image content, and stopped control; shared native directed-input and Desktop full Tool fixtures passed. Linux CLI compiled; shared-provider tests, GTK/AT-SPI under D-Bus/Xvfb, generated GStreamer frames, real Tesseract OCR and missing-runtime-library errors passed. Windows shared provider test executable linked for x64 MSVC | Windows native execution; Linux Wayland portal chooser, PipeWire seat input; all four remote scenarios remain without end-to-end GUI evidence |
 | macOS strict production Tool pipeline | User-selected share and separate grant; five-action non-AX canvas/text/menu/scroll/emoji program with one final observation; exactly one content click and one outside-frame focus pair; native preview input and revocation; observer foreground/key/stacking and human cursor unchanged; no observer input; Stop deactivated target | Wider applications, cross-Space behavior and visual system Sharing UI acceptance |
 | macOS capture/feedback | Dedicated native fixtures exercised obscured target pixels, binding retention, movement/resize, hidden/minimized errors, closure and pointer lifetime; earlier locked-session rejection evidence was not rerun | System Stop Sharing interaction and broader platform/application matrix |
 | Linux text semantics and scope | 65 production-module tests plus a real GTK/AT-SPI activation and UTF-8 insertion fixture under D-Bus/Xvfb; portable admission, permission, grant and geometry checks | Full Linux Desktop build, GNOME Wayland portal consent, real PipeWire/seat input and sharing UI; arbitrary background coordinates remain explicitly unsupported |

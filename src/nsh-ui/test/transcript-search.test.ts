@@ -5,14 +5,17 @@ import { expect, test } from "nsh/test";
 import type { TextViewDocument } from "nsh/base";
 import {
   countOccurrences,
-  findTranscriptMatches,
+  createTranscriptSearch,
   formatSearchKey,
   highlightDocument,
   parseSearchKey,
   searchNeedle,
   searchRegExp,
   splitSearchHits,
+  transcriptMatchAt,
 } from "../src/transcriptSearch";
+
+const textOf = (row: { key: string; text: string }) => row.text;
 
 test("counts every occurrence, case-insensitively, CJK included", () => {
   const rows = [
@@ -21,13 +24,59 @@ test("counts every occurrence, case-insensitively, CJK included", () => {
     { key: "a1", text: "找到问题了。我先把文件名转码验证一下，再决定怎么解压。" },
     { key: "a2", text: "Zip, zip and ZIP." },
   ];
-  const matches = findTranscriptMatches(rows, searchNeedle("  解压 "), row => row.text);
-  expect(matches.map(match => [match.rowKey, match.rowIndex, match.ordinal])).toEqual([
+  const matches = createTranscriptSearch(searchNeedle("  解压 "), textOf)(rows);
+  expect(Array.from({ length: matches.length }, (_, i) => {
+    const match = transcriptMatchAt(matches, i)!;
+    return [match.rowKey, match.rowIndex, match.ordinal];
+  })).toEqual([
     ["u1", 0, 0],
     ["a1", 2, 0],
   ]);
-  expect(findTranscriptMatches(rows, "zip", row => row.text).length).toBe(4);
-  expect(findTranscriptMatches(rows, "   ", row => row.text)).toEqual([]);
+  expect(createTranscriptSearch("zip", textOf)(rows).length).toBe(4);
+  const empty = createTranscriptSearch(searchNeedle("   "), textOf)(rows);
+  expect(empty.length).toBe(0);
+  expect(transcriptMatchAt(empty, 0)).toBe(null);
+});
+
+test("dense hits retain one offset per matching row and resolve boundary ordinals without rereading text", () => {
+  const rows = [
+    { key: "start", text: "文".repeat(100_000) },
+    { key: "skip", text: "other" },
+    { key: "middle", text: "文" },
+    { key: "end", text: "文文" },
+  ];
+  let reads = 0;
+  const matches = createTranscriptSearch("文", (row: typeof rows[number]) => {
+    reads += 1;
+    return row.text;
+  })(rows);
+  expect(matches.length).toBe(100_003);
+  expect(matches.rows.length).toBe(3);
+  expect([...matches.rowKeys]).toEqual(["start", "middle", "end"]);
+  expect(transcriptMatchAt(matches, -1)).toBe(null);
+  expect(transcriptMatchAt(matches, 99_999)).toEqual({ rowKey: "start", rowIndex: 0, ordinal: 99_999 });
+  expect(transcriptMatchAt(matches, 100_000)).toEqual({ rowKey: "middle", rowIndex: 2, ordinal: 0 });
+  expect(transcriptMatchAt(matches, 100_001)).toEqual({ rowKey: "end", rowIndex: 3, ordinal: 0 });
+  expect(transcriptMatchAt(matches, 100_002)).toEqual({ rowKey: "end", rowIndex: 3, ordinal: 1 });
+  expect(transcriptMatchAt(matches, 100_003)).toBe(null);
+  expect(reads).toBe(rows.length);
+});
+
+test("prepending history and replacing the live tail only read changed rows and rebase the hit positions", () => {
+  const settled = [{ key: "a", text: "no hits" }, { key: "b", text: "find" }];
+  const read: string[] = [];
+  const search = createTranscriptSearch("find", (row: typeof settled[number]) => {
+    read.push(row.key);
+    return row.text;
+  });
+  const before = search([...settled, { key: "tail", text: "" }]);
+  expect(transcriptMatchAt(before, 0)).toEqual({ rowKey: "b", rowIndex: 1, ordinal: 0 });
+  const rows = [{ key: "earlier", text: "Find" }, ...settled, { key: "tail", text: "find FIND" }];
+  const after = search(rows);
+  expect(read).toEqual(["a", "b", "tail", "earlier", "tail"]);
+  expect(transcriptMatchAt(after, 1)).toEqual({ rowKey: "b", rowIndex: 2, ordinal: 0 });
+  expect(transcriptMatchAt(after, 3)).toEqual({ rowKey: "tail", rowIndex: 3, ordinal: 1 });
+  expect(createTranscriptSearch("hits", textOf)(rows).length).toBe(1);
 });
 
 test("the query is a literal, never a pattern", () => {

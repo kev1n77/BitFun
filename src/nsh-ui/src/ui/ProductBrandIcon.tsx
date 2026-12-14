@@ -11,7 +11,7 @@ export function ProductBrandIcon(props: { productId: string; size?: number }) {
   const failed = signal<string | undefined>(undefined);
   return (
     <If when={source() && failed() !== source() ? source() : undefined}
-      else={<Icon name="bot" size={size()} color={palette().textMuted} />}>
+      else={<Icon name="agent" size={size()} color={palette().textMuted} />}>
       {current => <Image src={current()} onError={() => failed.set(current())}
         style={{ width: size(), height: size(), flexShrink: 0, objectFit: "contain",
           tintColor: icon()?.monochrome ? palette().text : undefined }} />}

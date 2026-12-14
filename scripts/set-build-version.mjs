@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, globSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -10,7 +10,6 @@ export function setBuildVersion(root, version) {
   if (!/^([1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
     throw new Error(`Invalid build version: ${version}`);
   }
-  const previous = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version;
 
   for (const relative of [
     'package.json',
@@ -45,27 +44,27 @@ export function setBuildVersion(root, version) {
     );
   }
 
-  projectPathRequirements(root, previous, version);
+  projectWorkspaceDependencies(root, version);
   syncCargoLock(root);
 }
 
-function projectPathRequirements(root, previous, version) {
-  const workspaceCrates = path.join(root, 'src/crates');
-  if (!existsSync(workspaceCrates)) return;
-  for (const entry of readdirSync(workspaceCrates, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile() || entry.name !== 'Cargo.toml') continue;
-    const file = path.join(entry.parentPath, entry.name);
-    const source = readFileSync(file, 'utf8');
-    const projected = source.replace(
-      /^(\s*openbitfun-[\w-]+\s*=\s*\{)([^\n\r}]+)(\})/gm,
-      (dependency, start, attributes, end) => {
-        if (!/\bpath\s*=/.test(attributes)) return dependency;
-        const updated = attributes.replace(/(\bversion\s*=\s*")([^"]+)(")/, (field, prefix, value, suffix) =>
-          value === previous ? `${prefix}${version}${suffix}` : field);
-        return `${start}${updated}${end}`;
-      },
-    );
-    if (source !== projected) writeFileSync(file, projected, 'utf8');
+// Published crates need versions alongside their local paths. Cargo validates
+// those requirements even for optional dependencies when updating the lock.
+function projectWorkspaceDependencies(root, version) {
+  const manifests = new Map();
+  for (const relative of globSync('src/crates/*/*/Cargo.toml', { cwd: root })) {
+    const file = path.resolve(root, relative);
+    manifests.set(file, readFileSync(file, 'utf8'));
+  }
+  for (const [file, source] of manifests) {
+    const projected = source.replace(/^openbitfun-[\w-]+\s*=\s*\{[^}]*\}/gm, (dependency) => {
+      const relative = dependency.match(/\bpath\s*=\s*"([^"]+)"/)?.[1];
+      if (!relative) return dependency;
+      const target = manifests.get(path.resolve(path.dirname(file), relative, 'Cargo.toml'));
+      if (!target || !/^version\.workspace\s*=\s*true\b/m.test(target)) return dependency;
+      return dependency.replace(/\bversion\s*=\s*"[^"]+"/, `version = "${version}"`);
+    });
+    if (projected !== source) writeFileSync(file, projected, 'utf8');
   }
 }
 
@@ -110,13 +109,13 @@ function readArg(args, name) {
   return index >= 0 ? args[index + 1] : undefined;
 }
 
-if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const version = readArg(process.argv.slice(2), '--version');
     if (!version) {
       throw new Error('Missing required --version argument');
     }
-    setBuildVersion(readArg(process.argv.slice(2), '--root') || ROOT, version);
+    setBuildVersion(ROOT, version);
     console.log(`[build-version] Updated release metadata to ${version}`);
   } catch (error) {
     console.error(`[build-version] ${error.message || error}`);

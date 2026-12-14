@@ -12,12 +12,15 @@
  */
 
 import { McpAppLauncher } from "./sessionExtras"; // wave22-p5
-import { batch, cleanup, Clipboard, computed, effect, Image, openUrl, Scroll, signal, Text, untracked, View } from "nsh";
-import type { JSX, Signal, ViewRef, ViewStyle } from "nsh";
+import { batch, cleanup, computed, effect, Image, openUrl, Scroll, signal, Text, untracked, View } from "nsh";
+import type { ContextMenuEvent, JSX, Signal, ViewRef, ViewStyle } from "nsh";
 import { DiffView } from "nsh/base";
 import { codeReviewReport } from "../codeReviewReport";
-import { isRemoteWorkspace, resolveWorkspaceFilePath } from "../shared/workspaceUtils";
+import { isRemoteWorkspace } from "../shared/workspaceUtils";
+import { sessionFileTarget, showSessionFileMenu, type SessionLinkContext } from "./sessionFileLinks";
 import { fleetActive } from "../bridge";
+import { sessionToolImagePreview, type AttachmentPreviewOwner } from "../attachmentStore";
+import { computerActionLabel, computerActionTarget, computerReceiptLabel } from "../computerUsePresentation";
 import { fleetDeviceById } from "../fleetStore";
 import { detailedToolCall, loadToolDetail, toolDetailState } from "../toolDetailStore";
 import {
@@ -46,7 +49,7 @@ import { ReviewCoverageRetry } from "./ReviewCoverageRetry";
 import { ReviewRemediation } from "./ReviewRemediation";
 import type { ReviewTarget } from "../reviewStore";
 import { stateColor } from "./fleet";
-import { pushToast } from "./overlays";
+import { copyTextToClipboard, pushToast } from "./overlays";
 import { Icon, type IconName } from "./icons";
 import { openImageLightboxFromRef } from "./ImageLightbox";
 import {
@@ -55,7 +58,6 @@ import {
   extractVisualizeDirectives,
   hasVisualizeDirective,
   inferCodeLanguage,
-  resolveOpenBitFunFileUri,
   stripVisualizeDirectives,
 } from "./markdown";
 import {
@@ -90,6 +92,7 @@ export type ToolKind =
   | "question"
   | "review"
   | "image"
+  | "computer"
   | "skill"
   | "mcp"
   | "generic";
@@ -139,6 +142,7 @@ const KIND_BY_NAME: Record<string, ToolKind> = {
   viewimage: "image",
   generateimage: "image",
   analyzeimage: "image",
+  computeruse: "computer",
   skill: "skill",
   loadskill: "skill",
   useskill: "skill",
@@ -165,7 +169,7 @@ export function toolKindOf(call: ToolCallView): ToolKind {
   return "generic";
 }
 
-const VERB_KEYS: Record<Exclude<ToolKind, "mcp" | "generic" | "skill">, { done: MessageKey; running: MessageKey }> = {
+const VERB_KEYS: Record<Exclude<ToolKind, "mcp" | "generic" | "skill" | "computer">, { done: MessageKey; running: MessageKey }> = {
   exec: { done: "chat.tool.exec.done", running: "chat.tool.exec.running" },
   read: { done: "chat.tool.read.done", running: "chat.tool.read.running" },
   write: { done: "chat.tool.write.done", running: "chat.tool.write.running" },
@@ -195,10 +199,11 @@ const ICON_BY_KIND: Record<ToolKind, IconName> = {
   websearch: "globe",
   webfetch: "link",
   todo: "check-circle",
-  task: "bot",
+  task: "agent",
   question: "help-circle",
   review: "shield",
   image: "image",
+  computer: "monitor",
   skill: "sparkles",
   mcp: "plug",
   generic: "wrench",
@@ -436,8 +441,11 @@ export function toolTargetOf(call: ToolCallView, kind: ToolKind = toolKindOf(cal
     }
     case "review":
       return "";
+    case "computer":
+      return computerActionTarget(input, call.result);
     case "image": {
       const path = firstStringOf(input, ["path", "image_path", "file_path"]);
+      if (path.startsWith("openbitfun://current-session/attachments/images/")) return tr("computerUse.snapshot");
       return path ? basename(path) : firstStringOf(input, ["prompt", "description"]) || call.detail;
     }
     case "skill": {
@@ -459,6 +467,7 @@ export function toolTitleOf(call: ToolCallView, state: ToolRunState, kind: ToolK
     return parsed ? `${parsed.server} · ${parsed.tool}` : call.name;
   }
   if (kind === "skill") return tr("nav.skills");
+  if (kind === "computer") return computerActionLabel(inputRecord(call).action);
   if (kind === "generic") return call.name;
   const status = call.status?.toLowerCase();
   if (kind === "exec" && (status === "queued" || status === "waiting")) return tr("chat.tool.command");
@@ -544,10 +553,8 @@ export function addFoldedGroupOpenListener(listener: FoldedGroupOpenListener): (
   };
 }
 
-const copiedToolBlock = signal("");
-
-function SmallCopyButton(props: { copyKey: string; text: string }) {
-  const copied = computed(() => copiedToolBlock() === props.copyKey);
+export function SmallCopyButton(props: { copyKey: string; text: string }) {
+  const copied = signal(false);
   const label = () => copied() ? tr("common.copied") : tr("common.copy");
   let copyTimer: ReturnType<typeof setTimeout> | null = null;
   cleanup(() => {
@@ -567,12 +574,13 @@ function SmallCopyButton(props: { copyKey: string; text: string }) {
       accessibilityLabel={label()}
       tooltip={label()}
       onPress={() => {
-        void Clipboard.writeText(props.text).then(() => {
-          copiedToolBlock.set(props.copyKey);
+        void copyTextToClipboard(props.text).then(success => {
+          if (!success) return;
+          copied.set(true);
           if (copyTimer) clearTimeout(copyTimer);
           copyTimer = setTimeout(() => {
             copyTimer = null;
-            if (copiedToolBlock() === props.copyKey) copiedToolBlock.set("");
+            copied.set(false);
           }, 1500);
         });
       }}
@@ -920,11 +928,22 @@ function pathOfListRow(row: string): string {
   return colon > 0 ? trimmed.slice(0, colon) : trimmed;
 }
 
-type OpenToolFile = (path: string, base?: string) => void;
+type OpenToolFile = (path: string, base?: string, menu?: ContextMenuEvent) => void;
 
 function ListBody(props: { call: ToolCallView; cardId: string; openFile?: OpenToolFile }) {
   const rows = computed(() => listRowsOf(props.call));
   const visible = computed(() => rows().slice(0, 60));
+  function selectRow(row: string, menu?: ContextMenuEvent) {
+    // Glob returns names relative to its search directory. Grep displays workspace-relative names.
+    if (toolKindOf(props.call) === "glob") {
+      const result = resultRecord(props.call.result);
+      const path = Array.isArray(result?.matches) ? row : pathOfListRow(row);
+      const base = result && firstStringOf(result, ["matches_relative_to"]);
+      props.openFile?.(path, base || toolFilePath(props.call) || undefined, menu);
+    } else {
+      props.openFile?.(pathOfListRow(row), undefined, menu);
+    }
+  }
   return (
     <View style={{ gap: space.xs }}>
       <SectionLabel label={tr("chat.tool.matches", { count: rows().length })}>
@@ -936,17 +955,8 @@ function ListBody(props: { call: ToolCallView; cardId: string; openFile?: OpenTo
             {row => (
               <View
                 role={props.openFile ? "button" : undefined}
-                onPress={() => {
-                  // Glob returns names relative to its search directory. Grep displays workspace-relative names.
-                  if (toolKindOf(props.call) === "glob") {
-                    const result = resultRecord(props.call.result);
-                    const path = Array.isArray(result?.matches) ? row() : pathOfListRow(row());
-                    const base = result && firstStringOf(result, ["matches_relative_to"]);
-                    props.openFile?.(path, base || toolFilePath(props.call) || undefined);
-                  } else {
-                    props.openFile?.(pathOfListRow(row()));
-                  }
-                }}
+                onPress={() => selectRow(row())}
+                onContextMenu={props.openFile ? event => selectRow(row(), event) : undefined}
                 style={{
                   minHeight: props.openFile && compactLayout() ? layout.touchTarget : undefined,
                   justifyContent: "center",
@@ -1283,7 +1293,7 @@ function ToolImagePreview(props: { src: string }) {
             textOverflow: "ellipsis-middle",
           }}
         >
-          {props.src}
+          {tr("computerUse.frameError")}
         </Text>
       }
     >
@@ -1308,7 +1318,7 @@ function ToolImagePreview(props: { src: string }) {
         <Image
           src={props.src}
           onError={() => failed.set(true)}
-          style={{ width: 360, maxWidth: "100%", maxHeight: 280, borderRadius: radii.sm, objectFit: "contain" }}
+          style={{ width: 360, height: 204, maxWidth: "100%", borderRadius: radii.sm, objectFit: "contain" }}
         />
       </View>
         );
@@ -1317,8 +1327,88 @@ function ToolImagePreview(props: { src: string }) {
   );
 }
 
-function ToolBody(props: { subagentHeaderAction?: boolean; call: ToolCallView; cardId: string; kind: ToolKind; reviewTarget?: ReviewTarget | null; openFile: OpenToolFile }) {
+function computerStopped(call: ToolCallView): boolean {
+  const error = call.error ?? resultRecord(call.result)?.error;
+  return typeof error === "string" && error.includes("[CONTROL_STOPPED]");
+}
+
+function ToolObservation(props: { call: ToolCallView; kind: ToolKind; owner: AttachmentPreviewOwner }) {
+  const result = computed(() => resultRecord(props.call.result) ?? {});
+  const preview = computed(() => {
+    const reference = firstStringOf(result(), ["source_image_reference", "path"]);
+    const path = reference || (props.kind === "image" ? firstStringOf(inputRecord(props.call), ["path", "image_path", "file_path"]) : "");
+    if (path?.startsWith("openbitfun://current-session/attachments/images/") && !shortenedFilePath(path)) {
+      return sessionToolImagePreview(path, props.owner) ?? { status: "loading" as const };
+    }
+    const inline = props.kind === "image" ? imageSourceOf(props.call) : "";
+    return inline ? { status: "ready" as const, dataUrl: inline } : null;
+  });
+  const source = computed(() => {
+    const entry = preview();
+    return entry?.status === "ready" ? entry.dataUrl : "";
+  });
+  const retry = computed(() => {
+    const entry = preview();
+    return entry?.status === "error" ? entry.retry : undefined;
+  });
+  const hint = computed(() => {
+    const receipt = result();
+    if (props.kind === "computer") {
+      if (receipt.input_may_have_been_submitted || receipt.status === "partial") return tr("computerUse.partial");
+      if (receipt.observation_error) return tr("computerUse.verify");
+    }
+    const error = props.call.error || receipt.error;
+    if (typeof error !== "string") return "";
+    if (error.includes("[STALE_CAPTURE]")) return tr("computerUse.expired");
+    if (error.includes("Image understanding model is not configured")) return tr("computerUse.noVision");
+    return "";
+  });
+  const steps = computed(() => {
+    const receipt = result();
+    return props.kind === "computer" && receipt.action === "app_batch" && Array.isArray(receipt.steps)
+      ? receipt.steps as { index?: number; action?: string; status?: string }[] : [];
+  });
+  const stepLabel = (step: ReturnType<typeof steps>[number]) => {
+    const label = computerActionLabel(step?.action);
+    if (step?.action !== "app_key_chord" || step.index === undefined) return label;
+    const inputs = inputRecord(props.call).steps;
+    const keys = Array.isArray(inputs) && toolInputRecord(inputs[step.index]).keys;
+    return Array.isArray(keys) ? [label, computerActionTarget({ keys })].join(" · ") : label;
+  };
+  return <>
+    <If when={steps().length > 0}>
+      <View style={{ gap: space.xs }}>
+        <Each of={steps()} key="index">{step =>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+            <Text style={{ flex: 1, minWidth: 0, color: palette().textSecondary, fontSize: textSize(13) }}>
+              {stepLabel(step())}
+            </Text>
+            <Text style={{ color: step()?.status === "failed" ? stateColor("needs_you") : palette().textMuted, fontSize: textSize(12) }}>
+              {step()?.status === "failed" ? tr("state.failed") : computerReceiptLabel({ status: step()?.status })}
+            </Text>
+          </View>
+        }</Each>
+      </View>
+    </If>
+    <If when={preview()}>{entry =>
+      <If when={entry().status === "ready"} else={<>
+        <Text style={{ color: palette().textMuted, fontSize: textSize(12) }}>
+          {tr(entry().status === "loading" ? "common.loading" : "computerUse.frameError")}
+        </Text>
+        <If when={retry()}>
+          <SmallButton icon="refresh" accessibilityLabel="tool-preview-retry" label={tr("common.retry")} onPress={() => retry()?.()} />
+        </If>
+      </>}>
+        <ToolImagePreview src={source()} />
+      </If>
+    }</If>
+    <If when={hint()}>{message => <InlineBanner tone="warning" message={message()} />}</If>
+  </>;
+}
+
+function ToolBody(props: { subagentHeaderAction?: boolean; call: ToolCallView; cardId: string; kind: ToolKind; reviewTarget?: ReviewTarget | null; openFile: OpenToolFile; owner: AttachmentPreviewOwner }) {
   const kind = () => props.kind;
+  const details = signal(false);
   const isRunCode = () => normalizeToolName(props.call.name) === "runcode";
   const fetchedPage = computed(() => {
     if (kind() !== "webfetch") return null;
@@ -1392,8 +1482,22 @@ function ToolBody(props: { subagentHeaderAction?: boolean; call: ToolCallView; c
           />
         )}
       </If>
-      <If when={kind() === "image" ? imageSourceOf(props.call) : ""}>
-        {src => <ToolImagePreview src={src()} />}
+      <If when={kind() === "image" || kind() === "computer"}>
+        <ToolObservation call={props.call} kind={kind()} owner={props.owner} />
+      </If>
+      <If when={kind() === "computer"}>
+        <If when={props.call.error && !computerStopped(props.call) && !props.call.error.includes("[STALE_CAPTURE]") && !details()}>
+          <Text style={{ color: palette().textSecondary, fontSize: textSize(13), numberOfLines: 4, userSelect: "text" }}>
+            {props.call.error}
+          </Text>
+        </If>
+        <SmallButton label={tr(details() ? "common.showLess" : "common.details")}
+          accessibilityLabel="computer-use-details" icon={details() ? "chevron-up" : "chevron-down"}
+          onPress={() => details.set(!details())} />
+        <If when={details()}>
+          <MonoBlock copyKey={`${props.cardId}-args`} label={tr("chat.tool.arguments")} text={argumentsTextOf(props.call)} maxHeight={160} />
+          <ResultSection call={props.call} cardId={props.cardId} />
+        </If>
       </If>
       <If when={visualizationFiguresOf(props.call).length > 0}>
         <View style={{ gap: space.xs }}>
@@ -1473,7 +1577,7 @@ function ToolBody(props: { subagentHeaderAction?: boolean; call: ToolCallView; c
       <If when={kind() === "review" && !report() && !props.call.detailOmitted && props.call.success === true && !props.call.error}>
         <InlineBanner tone="warning" message={tr("chat.review.unavailable")} />
       </If>
-      <If when={!report() && !loadingReport() && kind() !== "grep" && kind() !== "glob" && kind() !== "ls" && !(kind() === "websearch" && webResultsOf(props.call).length > 0)}>
+      <If when={!report() && !loadingReport() && kind() !== "computer" && kind() !== "grep" && kind() !== "glob" && kind() !== "ls" && !(kind() === "websearch" && webResultsOf(props.call).length > 0)}>
         <ResultSection
           call={props.call}
           cardId={props.cardId}
@@ -1527,7 +1631,7 @@ function hasBody(call: ToolCallView, kind: ToolKind): boolean {
   if (kind === "task") {
     return Boolean(firstStringOf(inputRecord(call), ["prompt"]) || subagentSessionOf(call) || call.subagentItems?.length);
   }
-  if (kind === "mcp" || kind === "generic" || kind === "question" || kind === "skill") return hasRawArguments(call);
+  if (kind === "mcp" || kind === "generic" || kind === "question" || kind === "skill" || kind === "computer") return hasRawArguments(call);
   return false;
 }
 
@@ -1637,9 +1741,10 @@ function toolFilePath(call: ToolCallView): string | null {
 export function ToolCard(props: {
   call: ToolCallView; cardId: string; status?: ToolRunState; reviewTarget?: ReviewTarget | null; live?: boolean;
   onOpenSubagent?: () => void;
-  activateFileWorkspace?: () => boolean;
+  fileContext?: () => SessionLinkContext | null;
   sessionId?: string | null;
   workspaceId?: string | null;
+  deviceId?: string | null;
 }) {
   const kind = computed(() => toolKindOf(props.call));
   const state = computed<ToolRunState>(() => props.status ?? persistedToolState(props.call));
@@ -1649,42 +1754,23 @@ export function ToolCard(props: {
     if (!["read", "write", "edit", "delete", "image"].includes(kind())) return null;
     return toolFilePath(detailedToolCall(props.call));
   });
-  const openFile: OpenToolFile = (path, base) => {
-    if (props.activateFileWorkspace && !props.activateFileWorkspace()) {
+  const openFile: OpenToolFile = (path, base, menu) => {
+    const workspace = activeWorkspace();
+    const context = props.fileContext ? props.fileContext() : workspace && {
+      root: workspace.rootPath, workspaceId: workspace.id, isRemoteWorkspace: isRemoteWorkspace(workspace),
+      sessionId: activeSessionId(), deviceId: deviceContext(), pane: 0 as const,
+    };
+    const target = sessionFileTarget(context, path, base);
+    if (!target) {
       pushToast(tr("chat.historyActionNotReady"), "warning");
       return;
     }
-    const workspace = activeWorkspace();
-    if (!workspace?.rootPath) {
-      pushToast(tr("git.noWorkspaceTitle"), "warning");
-      return;
-    }
-    if (/^openbitfun:\/\//i.test(path.trim())) {
-      const resolvedUri = resolveOpenBitFunFileUri(path, {
-        workspaceId: props.workspaceId ?? workspace.id,
-        sessionId: props.sessionId ?? activeSessionId(),
-      });
-      if (!resolvedUri) return;
-      void openSessionFileLink({
-        path: resolvedUri.path,
-        workspaceId: props.workspaceId ?? workspace.id,
-        deviceId: deviceContext(),
-        isRemoteWorkspace: isRemoteWorkspace(workspace),
-      });
-      return;
-    }
-    const remote = isRemoteWorkspace(workspace);
-    const root = base ? resolveWorkspaceFilePath(base, workspace.rootPath, remote) : workspace.rootPath;
-    void openSessionFileLink({
-      path: resolveWorkspaceFilePath(path, root, remote),
-      workspaceId: props.workspaceId ?? workspace.id,
-      deviceId: deviceContext(),
-      isRemoteWorkspace: remote,
-    });
+    if (menu) showSessionFileMenu(menu, target);
+    else void openSessionFileLink(target);
   };
   let disposed = false;
   cleanup(() => { disposed = true; });
-  const openHeaderFile = async () => {
+  const openHeaderFile = async (menu?: ContextMenuEvent) => {
     let path = filePath();
     if (!path) return;
     const call = props.call;
@@ -1700,14 +1786,21 @@ export function ToolCard(props: {
       }
       path = toolFilePath(whole);
     }
-    if (path) openFile(path);
+    if (path) openFile(path, undefined, menu);
   };
   const stats = computed(() => (kind() === "edit" || kind() === "write" ? diffStatsOf(props.call) : null));
   const exitCode = computed(() => (kind() === "exec" ? exitCodeOf(props.call) : undefined));
   const rejected = computed(() => state() === "cancelled" && props.call.status?.toLowerCase() === "rejected");
   const muted = computed(() => state() === "cancelled" && !rejected());
   const waiting = computed(() => ["queued", "waiting"].includes(props.call.status?.toLowerCase() ?? ""));
-  const statusText = computed(() => stateLabel(state(), props.call));
+  const statusText = computed(() => {
+    if (kind() === "computer" || kind() === "image") {
+      if (kind() === "computer" && computerStopped(props.call)) return tr("state.stopped");
+      if (state() === "failed") return tr("state.failed");
+      if (kind() === "computer" && state() === "completed") return computerReceiptLabel(resultRecord(props.call.result) ?? {});
+    }
+    return stateLabel(state(), props.call);
+  });
   const statusColor = computed(() =>
     state() === "confirmation" || rejected() ? stateColor("needs_you") : palette().textMuted,
   );
@@ -1736,6 +1829,7 @@ export function ToolCard(props: {
     live={props.live}
     muted={muted()} confirmation={state() === "confirmation"} hint={hoverHint() || undefined}
     onToggle={() => toggleCard(props.cardId)}
+    onHeaderContextMenu={filePath() ? event => void openHeaderFile(event) : undefined}
     actions={<>
       <If when={subagentHeaderAction()}>
         <IconButton icon="panel-right" size="xs" iconSize={toolCardMetrics.iconSize}
@@ -1747,7 +1841,7 @@ export function ToolCard(props: {
       <If when={filePath() ?? ""}>
         {() => <IconButton icon="external-link" size="xs" iconSize={toolCardMetrics.iconSize}
           accessibilityLabel={"open-tool-file-" + props.call.name}
-          tooltip={tr("sessions.openInFiles")}
+          tooltip={tr("files.openFile")}
           style={{ alignSelf: "center", width: toolCardHeaderHeight(), height: toolCardHeaderHeight() }}
           onPress={() => void openHeaderFile()} />}
       </If>
@@ -1831,6 +1925,9 @@ export function ToolCard(props: {
             fontVariant: ["tabular-nums"] }}>{"−" + value().removed}</Text>
         </View>}
       </If>
+      <If when={kind() === "computer" && !!resultRecord(props.call.result)?.source_image_reference}>
+        <Icon name="image" size={14} color={palette().textMuted} />
+      </If>
       <If when={statusText()}>
         {label => <View style={{ flexShrink: 0, flexDirection: "row", alignItems: "center", gap: space.xs }}>
           <Text style={{ ...textStyle(), flexShrink: 0, color: statusColor() }}>{label()}</Text>
@@ -1853,7 +1950,9 @@ export function ToolCard(props: {
       </If>
     </>}
     body={() => <>
-      <ToolBody subagentHeaderAction={subagentHeaderAction()} call={detailedToolCall(props.call)} cardId={props.cardId} kind={kind()} reviewTarget={props.reviewTarget} openFile={openFile} />
+      <ToolBody subagentHeaderAction={subagentHeaderAction()} call={detailedToolCall(props.call)} cardId={props.cardId} kind={kind()}
+        owner={{ sessionId: props.sessionId, workspaceId: props.workspaceId, deviceId: props.deviceId }}
+        reviewTarget={props.reviewTarget} openFile={openFile} />
       <ToolDetailNotice call={props.call} cardId={props.cardId} />
     </>}
   />;
@@ -1909,7 +2008,7 @@ function ExploreCountComma() {
  * text between them) folded into one quiet aligned row; expanding reveals each
  * thinking block and tool call in chronological order under a hairline rail.
  */
-export function ExploreGroupCard(props: {
+interface ExploreGroupProps {
   items?: FoldedProcessItem[];
   calls?: ToolCallView[];
   cardId: string;
@@ -1926,7 +2025,24 @@ export function ExploreGroupCard(props: {
    * as one cell.
    */
   inlineSteps?: boolean;
-}) {
+}
+
+export function ExploreGroupCard(props: ExploreGroupProps) {
+  // For a single window operation, the tool row already provides disclosure.
+  // Keep its normal step id when more tools arrive and the group grows.
+  const only = computed(() => {
+    if (!props.renderTool || props.items?.length !== 1 || isCardExpanded(props.cardId)) return null;
+    const item = props.items[0];
+    if (item?.kind !== "tool") return null;
+    const name = normalizeToolName(item.call.name);
+    return name === "computeruse" || name === "analyzeimage" ? item : null;
+  });
+  return <If when={only()} else={<FoldedActivityCard {...props} />}>
+    {item => props.renderTool!(item, () => foldedStepCardId(props.cardId, item(), 0))}
+  </If>;
+}
+
+function FoldedActivityCard(props: ExploreGroupProps) {
   const resolvedItems = computed<FoldedProcessItem[]>(() => {
     if (props.items) return props.items;
     return (props.calls ?? []).map((call, index) => ({
@@ -1969,7 +2085,16 @@ export function ExploreGroupCard(props: {
     return "mixed";
   });
 
+  const computerGroup = computed(() => {
+    const calls = props.calls;
+    return !!calls?.some(call => normalizeToolName(call.name) === "computeruse") &&
+      calls.every(call => ["computeruse", "gettoolspec"].includes(normalizeToolName(call.name)));
+  });
+  // A reasoning block can share a group with a single action. Keep that
+  // block accessible while naming the action in the collapsed header.
+  const singleAction = computed(() => computerGroup() && props.calls?.length === 1 ? props.calls[0] : null);
   const settledIcon = computed<IconName>(() => {
+    if (computerGroup()) return "monitor";
     switch (groupKind()) {
       case "explore":
         return "compass";
@@ -1986,6 +2111,9 @@ export function ExploreGroupCard(props: {
     // Keep a single steady heading throughout an active process group so the
     // label and its trailing step counts never jump horizontally as tools start
     // and finish between model rounds.
+    const action = singleAction();
+    if (action) return computerActionLabel(inputRecord(action).action);
+    if (computerGroup()) return tr("computerUse.control");
     if (running()) {
       return tr("state.thinking");
     }
@@ -2010,6 +2138,12 @@ export function ExploreGroupCard(props: {
   });
 
   const settledSummaryText = computed(() => {
+    const action = singleAction();
+    if (action) {
+      if (computerStopped(action)) return tr("state.stopped");
+      if (props.stateOf(action) === "failed") return tr("state.failed");
+      return computerActionTarget(inputRecord(action), action.result) || computerReceiptLabel(resultRecord(action.result) ?? {});
+    }
     const c = counts();
     const parts: string[] = [];
     if (c.reads > 0) parts.push(formatPlural(c.reads, "chat.tool.fileOne", "chat.tool.fileOther"));

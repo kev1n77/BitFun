@@ -1380,6 +1380,25 @@ test("Skill Groups copy, edit, reorder and delete while preserving unavailable m
   expect(groupWrites).toHaveLength(5);
 });
 
+test("SkillsScene hides inactive installed controls and restores their filtered rows", async () => {
+  const mock = createAgentsSkillsBackend();
+  const app = await open("../App.tsx", { ...DESKTOP, host: { handlers: mock.handlers } });
+  await openLibraryTab(app, "skills");
+  const row = "label:skill-inspect-user::openbitfun::reviewer";
+  await app.waitFor(row);
+  await app.type("skills-search-input", "Reviewer");
+  for (const tab of ["groups", "marketplace"]) {
+    await app.press(`skills-tab-${tab}`);
+    expect(app.shows(row)).toBe(false);
+    expect(app.shows("label:skill-toggle-user::openbitfun::reviewer")).toBe(false);
+    await app.press("skills-tab-installed");
+    expect(app.value("skills-search-input")).toBe("Reviewer");
+    expect(app.shows(row)).toBe(true);
+  }
+  await app.press(row);
+  await app.waitFor("Path: /skills/reviewer");
+});
+
 test("SkillsScene marketplace lists, searches, shows Installed badge, downloads, and degrades on remote/peer", async () => {
   const mock = createAgentsSkillsBackend({ skillConfigsShape: "array", marketShape: "array" });
   const app = await open("../App.tsx", { ...DESKTOP, host: { handlers: mock.handlers } });

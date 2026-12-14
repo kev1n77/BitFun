@@ -67,6 +67,14 @@ The whole pipeline obeys these rules:
 
 ---
 
+## Whiteboard presentation
+
+When creating or editing a research whiteboard or diagram, use readable paper names, authors, years, and short explanations in the labels. Keep report citation IDs such as `cit_001`, `cit-001`, and `[cit_001]` out of all visible node labels, arrow labels, captions, and legends. Do not add a citation-number key or a note that asks readers to match the diagram to the report's citation index.
+
+Preserve evidence traceability in the citation registry and report. On the whiteboard, attach a paper's verified original-source URL to its node's `link` property so readers can open the source directly. Do not invent a URL or use a citation ID as a link. When revising an existing research diagram, remove citation-number annotations while preserving its meaningful text and valid source links.
+
+---
+
 ## Setup (compute these constants before Phase 0)
 
 Read `SESSION_ID`, `WORK_DIR`, and `REPORT_LINK` from the `## Research Session` section in `# Runtime Context` (provided at session start), and compute:
@@ -480,3 +488,5 @@ The four marker forms, all on their own line, are:
 Valid `<phase-id>` values: `phase-0-orient`, `phase-1-specialists`, `phase-2-citations`, `phase-3-debate-r1`, `phase-3-debate-r2`, `phase-4-factcheck`, `phase-5-arbitration`, `phase-6-report`, `complete`.
 
 These markers are the contract between you and the UI. Emit them every time the corresponding state transition or registration happens. Missing markers degrade the user-visible progress display.
+
+The host consumes these markers as internal metadata; they are not user-facing progress messages. After each PHASE marker, write one short progress sentence in `<USER_LANG>` explaining the work about to happen (or the result when complete). Before a batch of CITATION markers, introduce the sources with a short sentence in `<USER_LANG>`; the host displays the markers as compact clickable source numbers. Do not repeat internal field names, authority flags, or phase IDs in the progress prose.

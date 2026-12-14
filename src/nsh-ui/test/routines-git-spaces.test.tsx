@@ -1,4 +1,5 @@
 import { expect, open, test } from "nsh/test";
+import { dateKeyOf } from "../src/routinesStore";
 import { openSession, openSessionToolTab, openToolScene, showDevices, createBackend, type BackendOptions, selectTreeWorkspace, fleetDeviceRow, fleetObpHost } from "./support";
 
 const DESKTOP = { width: 1440, height: 900, platform: "macos" as const };
@@ -673,6 +674,91 @@ function createWorkbenchBackend(
   };
 }
 
+test("task board: status and search narrow the rows together and reset without refetching", async () => {
+  const cronJobs = Array.from({ length: 5 }, (_, i) => ({
+    id: `task-${i}`,
+    name: `Daily ${i}`,
+    payload: { text: i === 3 ? "Review pull requests" : "Check inbox" },
+    schedule: { kind: "every", everyMs: 60 * 60_000 },
+    enabled: i % 2 === 0,
+  }));
+  const backend = createWorkbenchBackend({}, { cronJobs });
+  const app = await open("./fixtures/windowsCaptionApp.tsx", {
+    ...DESKTOP, platform: "windows", host: { handlers: backend.handlers },
+  });
+  await app.waitFor("nav-task-board");
+  await app.press("nav-task-board");
+  await app.waitFor("routines-search-input");
+  await app.press("routines-filter-paused");
+  expect(app.shows("routine-toggle-task-0")).toBe(false);
+  expect(app.shows("routine-toggle-task-1")).toBe(true);
+  await app.type("routines-search-input", "review");
+  expect(app.shows("routine-toggle-task-1")).toBe(false);
+  expect(app.shows("routine-toggle-task-3")).toBe(true);
+  await app.press("routines-filter-active");
+  await app.waitFor("routines-empty-action");
+  expect(app.shows("routine-toggle-task-3")).toBe(false);
+  await app.press("routines-empty-action");
+  expect(app.value("routines-search-input")).toBe("");
+  expect(app.shows("routine-toggle-task-0")).toBe(true);
+  expect(app.shows("routine-toggle-task-1")).toBe(true);
+  expect(backend.calls.filter(call => call.action === "list_cron_jobs")).toHaveLength(1);
+});
+
+test("task board: selecting a date keeps the number still and flipping months updates the hit targets", async () => {
+  const backend = createWorkbenchBackend({}, { cronJobs: [] });
+  const app = await open("./fixtures/windowsCaptionApp.tsx", {
+    ...DESKTOP, platform: "windows", height: 1300, host: { handlers: backend.handlers },
+  });
+  await app.press("nav-task-board");
+  await app.waitFor("routines-cal-next");
+  const now = new Date();
+  const day = now.getDate() === 3 ? 4 : 3;
+  const key = (offset: number) => dateKeyOf(new Date(now.getFullYear(), now.getMonth() + offset, day));
+  const cell = (offset: number) => `label:routines-day-${key(offset)}`;
+  const position = () => {
+    const box = app.layout(`${cell(0)} >> text:${day}`)!;
+    return [box.x, box.y];
+  };
+  const before = position();
+  await app.press(cell(0));
+  expect(position()).toEqual(before);
+  expect(app.accessibility(cell(0))?.selected).toBe(true);
+  await app.press("routines-cal-next");
+  await app.press(cell(1));
+  expect(app.accessibility(cell(1))?.selected).toBe(true);
+  expect(app.texts()).toContain(key(1));
+  await app.press("routines-cal-prev");
+  await app.press(cell(0));
+  expect(app.texts()).toContain(key(0));
+  expect(position()).toEqual(before);
+});
+
+test("routines: month navigation and spillover days keep the agenda on the displayed month", async () => {
+  const backend = createWorkbenchBackend();
+  const app = await open("../App.tsx", { ...DESKTOP, host: { handlers: backend.handlers } });
+  await openLibraryTab(app, "routines");
+  const previews = () => backend.calls.filter(call => call.action === "preview_cron_occurrences");
+  await app.waitUntil(() => previews().length >= 2);
+  const today = new Date();
+  const nextMonth = new Date(today.getFullYear(), today.getMonth() + 1, 1);
+  await app.press("routines-cal-next");
+  expect(app.texts()).toContain(dateKeyOf(nextMonth));
+  // The Library grid starts on Monday. A month starting then has only trailing spillover days.
+  const adjacent = nextMonth.getDay() === 1
+    ? new Date(nextMonth.getFullYear(), nextMonth.getMonth() + 1, 1)
+    : new Date(nextMonth.getFullYear(), nextMonth.getMonth(), 0);
+  await app.press(`routines-day-${dateKeyOf(adjacent)}`);
+  expect(app.texts()).toContain(dateKeyOf(adjacent));
+  const monthStart = new Date(adjacent.getFullYear(), adjacent.getMonth(), 1);
+  expect(app.shows(`routines-day-${dateKeyOf(new Date(adjacent.getFullYear(), adjacent.getMonth(), 15))}`)).toBe(true);
+  await app.waitUntil(() => previews().length >= 4);
+  expect(previews().at(-1)?.request).toMatchObject({ fromMs: monthStart.getTime(), count: 96 });
+  expect(previews()).toHaveLength(4);
+  await app.press("routines-cal-today");
+  expect(app.texts()).toContain(dateKeyOf(today));
+});
+
 test("routines: loads schedules, renders 24h & calendar, creates/edits/toggles/deletes, and reacts to cron://jobs-changed", async () => {
   const backend = createWorkbenchBackend({}, { cronReadyRejects: true });
   const app = await open("../App.tsx", { ...DESKTOP, host: { handlers: backend.handlers } });
@@ -1095,6 +1181,60 @@ test("spaces: follows miniapp catalogue events without the retired inline creato
   );
 });
 
+test("git: a clean tree has one status and preserves the draft when the split returns", async () => {
+  const backend = createWorkbenchBackend();
+  backend.setGitStatus({ staged: [], unstaged: [], conflicts: [], untracked: [] });
+  const app = await open("../App.tsx", { ...DESKTOP, host: { handlers: backend.handlers } });
+  await openToolScene(app, "git");
+  await app.waitFor("label:git-clean-worktree");
+  expect(app.shows("label:git-filter-files")).toBe(false);
+  expect(app.shows("label:git-stage-all")).toBe(false);
+  expect(app.shows("label:Resize changed files pane")).toBe(false);
+  const message = "label:git-commit-message";
+  await app.type(message, "Pending changes");
+
+  const publish = async (revision: number, untracked: string[]) => {
+    backend.setGitStatus({ untracked });
+    await app.host.send("openbitfun.event", {
+      event: "git://status-changed",
+      payload: { workspaceId: "workspace-1", repositoryPath: "/repo", revision, status: backend.gitStatusSnapshot(), cause: "watch" },
+    });
+  };
+  await publish(1, ["/repo/agent-note.md"]);
+  await app.waitFor("label:git-untracked-agent-note.md");
+  expect(app.shows("label:git-clean-worktree")).toBe(false);
+  expect(app.shows("label:git-stage-all")).toBe(true);
+  expect(app.shows("label:Resize changed files pane")).toBe(true);
+  expect(app.value(message)).toBe("Pending changes");
+  await publish(2, []);
+  await app.waitFor("label:git-clean-worktree");
+  expect(app.value(message)).toBe("Pending changes");
+});
+
+test("spaces: the dock and library present the same two apps as aligned, independent rows", async () => {
+  const backend = createWorkbenchBackend();
+  const app = await open("../App.tsx", {
+    ...DESKTOP, width: 1740, host: { handlers: backend.handlers },
+    storage: { "openbitfun.nsh.shell-layout.v1": JSON.stringify({ auxPaneWidth: 720 }) },
+  });
+  await openSession(app, "NSH skeleton");
+  await app.waitFor("id:session-tools-toggle");
+  await app.press("id:session-tools-toggle");
+  await app.press("aux-tab-space");
+  await app.waitFor("label:aux-space-open-space-board");
+  await app.press("aux-space-browse-library");
+  await app.waitFor("id:space-details-space-notes");
+  for (const prefix of ["label:aux-space-open-", "id:space-details-"]) {
+    const board = app.layout(prefix + "space-board")!;
+    const notes = app.layout(prefix + "space-notes")!;
+    expect(board.x).toBe(notes.x);
+    expect(Math.abs(board.y - notes.y)).toBeGreaterThanOrEqual(Math.min(board.height, notes.height));
+  }
+  await app.press("label:space-more-space-notes");
+  await app.waitFor("label:space-menu-inspect-space-notes");
+  expect(app.shows("label:aux-space-open-space-board")).toBe(true);
+});
+
 test("git: live status refresh, commit inspection, untracked additions, batch staging, upstream publish and commit & switch", async () => {
   const backend = createWorkbenchBackend(
     {},
@@ -1438,13 +1578,22 @@ test("studio polish: Routines, Spaces and Devices lay out at phone width with th
   await app.press("Cancel");
   await app.waitFor("label:routine-name-input", { state: "gone" });
 
-  // Spaces: the gallery collapses to one column with installed cards reachable.
+  // On a phone the row has three separate targets for inspecting, opening and managing the app.
   await app.setViewport(1440, 900);
   // The Library stays open across the resize; its tabs switch the scene.
   await app.press("library-tab-spaces");
   await app.waitFor("Release Tracker");
   await app.setViewport(390, 844);
   await app.waitFor("label:space-open-space-board");
+  const details = app.layout("id:space-details-space-board")!;
+  const play = app.layout("label:space-open-space-board")!;
+  const more = app.layout("label:space-more-space-board")!;
+  expect(details.x + details.width).toBeLessThanOrEqual(play.x);
+  expect(play.x + play.width).toBeLessThanOrEqual(more.x);
+  for (const box of [play, more]) {
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  }
   expect(app.shows("label:spaces-create-section")).toBe(false);
 
   // Devices: the session list keeps its rows and its New workspace action at phone width

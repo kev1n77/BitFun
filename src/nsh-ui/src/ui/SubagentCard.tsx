@@ -4,13 +4,17 @@
 import {
   computed,
   effect,
+  keymap,
+  Scroll,
   signal,
   Text,
   untracked,
   View,
   type Bounds,
+  type ViewRef,
   type ViewStyle,
 } from "nsh";
+import { HoverCard } from "nsh/base";
 import {
   CharacterArt,
   SubagentCharacterCanvas,
@@ -65,8 +69,9 @@ import {
   motionReduced,
   paintTransition,
 } from "./motion";
+import { copyTextToClipboard } from "./overlays";
 import { Button, IconButton, focusRingStyle } from "./primitives";
-import { SubagentSteps, persistedToolState } from "./toolCards";
+import { SmallCopyButton, SubagentSteps, persistedToolState } from "./toolCards";
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -112,6 +117,7 @@ interface ResolvedSubagentCardModel {
   role: string;
   model: string;
   prompt: string;
+  hoverPrompt: string;
   state: SubagentCharacterState;
   durationMs: number | undefined;
   hasInlineDetails: boolean;
@@ -172,7 +178,8 @@ function resolveSubagentCardModel(
     firstString(input, ["model_id", "modelId", "model"]) ||
     "";
 
-  const prompt = firstString(input, ["prompt", "description"]);
+  const inputPrompt = typeof input.prompt === "string" ? input.prompt : "";
+  const prompt = inputPrompt.trim() || firstString(input, ["description"]);
 
   const rawStatus = (call.status ?? "").trim().toLowerCase();
   const toolState = persistedToolState(call);
@@ -235,6 +242,7 @@ function resolveSubagentCardModel(
     role,
     model,
     prompt,
+    hoverPrompt: isBackgroundCall && inputPrompt.trim() ? inputPrompt : "",
     state,
     durationMs,
     hasInlineDetails,
@@ -260,6 +268,32 @@ function statusLabelOf(state: SubagentCharacterState, durationMs: number | undef
   }
 }
 
+function SelectablePrompt(props: { text: string }) {
+  let body: ViewRef | undefined;
+  const selection = signal("");
+  const focused = signal(false);
+  effect(() => {
+    const text = selection();
+    if (text && focused()) {
+      return keymap.bind("mod+c", () => void copyTextToClipboard(text));
+    }
+  });
+  return (
+    <View selectable focusable ref={node => { body = node; }}
+      onFocus={() => focused.set(true)} onBlur={() => focused.set(false)}
+      onSelectionChange={({ text, dragging }) => {
+        if (dragging) return;
+        selection.set(text);
+        // Keep keyboard focus on the selection when the user copies an excerpt.
+        if (text) body?.focus();
+      }}>
+      <Text style={{ ...textStyle("label", { color: palette().text }), userSelect: "text" }}>
+        {props.text}
+      </Text>
+    </View>
+  );
+}
+
 function SubagentCardItem(props: {
   call: () => ToolCallView;
   index: number;
@@ -273,6 +307,8 @@ function SubagentCardItem(props: {
   const hovered = signal(false);
   const pressed = signal(false);
   const nodSeq = signal(0);
+  const promptOpen = signal(false);
+  const cardWidth = signal(0);
 
   const model = computed(() =>
     resolveSubagentCardModel(props.call(), props.parentSessionKey, props.deviceId, props.live),
@@ -353,15 +389,17 @@ function SubagentCardItem(props: {
 
   const handlePress = () => {
     if (!interactive()) return;
+    promptOpen.set(false);
     nodSeq.update(n => n + 1);
     props.onActivate(untracked(model));
   };
 
-  return (
+  const card = () => (
     <View
       role="button"
       testID={`subagent-card-${props.cardId}`}
       accessibilityLabel={`subagent-card-${props.call().id || props.index}`}
+      onLayout={({ bounds }) => cardWidth.set(bounds.size.width)}
       onPress={handlePress}
       onMouseEnter={() => hovered.set(true)}
       onMouseLeave={() => {
@@ -399,7 +437,7 @@ function SubagentCardItem(props: {
         />
       </View>
 
-      <View style={{ flex: 1, minWidth: 0, gap: space.hair + 1 }}>
+      <View style={{ flex: 1, flexBasis: 0, minWidth: 0, gap: space.hair + 1 }}>
         <View
           style={{
             flexDirection: "row",
@@ -518,6 +556,8 @@ function SubagentCardItem(props: {
         >
           <Text
             style={{
+              flexGrow: 2,
+              flexBasis: 0,
               flexShrink: 1,
               minWidth: 0,
               fontSize: textSize(12),
@@ -533,6 +573,8 @@ function SubagentCardItem(props: {
             {modelText => (
               <Text
                 style={{
+                  flexGrow: 1,
+                  flexBasis: 0,
                   flexShrink: 1,
                   minWidth: 0,
                   fontSize: textSize(12),
@@ -551,6 +593,30 @@ function SubagentCardItem(props: {
         </View>
       </View>
     </View>
+  );
+
+  return (
+    <If when={!compactLayout() && Boolean(model().hoverPrompt)} else={card()}>
+      <HoverCard style={{ flex: 1, minWidth: 0 }} trigger={card()} placement="bottom" align="start"
+        open={promptOpen()} openDelay={420} offset={space.xs}
+        onOpenChange={event => promptOpen.set(event.open)}
+        popupStyle={{ width: cardWidth() }}>
+        <View testID={`subagent-prompt-${props.cardId}`} style={{
+          padding: space.md, gap: space.sm, borderWidth: 1, borderRadius: radii.md,
+          borderColor: palette().border, backgroundColor: palette().popoverBg, boxShadow: palette().shadowTooltip,
+        }}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+            <Text style={{ ...textStyle("micro", { color: palette().textMuted }), fontWeight: "600" }}>
+              {tr("subagent.promptHeading")}
+            </Text>
+            <SmallCopyButton copyKey={`${props.cardId}-prompt`} text={model().hoverPrompt} />
+          </View>
+          <Scroll smoothWheel scrollbar style={{ maxHeight: 240, minHeight: 0 }}>
+            <SelectablePrompt text={model().hoverPrompt} />
+          </Scroll>
+        </View>
+      </HoverCard>
+    </If>
   );
 }
 
@@ -837,29 +903,31 @@ export function SubagentCardGrid(props: {
           >
             <Each of={row().items} key={entry => entry.key}>
               {entry => (
-                <SubagentCardItem
-                  call={() => entry().call}
-                  index={entry().index}
-                  cardId={entry().cardId}
-                  parentSessionKey={props.sessionKey}
-                  deviceId={resolvedDeviceId()}
-                  live={Boolean(props.live)}
-                  selected={() => isCardSelected(entry().cardId, entry().call)}
-                  onActivate={model => {
-                    const current = entry();
-                    const hasInlineSteps = (current.call.subagentItems?.length ?? 0) > 0;
-                    const canOpenChild = model.linkedSessionId || (model.followupAgentId && model.state !== "failed");
-                    if (canOpenChild && !hasInlineSteps && !props.ephemeral) {
-                      openChildSession(current.call, model.linkedSessionId);
-                      return;
-                    }
-                    inspectedId.update(prev => (prev === current.cardId ? null : current.cardId));
-                  }}
-                />
+                <View style={{ flex: 1, flexBasis: 0, minWidth: 0 }}>
+                  <SubagentCardItem
+                    call={() => entry().call}
+                    index={entry().index}
+                    cardId={entry().cardId}
+                    parentSessionKey={props.sessionKey}
+                    deviceId={resolvedDeviceId()}
+                    live={Boolean(props.live)}
+                    selected={() => isCardSelected(entry().cardId, entry().call)}
+                    onActivate={model => {
+                      const current = entry();
+                      const hasInlineSteps = (current.call.subagentItems?.length ?? 0) > 0;
+                      const canOpenChild = model.linkedSessionId || (model.followupAgentId && model.state !== "failed");
+                      if (canOpenChild && !hasInlineSteps && !props.ephemeral) {
+                        openChildSession(current.call, model.linkedSessionId);
+                        return;
+                      }
+                      inspectedId.update(prev => (prev === current.cardId ? null : current.cardId));
+                    }}
+                  />
+                </View>
               )}
             </Each>
             <Each of={row().spacers} key={s => `spacer-${s}`}>
-              {() => <View style={{ flex: 1, minWidth: 0 }} />}
+              {() => <View style={{ flex: 1, flexBasis: 0, minWidth: 0 }} />}
             </Each>
           </View>
         )}

@@ -17,6 +17,68 @@ test("authentication and access errors identify the service that rejected the re
   expect(localizeHostError("Permission denied (publickey)", "ssh")).toBe(tr("error.sshAuth"));
 });
 
+test("disabling one model names it and retires only its pending connection test", async () => {
+  const backend = createBackend({ configs: { app: { language: "zh-CN" } } });
+  const invoke = backend.handlers["openbitfun.invoke"];
+  const model = { id: "a", name: "Lab", provider: "openai", model_name: "model-alpha", base_url: "https://lab.example/v1",
+    api_key: "fixture-key", enabled: true, category: "general_chat", capabilities: ["text_chat"] };
+  let models = [model, { ...model, id: "b", model_name: "model-beta" }];
+  const view = () => ({ models, providers: [{ sourceId: "a", name: "Lab", modelIds: ["a", "b"],
+    enabledCount: models.filter(m => m.enabled).length }] });
+  let finishTest!: () => void;
+  let markTesting!: () => void;
+  const testing = new Promise<void>(resolve => { markTesting = resolve; });
+  let tests = 0;
+  const handlers = { ...backend.handlers, "openbitfun.invoke": (data: unknown) => {
+    const { action, request } = data as { action: string; request: { models: { id: string; enabled: boolean }[] } };
+    if (action === "get_ai_model_settings") return { ok: true, value: view(), transport: "dev" };
+    if (action === "ai_model_upsert") {
+      const [patch] = request.models;
+      models = models.map(m => m.id === patch.id ? { ...m, enabled: patch.enabled } : m);
+      return { ok: true, value: view(), transport: "dev" };
+    }
+    if (action === "test_ai_config_connection") {
+      const reply = { ok: true, value: { success: true, response_time_ms: ++tests }, transport: "dev" };
+      if (tests === 2) return new Promise(resolve => { finishTest = () => resolve(reply); markTesting(); });
+      return reply;
+    }
+    return invoke(data);
+  } };
+  const app = await open("../App.tsx", { width: 1440, height: 1000, platform: "macos",
+    storage: { "openbitfun.nsh.locale.v1": "zh-CN" }, host: { handlers } });
+  await app.press("设置");
+  await app.press("nav-settings-page-models");
+  await app.press("provider-group-toggle-a");
+  await app.press("model-actions-b");
+  await app.press("model-test-b");
+  await app.waitFor("已连接 · 1 毫秒");
+  await app.press("model-actions-a");
+  const pending = app.press("model-test-a");
+  await Promise.race([testing, pending]);
+  await app.waitFor("测试中…");
+  const toggle = app.press("model-enabled-a");
+  try {
+    await app.waitFor("已禁用模型 model-alpha");
+    expect(app.shows("测试中…")).toBe(false);
+  } finally {
+    // A slow or older host can still answer after the disabled row has rendered.
+    finishTest();
+    await Promise.all([pending, toggle]);
+  }
+  expect(app.shows("已连接 · 2 毫秒")).toBe(false);
+  expect(app.shows("已连接 · 1 毫秒")).toBe(true);
+  await app.press("model-actions-a");
+  await app.waitFor("model-test-a");
+  expect(app.enabled("model-test-a")).toBe(false);
+  await app.press("model-actions-a");
+  await app.press("model-enabled-a");
+  await app.waitFor("已启用模型 model-alpha");
+  expect(app.shows("已连接 · 2 毫秒")).toBe(false);
+  await app.press("model-actions-a");
+  await app.press("model-test-a");
+  await app.waitFor("已连接 · 3 毫秒");
+});
+
 test("provider settings, scoped add and model edit expose only the fields each owns", async () => {
   const backend = createBackend();
   const base = backend.handlers["openbitfun.invoke"];
@@ -31,6 +93,7 @@ test("provider settings, scoped add and model edit expose only the fields each o
     const { action, request } = data as { action: string; request: Record<string, unknown> };
     if (action === "get_ai_model_settings") return { ok: true, value: view(), transport: "dev" };
     if (action === "list_ai_models_by_config") return { ok: true, value: [
+      { id: "model-alpha" },
       { id: "model-beta", context_window: 128000, max_tokens: 64000 },
     ], transport: "dev" };
     if (action === "update_ai_model_provider") {
@@ -88,6 +151,19 @@ test("provider settings, scoped add and model edit expose only the fields each o
   expect(app.shows("model-api-key")).toBe(false);
   expect(app.shows("model-base-url")).toBe(false);
   expect(app.shows("model-filter")).toBe(false);
+  expect(app.enabled("save-model")).toBe(false);
+  await app.type("model-discovery-search", "alpha");
+  await app.submit("model-discovery-search");
+  expect(app.enabled("save-model")).toBe(false);
+  await app.clear("model-discovery-search");
+  await app.type("model-discovery-search", "beta");
+  await app.submit("model-discovery-search");
+  expect(app.enabled("save-model")).toBe(true);
+  await app.keyboard.press("escape");
+  await app.waitFor("model-discovery-option-model-alpha");
+  expect(app.value("model-discovery-search")).toBe("");
+  expect(app.enabled("save-model")).toBe(true);
+  await app.press("model-discovery-option-model-beta");
   expect(app.enabled("save-model")).toBe(false);
   await app.press("model-discovery-option-model-beta");
   await app.press("save-model");
@@ -148,7 +224,15 @@ test("a new provider keeps its connection across steps and saves discovered mode
   await app.type("model-base-url", "https://lab.example/v1");
   await app.type("model-api-key", "fixture-only");
   await app.press("model-more-options");
+  await app.waitFor("model-custom-headers");
+  const firstAdvancedField = app.layout("model-custom-headers")!;
+  expect(firstAdvancedField.y + firstAdvancedField.height).toBeLessThanOrEqual(app.layout("save-model")!.y);
   await app.type("model-custom-request-body", '{"temperature":0.2}');
+  await app.press("model-more-options");
+  await app.waitFor("model-custom-headers", { state: "gone" });
+  await app.press("model-more-options");
+  await app.waitFor("model-custom-headers");
+  expect(app.value("model-custom-request-body")).toBe('{"temperature":0.2}');
   await app.press("model-body-trim");
   await app.press("save-model");
   expect(writes).toHaveLength(0);
@@ -208,7 +292,17 @@ test("provider presets expand, collapse and search the full catalog", async () =
     expect(app.shows(`model-catalog-provider-${provider.id}`)).toBe(true);
   }
   expect(app.shows("model-catalog-toggle")).toBe(false);
+  // Enter only applies an unambiguous preset. Escape clears the filter before closing the editor.
+  await app.submit("model-filter");
+  expect(app.value("model-base-url")).toBe("https://custom.example/v1");
   await app.clear("model-filter");
+  await app.type("model-filter", "anthropic");
+  await app.submit("model-filter");
+  expect(app.value("model-base-url")).toBe(endpoint);
+  await app.keyboard.press("escape");
+  await app.waitFor("model-catalog-toggle");
+  expect(app.value("model-filter")).toBe("");
+  expect(app.value("model-base-url")).toBe(endpoint);
   await app.press("model-catalog-toggle");
   await app.press("model-editor-cancel");
   await app.press("add-model");

@@ -109,6 +109,16 @@ pub trait ComputerUseHost: Send + Sync + std::fmt::Debug {
             "[CONTROL_UNSUPPORTED] This host has no control-session provider",
         ))
     }
+    /// Trusted runtime identity, separate from model-supplied control arguments.
+    /// Hosts that track user revocation can reject a restart in the same turn.
+    async fn start_control_for_turn(
+        &self,
+        owner: &str,
+        _turn: Option<&str>,
+        request: ControlStartRequest,
+    ) -> OpenBitFunResult<ControlSnapshot> {
+        self.start_control(owner, request).await
+    }
     fn control_snapshot(&self) -> ControlSnapshot {
         ControlSnapshot::default()
     }
@@ -133,6 +143,15 @@ pub trait ComputerUseHost: Send + Sync + std::fmt::Debug {
         _action: &str,
     ) -> OpenBitFunResult<Option<Box<dyn ComputerUseActionLease>>> {
         Ok(None)
+    }
+    /// Also supply the turn for hosts that start control on first observation.
+    async fn acquire_control_action_for_turn(
+        &self,
+        owner: &str,
+        _turn: Option<&str>,
+        action: &str,
+    ) -> OpenBitFunResult<Option<Box<dyn ComputerUseActionLease>>> {
+        self.acquire_control_action(owner, action).await
     }
     async fn permission_snapshot(&self) -> OpenBitFunResult<ComputerUsePermissionSnapshot>;
 

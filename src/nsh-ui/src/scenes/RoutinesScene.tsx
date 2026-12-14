@@ -1,4 +1,5 @@
-import { cleanup, computed, effect, Scroll, signal, Text, untracked, View } from "nsh";
+import { TabGroup } from "../ui/TabGroup";
+import { cleanup, computed, createMotion, effect, Scroll, signal, Text, untracked, View } from "nsh";
 import type { SessionSummary } from "../api";
 import {
   formatCount,
@@ -90,7 +91,16 @@ import {
 import { Icon } from "../ui/icons";
 import { CaptionDragStrip } from "../ui/titleBar";
 import { StateMark, stateColor, type MarkState } from "../ui/fleet";
-import { MOTION_DURATION, paintTransition, pressTransition, Spinner, tactileActiveStyle } from "../ui/motion";
+import {
+  isHeadlessMotionSync,
+  MOTION_DURATION,
+  MOTION_EASE_STANDARD_BEZIER,
+  motionReduced,
+  paintTransition,
+  pressTransition,
+  Spinner,
+  tactileActiveStyle,
+} from "../ui/motion";
 import {
   GallerySkeleton,
   InsetGroup,
@@ -397,15 +407,15 @@ function RoutineRow(props: {
       hoverStyle={compactLayout() ? undefined : { backgroundColor: palette().panelHover }}
     >
       <If when={!props.first}>
-        <LibraryInsetDivider inset={40} />
+        <LibraryInsetDivider inset={compactLayout() ? 32 : 40} />
       </If>
       <View
         style={{
           flexDirection: "row",
           alignItems: "center",
-          gap: space.md,
+          gap: compactLayout() ? space.xs : space.md,
           minHeight: compactLayout() ? layout.touchTarget : STUDIO_TOUCH_MIN,
-          paddingLeft: space.lg,
+          paddingLeft: compactLayout() ? space.md : space.lg,
           paddingRight: configRowInset(compactLayout()),
           paddingVertical: space.sm,
           minWidth: 0,
@@ -464,7 +474,7 @@ function RoutineRow(props: {
                   color: palette().textSecondary,
                   fontSize: textSize(13),
                   lineHeight: textLineHeight(13, 1.45),
-                  numberOfLines: 2,
+                  numberOfLines: compactLayout() ? 1 : 2,
                   textOverflow: "ellipsis",
                 }}
               >
@@ -598,6 +608,30 @@ function RoutineRows(props: { jobs: readonly CronJobRecord[] }) {
   </InsetGroup>;
 }
 
+function FilteredRoutinesEmpty() {
+  return (
+    <StudioEmpty
+      icon="calendar"
+      message={tr("routines.emptyFilteredTitle")}
+      detail={tr("routines.emptyFilteredSubtitle")}
+      action={
+        <Button
+          label={tr("routines.showAllRoutines")}
+          variant="secondary"
+          size="sm"
+          pill={false}
+          accessibilityLabel="routines-empty-action"
+          style={libraryTouchStyle()}
+          onPress={() => {
+            routineFilter.set("all");
+            routineQuery.set("");
+          }}
+        />
+      }
+    />
+  );
+}
+
 function RoutineListSection() {
   const isEmpty = () => routines().length === 0;
   return (
@@ -632,25 +666,7 @@ function RoutineListSection() {
             when={visibleRoutines().length > 0}
             else={
               <If when={!routinesError() || !isEmpty()}>
-                <StudioEmpty
-                  icon="calendar"
-                  message={tr("routines.emptyFilteredTitle")}
-                  detail={tr("routines.emptyFilteredSubtitle")}
-                  action={
-                    <Button
-                      label={tr("routines.showAllRoutines")}
-                      variant="secondary"
-                      size="sm"
-                      pill={false}
-                      accessibilityLabel="routines-empty-action"
-                      style={libraryTouchStyle()}
-                      onPress={() => {
-                        routineFilter.set("all");
-                        routineQuery.set("");
-                      }}
-                    />
-                  }
-                />
+                <FilteredRoutinesEmpty />
               </If>
             }
           >
@@ -703,6 +719,20 @@ function RoutinesElsewhereSection() {
 
 function CalendarGrid(props: { taskBoard?: boolean; boardDay?: string | null; onChooseBoardDay?: (day: string) => void } = {}) {
   const gap = () => props.taskBoard ? space.sm : space.hair;
+  const gridMotion = createMotion();
+  const monthKey = () => `${calendarYear()}-${calendarMonth()}`;
+  let previousMonth = untracked(monthKey);
+  effect(() => {
+    const month = monthKey();
+    if (month === previousMonth) return;
+    previousMonth = month;
+    if (motionReduced() || isHeadlessMotionSync()) return;
+    void gridMotion.play({
+      keyframes: { opacity: [0.86, 1] },
+      duration: MOTION_DURATION.fast,
+      easing: MOTION_EASE_STANDARD_BEZIER,
+    });
+  });
   return (
     <DesignSystemProvider appearance={componentAppearance()}>
     <View style={{ gap: space.xs }}>
@@ -726,8 +756,9 @@ function CalendarGrid(props: { taskBoard?: boolean; boardDay?: string | null; on
           }}
         </Each>
       </LibraryCalendarGrid>
-      <LibraryCalendarGrid style={{ rowGap: props.taskBoard ? space.sm : space.xs, columnGap: gap() }}>
-        <Each of={props.taskBoard ? sundayCalendarCells() : calendarCells()} key={cell => cell.dayKey}>
+      <LibraryCalendarGrid style={{ rowGap: props.taskBoard ? space.sm : space.xs, columnGap: gap(), opacity: gridMotion.opacity }}>
+        {/* Each slot keeps its button across page turns. Labels and presses follow its current date. */}
+        <Each of={props.taskBoard ? sundayCalendarCells() : calendarCells()} key="index">
           {cell => {
             const selected = () => props.taskBoard ? props.boardDay === cell().dayKey : cell().isSelected;
             return <CalendarCell
@@ -746,9 +777,10 @@ function CalendarGrid(props: { taskBoard?: boolean; boardDay?: string | null; on
                 ) : undefined
               }
               onPress={() => {
+                const dayKey = cell().dayKey;
                 dayExpanded.set(false);
-                selectCalendarDay(cell().dayKey);
-                props.onChooseBoardDay?.(cell().dayKey);
+                selectCalendarDay(dayKey);
+                props.onChooseBoardDay?.(dayKey);
               }}
               style={{
                 minWidth: 0,
@@ -758,8 +790,8 @@ function CalendarGrid(props: { taskBoard?: boolean; boardDay?: string | null; on
                 alignItems: props.taskBoard ? "flex-start" : "center",
                 justifyContent: props.taskBoard ? "flex-start" : "center",
                 padding: props.taskBoard ? space.sm : 0,
-                borderWidth: props.taskBoard && (selected() || cell().isToday) ? 1 : 0,
-                borderColor: palette().borderStrong,
+                borderWidth: props.taskBoard ? 1 : 0,
+                borderColor: selected() || cell().isToday ? palette().borderStrong : "transparent",
                 backgroundColor: props.taskBoard
                   ? cell().inCurrentMonth ? palette().surfaceSubtle : palette().panelRaised
                   : undefined,
@@ -783,7 +815,8 @@ function CalendarGrid(props: { taskBoard?: boolean; boardDay?: string | null; on
                   width: props.taskBoard ? undefined : 28,
                   height: props.taskBoard ? undefined : 28,
                   borderRadius: radii.pill,
-                  borderWidth: !props.taskBoard && cell().isToday && !cell().isSelected ? 1 : 0,
+                  borderWidth: props.taskBoard ? 0 : 1,
+                  ...paintTransition(),
                   borderColor: cell().isToday && !cell().isSelected ? palette().accentBorder : "transparent",
                   backgroundColor: props.taskBoard ? "transparent" : cell().isSelected
                     ? palette().actionSolid
@@ -1496,13 +1529,17 @@ function TaskBoardCalendar() {
 function TaskBoardBody() {
   const count = (number: number) => formatCount(number) || "0";
   const ready = () => !routinesBusy() && !routinesError();
-  const pending = computed(() => routines().filter(job => job.enabled));
-  const paused = computed(() => routines().filter(job => !job.enabled));
+  const pending = computed(() => visibleRoutines().filter(job => job.enabled));
+  const paused = computed(() => visibleRoutines().filter(job => !job.enabled));
+  const filtering = () => routineFilter() !== "all" || !!routineQuery().trim();
+  const pausedSection = () => (
+    <StudioSection title={tr("common.paused")}><RoutineRows jobs={paused()} /></StudioSection>
+  );
   const metrics = () => [
     { label: tr("taskBoard.pending"), value: count(activeRoutineCount()) },
     { label: tr("taskBoard.due"), value: count(dueNext24Hours().length) },
   ];
-  const tasksTitle = () => ready() ? tr("taskBoard.taskCount", { count: count(activeRoutineCount()) }) : tr("taskBoard.pending");
+  const tasksTitle = () => ready() ? tr("taskBoard.taskCount", { count: count(pending().length) }) : tr("taskBoard.pending");
   return <StudioBody style={{ gap: space.x5l }}>
     <ConfigSection title={tr("taskBoard.plan")} flush extra={<Icon name="calendar" size={14} />}>
       <View style={{ flexDirection: "row", paddingVertical: space.md, minHeight: 64 }}>
@@ -1517,7 +1554,10 @@ function TaskBoardBody() {
         }</Each>
       </View>
     </ConfigSection>
-    <If when={ready() && pending().length > 0} else={
+    <If when={ready() && filtering() && visibleRoutines().length === 0}>
+      <FilteredRoutinesEmpty />
+    </If>
+    <If when={!ready() || (!filtering() && pending().length === 0)}>
       <ConfigSection title={tasksTitle()} flush>
         <View style={{ minHeight: 96, alignItems: "center", justifyContent: "center", padding: space.lg }}>
           <If when={routinesBusy()} else={
@@ -1527,13 +1567,13 @@ function TaskBoardBody() {
           }><Spinner size={16} /></If>
         </View>
       </ConfigSection>
-    }>
+    </If>
+    <If when={ready() && pending().length > 0}>
       <StudioSection title={tasksTitle()}><RoutineRows jobs={pending()} /></StudioSection>
     </If>
+    <If when={ready() && filtering() && paused().length > 0}>{pausedSection()}</If>
     <TaskBoardCalendar />
-    <If when={ready() && paused().length > 0}>
-      <StudioSection title={tr("common.paused")}><RoutineRows jobs={paused()} /></StudioSection>
-    </If>
+    <If when={ready() && !filtering() && paused().length > 0}>{pausedSection()}</If>
   </StudioBody>;
 }
 
@@ -1565,13 +1605,14 @@ export function RoutinesScene(props: { embedded?: boolean; taskBoard?: boolean }
   );
   const filterTabs = () => (
     <If when={routines().length > 0}>
-      <SegmentedTabs size="sm" options={filterTabOptions()} value={routineFilter()} onChange={next => routineFilter.set(next)} />
+      <TabGroup wrap size="sm" items={filterTabOptions()} value={routineFilter()} onChange={next => routineFilter.set(next)} />
     </If>
   );
   const showSearch = () => routines().length > 4 || routineQuery().trim().length > 0;
   const searchField = () => (
     <If when={showSearch()}>
       <SearchField
+        surface="filter"
         size="sm"
         pill={false}
         value={routineQuery()}

@@ -624,7 +624,7 @@ impl NativeComputerUseHost {
         }
         #[cfg(target_os = "windows")]
         {
-            let (_, hwnd_raw) = self.windows_target(&params.app).await?;
+            let (pid, hwnd_raw) = self.windows_target(&params.app).await?;
             if let ClickTarget::NodeIdx { idx } = &params.target {
                 if params.mouse_button != "left"
                     || params.click_count != 1
@@ -640,20 +640,16 @@ impl NativeComputerUseHost {
                 .map_err(|e| OpenBitFunError::tool(e.to_string()))??;
             } else {
                 let (x, y) = self
-                    .resolve_click_target_windows(&params.target, &params.app)
+                    .resolve_click_target_windows(&params.target, pid, hwnd_raw)
                     .await?;
+                let (sx, sy) = super::windows_input::physical_point(x, y)?;
                 let button = params.mouse_button.clone();
-                let count = params.click_count.max(1) as usize;
+                let count = params.click_count as usize;
                 let modifiers = params.modifier_keys.clone();
                 crate::computer_use::control_session::spawn_blocking(move || {
                     let hwnd = windows::Win32::Foundation::HWND(hwnd_raw as *mut std::ffi::c_void);
                     crate::computer_use::windows_bg_input::post_click_screen(
-                        hwnd,
-                        x.round() as i32,
-                        y.round() as i32,
-                        &button,
-                        count,
-                        &modifiers,
+                        hwnd, sx, sy, &button, count, &modifiers,
                     )?;
                     crate::computer_use::control_session::record_pointer(x, y, true);
                     Ok::<_, OpenBitFunError>(())
@@ -837,7 +833,9 @@ impl NativeComputerUseHost {
             let (pid, hwnd_raw) = self.windows_target(&app).await?;
             let (index, point) = match focus {
                 Some(ClickTarget::NodeIdx { idx }) => (Some(idx), None),
-                Some(ClickTarget::ImageXy { x, y, screenshot_id }) => (None, Some(self.map_app_image_coords_to_pointer_f64(pid, x, y, screenshot_id.as_deref())?)),
+                Some(target @ (ClickTarget::ImageXy { .. } | ClickTarget::ImageGrid { .. })) => {
+                    (None, Some(self.resolve_click_target_windows(&target, pid, hwnd_raw).await?))
+                }
                 Some(ClickTarget::ScreenXy { x, y }) => (None, Some((x,y))),
                 None => (None, None),
                 _ => return Err(OpenBitFunError::tool("[BACKGROUND_TEXT_UNAVAILABLE] Windows text targeting requires an observed node, image pixel or bound native focus")),
@@ -1020,16 +1018,26 @@ impl NativeComputerUseHost {
         }
         #[cfg(target_os = "windows")]
         {
-            let Some(ClickTarget::NodeIdx { idx }) = focus else {
-                return Err(OpenBitFunError::tool("[FOREGROUND_REQUIRED] Background scrolling requires an explicitly observed scrollable node"));
-            };
-            let (_, hwnd_raw) = self.windows_target(&app).await?;
-            crate::computer_use::control_session::spawn_blocking(move || {
-                crate::computer_use::windows_ax_ui::scroll_cached_node(hwnd_raw, idx, dx, dy)
-            })
-            .await
-            .map_err(|e| OpenBitFunError::tool(e.to_string()))??;
-            Ok(())
+            let (pid, hwnd) = self.windows_target(&app).await?;
+            match focus {
+                Some(ClickTarget::NodeIdx { idx }) => {
+                    crate::computer_use::control_session::spawn_blocking(move || {
+                        crate::computer_use::windows_ax_ui::scroll_cached_node(hwnd, idx, dx, dy)
+                    }).await.map_err(|e| OpenBitFunError::tool(e.to_string()))?
+                }
+                Some(target @ (ClickTarget::ImageXy { .. } | ClickTarget::ImageGrid { .. })) => {
+                    let (x,y) = self.resolve_click_target_windows(&target, pid, hwnd).await?;
+                    let (sx, sy) = super::windows_input::physical_point(x,y)?;
+                    crate::computer_use::control_session::spawn_blocking(move || {
+                        crate::computer_use::windows_bg_input::post_scroll_screen(
+                            windows::Win32::Foundation::HWND(hwnd as *mut _), sx, sy, dx, dy,
+                        )?;
+                        crate::computer_use::control_session::record_pointer(sx.into(), sy.into(), false);
+                        Ok(())
+                    }).await.map_err(|e| OpenBitFunError::tool(e.to_string()))?
+                }
+                _ => Err(OpenBitFunError::tool("[BACKGROUND_SCROLL_UNAVAILABLE] On Windows, set focus to an observed scrollable node_idx or an image_xy point with its screenshot_id. No input was sent.")),
+            }
         }
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         {
@@ -1038,18 +1046,6 @@ impl NativeComputerUseHost {
                 LINUX_LEGACY_AX_UNAVAILABLE.to_string(),
             ))
         }
-    }
-
-    #[cfg(target_os = "windows")]
-    pub(super) async fn app_key_chord_impl(
-        &self,
-        app: AppSelector,
-        keys: Vec<String>,
-        focus_idx: Option<u32>,
-    ) -> OpenBitFunResult<AppStateSnapshot> {
-        self.dispatch_app_key_chord_impl(app.clone(), keys, focus_idx)
-            .await?;
-        self.observe_after_app_input(app).await
     }
 
     async fn dispatch_app_key_chord_native(
@@ -1288,17 +1284,10 @@ impl NativeComputerUseHost {
                 .resolve_interactive_index(&app, params.i, params.before_view_digest.as_deref())
                 .await?;
 
-            // Look up the cached element's image-pixel center as a
-            // pointer fallback. Always available when `frame_image` was
-            // populated at view-build time; covers Electron / Canvas /
-            // custom-drawn widgets that AXPress can't dispatch into.
-            let pointer_fallback_image_xy: Option<(i32, i32)> =
-                self.cached_interactive_image_center(&app, params.i).await;
-
-            // Primary path: AX-targeted click via `app_click`. On
-            // failure, fall back to a pointer click at the element's
-            // image-pixel center if we have one.
-            let click_res = self
+            // The native dispatcher owns the one permitted submission. A
+            // provider error can occur after delivery (including while reading
+            // the result), so never replay a node action at cached pixels.
+            let snapshot = self
                 .app_click_impl(AppClickParams {
                     app: app.clone(),
                     target: ClickTarget::NodeIdx { idx: node_idx },
@@ -1307,35 +1296,7 @@ impl NativeComputerUseHost {
                     modifier_keys: params.modifier_keys.clone(),
                     wait_ms_after: params.wait_ms_after,
                 })
-                .await;
-
-            let (snapshot, fallback_used) = match click_res {
-                Ok(s) => (s, false),
-                Err(e) if pointer_fallback_image_xy.is_some() => {
-                    let (ix, iy) = pointer_fallback_image_xy.unwrap();
-                    warn!(
-                        target: "computer_use::interactive_view",
-                        "interactive_click: AX path failed, falling back to image_xy=({},{}): {}",
-                        ix, iy, e
-                    );
-                    let s = self
-                        .app_click_impl(AppClickParams {
-                            app: app.clone(),
-                            target: ClickTarget::ImageXy {
-                                x: ix,
-                                y: iy,
-                                screenshot_id: None,
-                            },
-                            click_count: params.click_count.max(1),
-                            mouse_button: params.mouse_button.clone(),
-                            modifier_keys: params.modifier_keys.clone(),
-                            wait_ms_after: params.wait_ms_after,
-                        })
-                        .await?;
-                    (s, true)
-                }
-                Err(e) => return Err(e),
-            };
+                .await?;
 
             let view = if params.return_view {
                 Some(
@@ -1345,10 +1306,7 @@ impl NativeComputerUseHost {
             } else {
                 None
             };
-            let mut note = format!("index_resolved_via_node_idx({})", node_idx);
-            if fallback_used {
-                note.push_str(",fallback_image_xy");
-            }
+            let note = format!("index_resolved_via_node_idx({})", node_idx);
             Ok(InteractiveActionResult {
                 snapshot,
                 view,
@@ -1542,6 +1500,13 @@ impl NativeComputerUseHost {
                 None
             };
 
+            #[cfg(target_os = "windows")]
+            if params.clear_first || params.press_enter_after {
+                return Err(OpenBitFunError::tool(
+                    "[FOREGROUND_REQUIRED] Clearing or pressing Enter needs a foreground key_chord on Windows. No click or text was sent.",
+                ));
+            }
+            #[cfg(target_os = "macos")]
             if params.clear_first {
                 if let Some(target) = focus.clone() {
                     let _ = self
@@ -1555,76 +1520,51 @@ impl NativeComputerUseHost {
                         })
                         .await?;
                 }
-                // Select-all + delete to clear the field. The "select all"
-                // accelerator is Cmd+A on macOS and Ctrl+A on Windows.
-                #[cfg(target_os = "macos")]
-                {
-                    let pid = resolve_pid_macos(self, &app).await?;
-                    crate::computer_use::control_session::spawn_blocking(
-                        move || -> OpenBitFunResult<()> {
-                            macos::catch_objc(|| {
-                                let (m1, k1) =
-                                    crate::computer_use::macos_bg_input::parse_key_sequence(&[
-                                        "cmd".to_string(),
-                                        "a".to_string(),
-                                    ])?;
-                                crate::computer_use::macos_bg_input::bg_key_chord(pid, &m1, k1)?;
-                                let (m2, k2) =
-                                    crate::computer_use::macos_bg_input::parse_key_sequence(&[
-                                        "delete".to_string(),
-                                    ])?;
-                                crate::computer_use::macos_bg_input::bg_key_chord(pid, &m2, k2)?;
-                                Ok(())
-                            })
-                        },
-                    )
-                    .await
-                    .map_err(|e| OpenBitFunError::tool(e.to_string()))??;
-                }
-                #[cfg(target_os = "windows")]
-                {
-                    let _ = self
-                        .app_key_chord_impl(
-                            app.clone(),
-                            vec!["ctrl".to_string(), "a".to_string()],
-                            None,
-                        )
-                        .await?;
-                    let _ = self
-                        .app_key_chord_impl(app.clone(), vec!["delete".to_string()], None)
-                        .await?;
-                }
+                // Select-all + delete to clear the field.
+                let pid = resolve_pid_macos(self, &app).await?;
+                crate::computer_use::control_session::spawn_blocking(
+                    move || -> OpenBitFunResult<()> {
+                        macos::catch_objc(|| {
+                            let (m1, k1) =
+                                crate::computer_use::macos_bg_input::parse_key_sequence(&[
+                                    "cmd".to_string(),
+                                    "a".to_string(),
+                                ])?;
+                            crate::computer_use::macos_bg_input::bg_key_chord(pid, &m1, k1)?;
+                            let (m2, k2) =
+                                crate::computer_use::macos_bg_input::parse_key_sequence(&[
+                                    "delete".to_string(),
+                                ])?;
+                            crate::computer_use::macos_bg_input::bg_key_chord(pid, &m2, k2)?;
+                            Ok(())
+                        })
+                    },
+                )
+                .await
+                .map_err(|e| OpenBitFunError::tool(e.to_string()))??;
             }
 
             let snapshot = self
                 .app_type_text_impl(app.clone(), &params.text, focus)
                 .await?;
 
+            #[cfg(target_os = "macos")]
             if params.press_enter_after {
-                #[cfg(target_os = "macos")]
-                {
-                    let pid = resolve_pid_macos(self, &app).await?;
-                    crate::computer_use::control_session::spawn_blocking(
-                        move || -> OpenBitFunResult<()> {
-                            macos::catch_objc(|| {
-                                let (m, k) =
-                                    crate::computer_use::macos_bg_input::parse_key_sequence(&[
-                                        "return".to_string(),
-                                    ])?;
-                                crate::computer_use::macos_bg_input::bg_key_chord(pid, &m, k)?;
-                                Ok(())
-                            })
-                        },
-                    )
-                    .await
-                    .map_err(|e| OpenBitFunError::tool(e.to_string()))??;
-                }
-                #[cfg(target_os = "windows")]
-                {
-                    let _ = self
-                        .app_key_chord_impl(app.clone(), vec!["return".to_string()], None)
-                        .await?;
-                }
+                let pid = resolve_pid_macos(self, &app).await?;
+                crate::computer_use::control_session::spawn_blocking(
+                    move || -> OpenBitFunResult<()> {
+                        macos::catch_objc(|| {
+                            let (m, k) =
+                                crate::computer_use::macos_bg_input::parse_key_sequence(&[
+                                    "return".to_string(),
+                                ])?;
+                            crate::computer_use::macos_bg_input::bg_key_chord(pid, &m, k)?;
+                            Ok(())
+                        })
+                    },
+                )
+                .await
+                .map_err(|e| OpenBitFunError::tool(e.to_string()))??;
             }
 
             if let Some(wait) = params.wait_ms_after {
@@ -2205,33 +2145,7 @@ fn top_regular_positions(
     )
 }
 
-/// Returns `true` if the error reported by `resolve_interactive_index`
-/// is the recoverable `STALE_INTERACTIVE_VIEW` variant. We match on the
-/// error text rather than introducing a typed error enum because every
-/// `OpenBitFunError::tool` is already string-based throughout the host
-/// surface; adding a new variant would ripple through ~40 callers.
 impl NativeComputerUseHost {
-    /// Return the image-pixel center `(x, y)` of the cached interactive
-    /// element with the given `i`, when its `frame_image` is known. Used
-    /// as a pointer-click fallback in `interactive_click` when AXPress
-    /// fails (Electron / Canvas / custom-drawn surfaces).
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    async fn cached_interactive_image_center(
-        &self,
-        app: &AppSelector,
-        i: u32,
-    ) -> Option<(i32, i32)> {
-        let pid = resolve_pid(self, app).await.ok()?;
-        let s = self.state.lock().ok()?;
-        let cached = s.interactive_view_cache.get(&pid)?;
-        let el = cached.elements.iter().find(|e| e.i == i)?;
-        let (ix, iy, iw, ih) = el.frame_image?;
-        Some((
-            (ix as i64 + (iw as i64) / 2) as i32,
-            (iy as i64 + (ih as i64) / 2) as i32,
-        ))
-    }
-
     /// Resolve an `interactive_*` `i` index into the underlying AX `node_idx`
     /// using the per-pid cache populated by `build_interactive_view`. Returns
     /// a `STALE_INTERACTIVE_VIEW` tool error when the digest no longer matches

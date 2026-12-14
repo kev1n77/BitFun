@@ -431,6 +431,98 @@ test("a peer deletion clears its split pane and preserves the same session id on
   expect(sessions().some(row => row.sessionId === "twinned")).toBe(true);
 });
 
+test("Browse files switches a pinned split explorer to the sidebar workspace's device", async () => {
+  const { selectSecondarySession, closeSplitPane } = await import("../src/splitSessionStore");
+  const { activeScene, auxPaneOpen, auxFileRequest, openInAuxPane } = await import("../src/state");
+  const { toolDeviceId, toolWorkspaceRoot } = await import("../src/auxScope");
+  const { workspaceMenuItems } = await import("../src/ui/workspaceActions");
+  installBackendConnection(fakeConnection(ENTRY));
+  await refreshFleetNavigator({ full: true });
+  await settle();
+  activeScene.set("sessions");
+  selectSession("s-a1", "dev-a", "ws-1", { freshlyCreated: true });
+  selectSecondarySession("s-b1", "dev-b", "ws-1", { freshlyCreated: true });
+  openInAuxPane("files", "/home/b/repo/private.txt", 1);
+  expect(toolDeviceId()).toBe("dev-b");
+  const items = workspaceMenuItems({ deviceId: "dev-a", workspaceId: "ws-1", name: "OpenBitFun", rootPath: "/repo" });
+  items.find(item => item.id === "workspace-browse-files-ws-1")!.onSelect!();
+  expect(toolDeviceId()).toBe("dev-a");
+  expect(toolWorkspaceRoot()).toBe("/repo");
+  expect(auxFileRequest()).toBe(null);
+  closeSplitPane();
+  auxPaneOpen.set(false);
+});
+
+test("closing a peer SSH workspace selects the next peer workspace and preserves the entry's same-id split", async () => {
+  const { selectSecondarySession, closeSplitPane } = await import("../src/splitSessionStore");
+  const { secondarySessionKey } = await import("../src/state");
+  const { closeWorkspaceRecord } = await import("../src/sshRemoteStore");
+  const peer = NAVIGATOR.devices[1]!;
+  const remote = { ...peer.workspaces[0]!, kind: "remote_ssh" as const, connectionId: "docker-example" };
+  const next = { ...peer.workspaces[0]!, workspaceId: "next", sessions: [] };
+  const navigator = { ...NAVIGATOR, devices: [NAVIGATOR.devices[0]!, { ...peer, workspaces: [remote, next] }] };
+  const connection = fakeConnection(ENTRY, navigator);
+  installBackendConnection(connection);
+  await refreshFleetNavigator({ full: true });
+  await settle();
+  selectSession("s-b1", "dev-b", "ws-1", { freshlyCreated: true });
+  selectSecondarySession("s-a1", "dev-a", "ws-1", { freshlyCreated: true });
+  navigator.devices = [NAVIGATOR.devices[0]!, { ...peer, workspaces: [next] }];
+  navigator.revision++;
+  await closeWorkspaceRecord("ws-1");
+  expect(lastCall(connection, "close_workspace").args).toMatchObject({ request: { target: "dev-b" } });
+  expect(lastCall(connection, "remote_close_workspace")).toBe(undefined);
+  expect(activeWorkspaceKey()).toEqual({ deviceId: "dev-b", workspaceId: "next" });
+  expect(secondarySessionKey()).toBe("dev-a/s-a1");
+  closeSplitPane();
+});
+
+test("a delayed peer rename or close cannot change the entry workspace with the same id", async () => {
+  const { closeWorkspace, renameWorkspace, activeWorkspace } = await import("../src/state");
+  const connection = fakeConnection(ENTRY);
+  installBackendConnection(connection);
+  await refreshFleetNavigator({ full: true });
+  await settle();
+  selectSession("s-b1", "dev-b", "ws-1", { freshlyCreated: true });
+  const renaming = renameWorkspace("ws-1", "New peer name");
+  selectSession("s-a1", "dev-a", "ws-1", { freshlyCreated: true });
+  await renaming;
+  expect(lastCall(connection, "update_workspace_info").args).toMatchObject({ request: { target: "dev-b" } });
+  expect(activeWorkspace()?.name).toBe("OpenBitFun");
+
+  selectSession("s-b1", "dev-b", "ws-1", { freshlyCreated: true });
+  const closing = closeWorkspace("ws-1");
+  selectSession("s-a1", "dev-a", "ws-1", { freshlyCreated: true });
+  await closing;
+  expect(lastCall(connection, "close_workspace").args).toMatchObject({ request: { target: "dev-b" } });
+  expect(activeSessionKey()).toBe("dev-a/s-a1");
+  expect(activeWorkspace()?.rootPath).toBe("/repo");
+});
+
+test("a terminal profile's startup command follows the shell when the device switches during creation", async () => {
+  const { openProfile } = await import("../src/terminalStore");
+  const connection = fakeConnection(ENTRY);
+  const invoke = connection.invoke.bind(connection);
+  connection.invoke = async (command, args) => {
+    const result = await invoke(command, args);
+    if ((args?.request as { command?: string })?.command === "terminal_create") {
+      selectSession("s-a1", "dev-a", "ws-1", { freshlyCreated: true });
+      return { id: "peer-shell" };
+    }
+    return result;
+  };
+  installBackendConnection(connection);
+  await refreshFleetNavigator({ full: true });
+  await settle();
+  selectSession("s-b1", "dev-b", "ws-1", { freshlyCreated: true });
+  await openProfile("ws-1", { name: "Profile", shellId: "", shellType: "Bash", startupCommand: "pwd" });
+  expect(lastCall(connection, "terminal_create").args).toMatchObject({ request: { target: "dev-b" } });
+  expect(activeSessionKey()).toBe("dev-a/s-a1");
+  expect(lastCall(connection, "terminal_send_command").args).toMatchObject({
+    request: { target: "dev-b", args: { request: { sessionId: "peer-shell", command: "pwd" } } },
+  });
+});
+
 test("events carry their origin; the entry's untagged events are the entry's", async () => {
   const connection = fakeConnection(ENTRY);
   installBackendConnection(connection);
@@ -908,5 +1000,51 @@ test("native desktop with fleet active sends open_file_in_external_app and local
     expect(wsCalls[0]?.command).toBe("fleet_call");
   } finally {
     installBackendConnection(previous);
+  }
+});
+
+test("an SSH dialog pinned to a peer cannot send commands to a replacement single-device backend", async () => {
+  const { openSshConnectionModal, closeSshConnectionModal, connectionDockerScan, setSshTargetType } =
+    await import("../src/sshRemoteStore");
+  installBackendConnection(fakeConnection(ENTRY));
+  await openSshConnectionModal(undefined, { deviceId: "dev-b" });
+  const replacement = fakeConnection(null);
+  installBackendConnection(replacement);
+  try {
+    setSshTargetType("localDocker");
+    await settle();
+    expect(replacement.calls.some(c => c.command === "ssh_list_docker_containers")).toBe(false);
+    expect(connectionDockerScan.hint().length > 0).toBe(true);
+  } finally {
+    closeSshConnectionModal();
+  }
+});
+
+test("a late port forward cannot clear the next device's draft or refresh its same-id connection", async () => {
+  const ssh = await import("../src/sshRemoteStore");
+  const connection = fakeConnection(ENTRY);
+  const invoke = connection.invoke;
+  let finish!: (answer: unknown) => void;
+  const pending = new Promise(resolve => { finish = resolve; });
+  connection.invoke = async (command, args) => {
+    const response = await invoke(command, args);
+    return (args?.request as { command?: string })?.command === "ssh_start_port_forward" ? pending : response;
+  };
+  installBackendConnection(connection);
+  try {
+    await ssh.openPortForwardModal("shared", "A", "dev-a");
+    ssh.portForwardRemotePort.set("8080");
+    const sent = ssh.submitPortForwardForm();
+    expect(lastCall(connection, "ssh_start_port_forward").args).toMatchObject({ request: { target: "dev-a" } });
+    ssh.closePortForwardModal();
+    await ssh.openPortForwardModal("shared", "B", "dev-b");
+    ssh.portForwardRemotePort.set("9090");
+    const lastRead = lastCall(connection, "ssh_list_port_forwards");
+    finish({ id: "tunnel-on-a" });
+    await sent;
+    expect(ssh.portForwardRemotePort()).toBe("9090");
+    expect(lastCall(connection, "ssh_list_port_forwards")).toBe(lastRead);
+  } finally {
+    ssh.closePortForwardModal();
   }
 });

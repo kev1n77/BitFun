@@ -86,6 +86,7 @@ pub const SYNCED_SETTINGS: &[SyncedSetting] = &[
     preference("app.language"),
     preference("appearance.selection"),
     preference("appearance.content_width"),
+    preference("appearance.sidebar_pinned_items"),
     preference("font"),
     preference("app.close_button_behavior"),
     preference("app.notifications.dialog_completion_notify"),

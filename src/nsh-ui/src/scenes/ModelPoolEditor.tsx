@@ -1,4 +1,4 @@
-import { Image, signal, Text, View, type ViewRef } from "nsh";
+import { computed, Image, signal, Text, View, type ViewRef } from "nsh";
 import { RadioGroup } from "nsh/base";
 import { DesignSystemProvider } from "../../../../design-system/packages/nsh-ui/src/appearance";
 import { Radio } from "../../../../design-system/packages/nsh-ui/src/forms";
@@ -13,7 +13,8 @@ import { poolStrategyArtwork } from "../poolStrategyArtwork";
 import { componentAppearance, palette, radii, space, textStyle } from "../theme";
 import { ChoiceIndicator } from "../ui/ChoiceIndicator";
 import { FloatingNotice, DropdownMenu, ModalDialog } from "../ui/overlays";
-import { Badge, Button, ConfigRow, focusRingStyle, IconButton, InputBox, SearchField, type BadgeTone } from "../ui/primitives";
+import { Badge, Button, ConfigRow, focusRingStyle, IconButton, InputBox, type BadgeTone } from "../ui/primitives";
+import { ModelFilterField } from "./ModelFilterField";
 
 const strategyPresentation = {
   ordered: { label: "settings.pools.strategyOrdered", hint: "settings.pools.strategyOrderedHint" },
@@ -62,11 +63,12 @@ function PoolStrategyCards() {
 function PoolMemberPicker() {
   const open = signal(false);
   const search = signal("");
-  const options = () => selectableChatModels();
-  const visible = () => {
+  const filterActive = signal(false);
+  const options = computed(() => selectableChatModels());
+  const visible = computed(() => {
     const needle = search().trim().toLowerCase();
     return options().filter(model => `${modelOptionLabel(model)} ${modelOptionDetail(model)} ${model.id}`.toLowerCase().includes(needle));
-  };
+  });
   const close = () => {
     open.set(false);
     search.set("");
@@ -74,10 +76,10 @@ function PoolMemberPicker() {
   return <>
     <Button label={tr("settings.pools.addMembers")} leadingIcon="plus" size="sm" variant="primary"
       accessibilityLabel="pool-add-members" disabled={poolBusy()} onPress={() => open.set(true)} />
-    <ModalDialog open={open()} title={tr("settings.pools.addMembers")} size="sm" accessibilityLabel="pool-member-picker"
+    <ModalDialog open={open()} title={tr("settings.pools.addMembers")} size="sm" accessibilityLabel="pool-member-picker" closeOnEscape={!filterActive()}
       onClose={close} footer={<Button label={tr("common.done")} size="sm" accessibilityLabel="pool-member-picker-done" onPress={close} />}>
       <View style={{ gap: space.md }}>
-        <SearchField value={search()} onChange={search.set} onClear={() => search.set("")} autoFocus
+        <ModelFilterField value={search()} onChange={search.set} onEscapeActive={filterActive.set} autoFocus
           placeholder={tr("settings.pools.searchModels")} accessibilityLabel="pool-member-search" />
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
           <Each of={visible()} key={model => model.id}>{model => {

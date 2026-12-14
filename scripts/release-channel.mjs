@@ -65,7 +65,7 @@ export function validateReleaseVersion(channelValue, versionValue) {
   const valid = channel === 'stable'
     ? (stablePattern.test(version) || version === '1.0.0-beta')
     : channel === 'beta'
-      ? betaPattern.test(version) && (!version.startsWith('2.') || isV2Beta(version))
+      ? betaPattern.test(version)
       : nightlyPattern.test(version);
   if (!valid) {
     const example = channel === 'stable'

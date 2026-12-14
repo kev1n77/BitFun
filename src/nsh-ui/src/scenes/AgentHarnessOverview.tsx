@@ -158,7 +158,7 @@ function PreviewStage(props: { profile: HarnessId }) {
         {tile(247, 156, "search", .36)}
       </If>
       <If when={props.profile === "Ultimate"}>
-        <Each of={crew}>{member => tile(...member().at, "bot", .19)}</Each>
+        <Each of={crew}>{member => tile(...member().at, "agent", .19)}</Each>
       </If>
       <If when={props.profile !== "Creative"} else={
         <View style={{ position: "absolute", left: 212 * scale(), top: 93 * scale(), width: 152 * scale(), height: 104 * scale(),

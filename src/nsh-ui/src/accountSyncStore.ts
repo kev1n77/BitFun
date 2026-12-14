@@ -21,6 +21,7 @@ import { loadPermissions } from "./permissionPolicyStore";
 import { refreshSendPolicy } from "./sendPolicyStore";
 import { refreshLoadedGeneralControl, refreshLoadedSettingsValues } from "./settingsStore";
 import { loadKeybindings } from "./shortcutsStore";
+import { syncSidebarPinsFromHost } from "./sidebarNavigationStore";
 import { syncAppearanceFromHost } from "./themeStore";
 
 export const SETTINGS_SYNC_STATE_EVENT = "account://settings-sync-state";
@@ -163,6 +164,7 @@ export function initAccountSync(): void {
     void syncAppearanceFromHost();
     void loadFontPreference();
     void syncContentWidthFromHost();
+    void syncSidebarPinsFromHost();
     void loadKeybindings();
   });
   void loadAccountSync();

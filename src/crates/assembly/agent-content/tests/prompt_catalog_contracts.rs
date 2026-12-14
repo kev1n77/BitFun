@@ -90,10 +90,6 @@ const CATALOG_PROMPT_SOURCES: &[(&str, &[u8])] = &[
         include_bytes!("../prompts/shared/session_whiteboard.md"),
     ),
     (
-        "session_whiteboard_target",
-        include_bytes!("../prompts/shared/session_whiteboard_target.md"),
-    ),
-    (
         "standard_mode",
         include_bytes!("../prompts/agents/standard_mode.md"),
     ),
@@ -279,6 +275,9 @@ fn computer_use_prompt_preserves_background_observation_and_input_contract() {
         "Never enable permissions yourself",
         "Permission denial or user Disconnect is not a technical limitation to work around",
         "Use `app_batch` by default when several inputs are already decided",
+        "`foreground-only-key-chords-v1`",
+        "`background-image-scroll-v1`",
+        "verify focus, then use global `key_chord` separately",
         "Begin a new user GUI task with `start_control` once",
         "`include_image: false`",
         "never replay completed steps or the whole batch",

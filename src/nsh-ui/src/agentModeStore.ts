@@ -3,25 +3,29 @@
 //
 // The host owns all of it. `get_session_mode_catalog` answers the entries in the
 // order every composer draws them (profiles first, retired and assistant-only ids
-// left out, aliases resolved), which of them the session may switch to — a
-// session that already ran a turn keeps its agent — and the default a new session
-// starts as, resolved from the `app.flow_chat` preference. `update_session_mode`
+// left out, aliases resolved), which modes can be bound to the session and
+// the default for new sessions from `app.flow_chat`. `update_session_mode`
 // refuses to rebind a started session (`session_mode_locked`) and records the pick
-// as `last_mode_id`. This store only mirrors the answer for the composer.
+// as `last_mode_id`. An ACP recipient for the next message is staged separately
+// in acpSessionStore and only takes effect when the host admits that turn.
 
 import { computed, signal } from "nsh";
 import {
   getSessionModeCatalog,
   updateSessionMode,
   type SessionModeCatalogEntry,
+  type WorkspaceRecord,
 } from "./api";
 import { currentLocale, tr } from "./i18n";
+import { acpClientIdOf, isAcpAgentType } from "./shared/acpIdentity";
+import { isAssistantWorkspace } from "./shared/workspaceUtils";
 import {
   DEFAULT_AGENT_TYPE,
   activeSession,
   activeSessionId,
   activeSessionDevice,
   activeSessionKey,
+  activeWorkspace,
   activeWorkspaceId,
   activeWorkspaceKey,
   activeWorkspaceRoot,
@@ -58,17 +62,7 @@ export interface AgentChoice {
   statusHint?: string;
 }
 
-export function acpClientIdOf(agentType: string | null | undefined): string | null {
-  const trimmed = (agentType ?? "").trim();
-  if (trimmed.length <= 4) return null;
-  if (!trimmed.toLowerCase().startsWith("acp:")) return null;
-  const clientId = trimmed.slice(4).trim();
-  return clientId || null;
-}
-
-export function isAcpAgentType(agentType: string | null | undefined): boolean {
-  return acpClientIdOf(agentType) !== null;
-}
+export { acpClientIdOf, isAcpAgentType };
 
 export function acpClientIdForExternalEcosystem(ecosystemId: string | null | undefined): string | null {
   switch ((ecosystemId ?? "").trim().toLowerCase()) {
@@ -99,12 +93,74 @@ export const agentPickerOpen = signal(false);
 export const agentNotice = signal("");
 const catalogSession = signal<{ key: string; started: boolean } | null>(null);
 
+/** Read-only mode catalog for a non-primary pane on another workspace or device. */
+export const secondaryAgentChoices = signal<AgentChoice[]>([]);
+export const secondaryAgentCatalogNotice = signal("");
+let secondaryCatalogKey: string | null = null;
+let secondaryCatalogGeneration = 0;
+
+export function partitionAgentChoices(choices: readonly AgentChoice[]): {
+  profiles: AgentChoice[];
+  external: AgentChoice[];
+  builtinAgents: AgentChoice[];
+} {
+  const profiles: AgentChoice[] = [];
+  const external: AgentChoice[] = [];
+  const builtinAgents: AgentChoice[] = [];
+  for (const choice of choices) {
+    if (choice.profile) {
+      profiles.push(choice);
+    } else if (choice.runtimeKind === "acp" || isAcpAgentType(choice.id)) {
+      external.push(choice);
+    } else {
+      builtinAgents.push(choice);
+    }
+  }
+  return { profiles, external, builtinAgents };
+}
+
 export const agentProfiles = computed<AgentChoice[]>(() =>
   agentChoices().filter(choice => choice.profile));
 export const agentExternalChoices = computed<AgentChoice[]>(() =>
   agentChoices().filter(choice => choice.runtimeKind === "acp" || isAcpAgentType(choice.id)));
 export const agentAgents = computed<AgentChoice[]>(() =>
   agentChoices().filter(choice => !choice.profile && choice.runtimeKind !== "acp" && !isAcpAgentType(choice.id)));
+
+/**
+ * Whether a composer belongs to an Assistant workspace or `Claw` session, where
+ * the mode selector is omitted entirely.
+ */
+export function isAssistantSessionContext(options: {
+  workspace?: Pick<WorkspaceRecord, "workspaceKind"> | null;
+  sessionId?: string | null;
+  deviceId?: string;
+  catalogEntries?: readonly AgentChoice[];
+  catalogAnswered?: boolean;
+}): boolean {
+  if (isAssistantWorkspace(options.workspace)) return true;
+  if (
+    options.catalogAnswered &&
+    options.catalogEntries?.length === 1 &&
+    agentIdsMatch(options.catalogEntries[0]!.id, "Claw")
+  ) {
+    return true;
+  }
+  if (options.sessionId && agentIdsMatch(agentTypeOf(options.sessionId, options.deviceId), "Claw")) {
+    return true;
+  }
+  return false;
+}
+
+/** True when the primary composer belongs to an Assistant workspace/session and hides the mode selector. */
+export const agentPickerHidden = computed(() =>
+  isAssistantSessionContext({
+    workspace: activeWorkspace(),
+    sessionId: activeSessionId(),
+    deviceId: activeSessionDevice(),
+    catalogEntries: agentChoices(),
+    catalogAnswered: agentCatalogAnswered(),
+  }),
+);
 
 /** A first turn can arrive after the host answered the mode catalogue. */
 export const agentPickerLocked = computed(() => {
@@ -221,6 +277,7 @@ export function reloadAgentModes(): void {
   inFlightLoad = null;
   loadedDefaultWorkspaceId = null;
   loadedDefaultModeId = null;
+  secondaryCatalogKey = null;
   agentCatalogNotice.set("");
   ensureAgentModes();
 }
@@ -308,6 +365,49 @@ export async function loadAgentModes(workspaceId: string): Promise<string | null
   })();
   inFlightLoad = { key, promise };
   return promise;
+}
+
+export async function loadAgentModesForTarget(target: {
+  workspaceId: string;
+  workspacePath?: string;
+  sessionId?: string | null;
+  deviceId?: string;
+}, options?: { force?: boolean }): Promise<void> {
+  const key = `${target.deviceId ?? ""}\u0000${target.workspaceId}\u0000${target.sessionId ?? ""}`;
+  if (!options?.force && key === secondaryCatalogKey) return;
+  const generation = ++secondaryCatalogGeneration;
+  secondaryAgentCatalogNotice.set("");
+  if (key !== secondaryCatalogKey) secondaryAgentChoices.set([]);
+  try {
+    const catalog = await getSessionModeCatalog(
+      {
+        workspaceId: target.workspaceId,
+        ...(target.workspacePath ? { workspacePath: target.workspacePath } : {}),
+        ...(target.sessionId ? { sessionId: target.sessionId } : {}),
+      },
+      target.deviceId ? { target: target.deviceId } : undefined,
+    );
+    if (generation !== secondaryCatalogGeneration) return;
+    secondaryCatalogKey = key;
+    secondaryAgentChoices.set((catalog.entries ?? []).map(choiceOf));
+    secondaryAgentCatalogNotice.set("");
+  } catch (error) {
+    if (generation !== secondaryCatalogGeneration) return;
+    secondaryCatalogKey = null;
+    secondaryAgentChoices.set([]);
+    secondaryAgentCatalogNotice.set(
+      tr("sessions.agentCatalogUnavailable", { error: error instanceof Error ? error.message : String(error) }),
+    );
+  }
+}
+
+export function reloadAgentModesForTarget(target: {
+  workspaceId: string;
+  workspacePath?: string;
+  sessionId?: string | null;
+  deviceId?: string;
+}): void {
+  void loadAgentModesForTarget(target, { force: true });
 }
 
 /** Kept for callers that read the preference; the catalogue now carries the default. */

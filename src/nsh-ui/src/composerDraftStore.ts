@@ -4,9 +4,11 @@ import type { BackendConnection } from "./backendConnection";
 import { backendConnection } from "./bridge";
 import { activeSessionKey, secondarySessionKey } from "./sessionIdentity";
 import type { SessionReferenceCandidate } from "./sessionReferences";
+import type { AcpHandoffDraft } from "./acpHandoff";
 
 export interface ComposerDraft {
   text: string;
+  acpHandoff?: AcpHandoffDraft;
   images: ImageAttachment[];
   files: FileAttachment[];
   references: SessionReferenceCandidate[];
@@ -47,7 +49,7 @@ function storeFor(connection: BackendConnection): ConnectionDraftStore {
 }
 
 function isDraftEmpty(draft: ComposerDraft): boolean {
-  return !draft.text && draft.images.length === 0 && draft.files.length === 0 && draft.references.length === 0;
+  return !draft.acpHandoff && !draft.text && draft.images.length === 0 && draft.files.length === 0 && draft.references.length === 0;
 }
 
 function evictExcessDrafts(store: ConnectionDraftStore, keepKey: string | symbol): void {
@@ -163,7 +165,8 @@ function composerFor(readSession: () => string | null) {
     };
     return Object.assign(read, { set: (value: ComposerDraft[K]) => update(() => value), update });
   }
-  return { text: field("text"), images: field("images"), files: field("files"), references: field("references"), capture };
+  return { text: field("text"), images: field("images"), files: field("files"), references: field("references"),
+    acpHandoff: field("acpHandoff"), capture };
 }
 
 export const primaryComposerDraft = composerFor(activeSessionKey);

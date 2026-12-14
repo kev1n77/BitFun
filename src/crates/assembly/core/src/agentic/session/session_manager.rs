@@ -11,6 +11,7 @@ pub use model_selection::{read_session_model_target, session_model_target};
 
 use crate::agentic::agents::get_agent_registry;
 use crate::agentic::context_normalization::normalize_incomplete_tool_calls;
+use crate::agentic::coordination::DialogScheduler;
 use crate::agentic::core::{
     new_turn_id, CompressionContract, CompressionState, InternalReminderKind, Message,
     MessageSemanticKind, ProcessingPhase, Session, SessionAgentRouteOwner, SessionConfig,
@@ -292,8 +293,8 @@ impl Default for SessionManagerConfig {
     fn default() -> Self {
         Self {
             max_active_sessions: 100,
-            session_idle_timeout: Duration::from_secs(3600), // 1 hour
-            auto_save_interval: Duration::from_secs(300),    // 5 minutes
+            session_idle_timeout: Duration::from_secs(15 * 60),
+            auto_save_interval: Duration::from_secs(300), // 5 minutes
             enable_persistence: true,
             prompt_cache_policy: PromptCachePolicy::default(),
         }
@@ -427,7 +428,8 @@ enum SessionResourceCleanupPolicy {
     Required,
 }
 
-/// Session manager
+/// Clones are handles to the same runtime, including its locks and residency permits.
+#[derive(Clone)]
 pub struct SessionManager {
     pub(crate) model_pools: Arc<crate::agentic::execution::model_pool::ModelPoolRuntime>,
     pub(crate) storage: CoreSessionStorePort,
@@ -456,6 +458,9 @@ pub struct SessionManager {
     turn_settlement_result_order: Arc<Mutex<VecDeque<(String, String)>>>,
 
     residency: Arc<SessionResidency<SessionWriteLock>>,
+    scheduler: Arc<std::sync::OnceLock<std::sync::Weak<DialogScheduler>>>,
+    /// Restoring an old transcript counts as use without changing its persisted activity date.
+    restored_at: Arc<DashMap<String, SystemTime>>,
 
     /// Runtime cache of session_id -> effective session storage path.
     /// Populated on session create/restore and used to restore evicted sessions
@@ -549,6 +554,8 @@ struct SessionAutoSaveSnapshot {
 #[derive(Clone)]
 struct SessionCleanupCandidate {
     session_id: String,
+    last_used_at: SystemTime,
+    scope: Arc<String>,
     updated_at: SystemTime,
     last_activity_at: SystemTime,
 }
@@ -588,6 +595,7 @@ impl SessionUnloadEffects for SessionManager {
     }
 
     fn clear_stores(&self, session_id: &str) {
+        self.restored_at.remove(session_id);
         self.active_turn_permission_modes.remove(session_id);
         clear_session_runtime_stores(
             session_id,
@@ -624,16 +632,38 @@ impl SessionManager {
         Ok(self.lock_session_mutation(session_id).await)
     }
 
-    fn reserve_active_session(&self) -> OpenBitFunResult<OwnedSemaphorePermit> {
+    pub(in crate::agentic) fn attach_scheduler(&self, scheduler: &Arc<DialogScheduler>) {
+        let _ = self.scheduler.set(Arc::downgrade(scheduler));
+    }
+
+    fn automatic_eviction_enabled(&self) -> bool {
+        // SDK hosts retain attached Sessions until explicit unload.
+        self.config.enable_persistence && self.config.session_idle_timeout != Duration::MAX
+    }
+
+    async fn reserve_active_session(&self) -> OpenBitFunResult<OwnedSemaphorePermit> {
+        if let Ok(permit) = self.residency.reserve() {
+            return Ok(permit);
+        }
+        if self.automatic_eviction_enabled() {
+            for candidate in self.eviction_candidates(None) {
+                // Other admissions or explicit unloads may have freed a slot.
+                if let Ok(permit) = self.residency.reserve() {
+                    return Ok(permit);
+                }
+                self.try_evict_idle_session(&candidate).await;
+            }
+        }
         self.residency.reserve().map_err(|_| {
             OpenBitFunError::Validation(format!(
-                "Exceeded maximum session limit: {}",
+                "Exceeded maximum session limit: {}. No session could be safely unloaded. Wait for active tasks to finish or release an open session, then retry.",
                 self.config.max_active_sessions
             ))
         })
     }
 
     fn release_active_session_reservation(&self, session_id: &str) {
+        self.restored_at.remove(session_id);
         self.residency.release_reservation(session_id);
     }
 
@@ -930,8 +960,21 @@ impl SessionManager {
     }
 
     fn fallback_session_title(user_message: &str, max_length: usize) -> String {
+        static MARKDOWN_LINK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+            regex::Regex::new(r"(?i)\[([^\]\n]+)\]\((?:https?://|www\.)[^)\s]+\)")
+                .expect("valid title markdown link pattern")
+        });
+        static URL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+            regex::Regex::new(r"(?i)[<(]?(?:https?://|www\.)[^\s<>，。！？；]+>?")
+                .expect("valid title URL pattern")
+        });
         let max_length = max_length.max(1);
-        let normalized = Self::normalize_whitespace(user_message);
+        let labels = MARKDOWN_LINK.replace_all(user_message, "$1");
+        let without_urls = URL.replace_all(&labels, "");
+        let normalized = Self::normalize_whitespace(&without_urls);
+        let normalized = normalized
+            .trim_matches(['<', '>', '(', ')', '[', ']', '`'])
+            .trim();
 
         if normalized.is_empty() {
             return Self::truncate_chars("New Session", max_length);
@@ -1065,64 +1108,117 @@ impl SessionManager {
         time::interval_at(time::Instant::now() + interval, interval)
     }
 
-    fn is_session_expired(session: &Session, now: SystemTime, timeout: Duration) -> bool {
-        now.duration_since(session.last_activity_at)
-            .map(|idle_duration| idle_duration > timeout)
-            .unwrap_or(false)
-    }
-
-    fn collect_expired_session_candidates(
-        sessions: &DashMap<String, Session>,
-        transient_session_ids: &DashMap<String, ()>,
-        now: SystemTime,
-        timeout: Duration,
-    ) -> Vec<SessionCleanupCandidate> {
-        sessions
+    /// The periodic sweep applies idle deadlines. Capacity pressure considers
+    /// all safely restorable idle sessions, oldest use first, regardless of age.
+    fn eviction_candidates(&self, sweep_at: Option<SystemTime>) -> Vec<SessionCleanupCandidate> {
+        let mut candidates: Vec<_> = self
+            .sessions
             .iter()
             .filter_map(|entry| {
                 let session = entry.value();
-                // Idle eviction is a restore optimization for durable Sessions.
-                // Non-persistent Sessions have an explicit lifecycle owner and
-                // no on-disk state from which they could be restored.
                 if !matches!(session.state, SessionState::Idle)
-                    || !Self::should_persist_session_with_transient_ids(
-                        session,
-                        transient_session_ids,
-                    )
-                    || !Self::is_session_expired(session, now, timeout)
+                    || !self.should_persist_session(session)
                 {
                     return None;
                 }
+                let last_used_at = self
+                    .restored_at
+                    .get(&session.session_id)
+                    .map_or(session.last_activity_at, |restored| {
+                        session.last_activity_at.max(*restored)
+                    });
+                if let Some(now) = sweep_at {
+                    let timeout = match session.kind {
+                        SessionKind::Subagent => self
+                            .config
+                            .session_idle_timeout
+                            .min(Duration::from_secs(5 * 60)),
+                        _ => self.config.session_idle_timeout,
+                    };
+                    if now.duration_since(last_used_at).unwrap_or_default() < timeout {
+                        return None;
+                    }
+                }
                 Some(SessionCleanupCandidate {
                     session_id: session.session_id.clone(),
+                    last_used_at,
+                    scope: session.model_conversation_scope.clone(),
                     updated_at: session.updated_at,
                     last_activity_at: session.last_activity_at,
                 })
             })
-            .collect()
+            .collect();
+        candidates.sort_unstable_by_key(|candidate| candidate.last_used_at);
+        candidates
     }
 
     fn cleanup_candidate_matches_session(
         session: &Session,
         candidate: &SessionCleanupCandidate,
-        now: SystemTime,
-        timeout: Duration,
     ) -> bool {
         matches!(session.state, SessionState::Idle)
+            && Arc::ptr_eq(&session.model_conversation_scope, &candidate.scope)
             && Self::same_session_version(session, candidate.updated_at, candidate.last_activity_at)
-            && Self::is_session_expired(session, now, timeout)
     }
 
-    fn cleanup_snapshot_for_candidate(
-        sessions: &DashMap<String, Session>,
-        candidate: &SessionCleanupCandidate,
-        now: SystemTime,
-        timeout: Duration,
-    ) -> Option<Session> {
-        sessions.get(&candidate.session_id).and_then(|session| {
-            Self::cleanup_candidate_matches_session(&session, candidate, now, timeout)
-                .then(|| session.clone())
-        })
+    fn has_pending_session_tools(&self, id: &str) -> bool {
+        self.active_turn_permission_modes.contains_key(id)
+            || self
+                .tool_state_manager
+                .get()
+                .is_some_and(|tools| tools.has_unfinished_tasks(id))
+    }
+
+    async fn try_evict_idle_session(&self, candidate: &SessionCleanupCandidate) {
+        use futures::FutureExt;
+        let id = &candidate.session_id;
+        let scheduler = self.scheduler.get().and_then(std::sync::Weak::upgrade);
+        let _admission = match &scheduler {
+            Some(scheduler) => {
+                let Some(guards) = scheduler.try_lock_idle_session(id) else {
+                    return;
+                };
+                Some(guards)
+            }
+            None => None,
+        };
+        // Never wait on another session while holding the target's mutation lock.
+        let Some(_mutation) = self.lock_session_mutation(id).now_or_never() else {
+            return;
+        };
+        let Some(session) = self.sessions.get(id).and_then(|session| {
+            (Self::cleanup_candidate_matches_session(&session, candidate)
+                && self.should_persist_session(&session))
+            .then(|| session.clone())
+        }) else {
+            return;
+        };
+        if self.has_pending_session_tools(id) || !self.residency.has_writer(id) {
+            return;
+        }
+        if let Err(error) = self.save_before_unload(id, session).await {
+            error!("Failed to save Session before idle eviction: session_id={id}, error={error}");
+            return;
+        }
+        // Activity may have resumed while saving. Do not drop the writer or
+        // capacity until this exact idle generation is removed successfully.
+        if scheduler.as_ref().is_some_and(|s| !s.can_evict_session(id))
+            || self.has_pending_session_tools(id)
+        {
+            return;
+        }
+        if self
+            .sessions
+            .remove_if(id, |_, session| {
+                Self::cleanup_candidate_matches_session(session, candidate)
+            })
+            .is_some()
+        {
+            self.clear_stores(id);
+            self.residency.release_writer(id);
+            self.residency.release_reservation(id);
+            debug!("Unloaded idle session: session_id={id}");
+        }
     }
 
     pub fn should_persist_session_id(&self, session_id: &str) -> bool {
@@ -2009,6 +2105,8 @@ impl SessionManager {
             storage,
             records,
             sessions: residency.sessions().clone(),
+            scheduler: Default::default(),
+            restored_at: Default::default(),
             active_turn_permission_modes: Arc::new(DashMap::new()),
             transient_session_ids: Arc::new(DashMap::new()),
             transient_turns: Arc::new(DashMap::new()),
@@ -2038,7 +2136,9 @@ impl SessionManager {
         if enable_persistence {
             manager.spawn_auto_save_task();
         }
-        manager.spawn_cleanup_task();
+        if manager.automatic_eviction_enabled() {
+            manager.spawn_cleanup_task();
+        }
         manager.spawn_model_reconciliation_listener();
 
         manager
@@ -2506,70 +2606,13 @@ impl SessionManager {
     }
 
     fn spawn_model_reconciliation_listener(&self) {
-        let storage = self.storage.clone();
-        let records = self.records.clone();
-        let sessions = self.sessions.clone();
-        let active_turn_permission_modes = self.active_turn_permission_modes.clone();
-        let transient_session_ids = self.transient_session_ids.clone();
-        let transient_turns = self.transient_turns.clone();
-        let turn_settlement_results = self.turn_settlement_results.clone();
-        let turn_settlement_result_order = self.turn_settlement_result_order.clone();
-        let session_storage_path_index = self.session_storage_path_index.clone();
-        let residency = self.residency.clone();
-        let context_store = self.context_store.clone();
-        let prompt_cache_store = self.prompt_cache_store.clone();
-        let prompt_cache_operation_locks = self.prompt_cache_operation_locks.clone();
-        let token_anchor_store = self.token_anchor_store.clone();
-        let turn_skill_agent_snapshot_store = self.turn_skill_agent_snapshot_store.clone();
-        let skill_agent_baseline_override_snapshot_store =
-            self.skill_agent_baseline_override_snapshot_store.clone();
-        let edit_constraints_store = self.edit_constraints_store.clone();
-        let review_read_receipt_store = self.review_read_receipt_store.clone();
-        let evidence_ledger = self.evidence_ledger.clone();
-        let tool_state_manager = self.tool_state_manager.clone();
-        let evidence_ledger_operation_locks = self.evidence_ledger_operation_locks.clone();
-        let persistence_manager = self.persistence_manager.clone();
-        let memory_database = self.memory_database.clone();
-        let manager_config = self.config.clone();
-        let model_pools = self.model_pools.clone();
-
+        let manager = self.clone();
         tokio::spawn(async move {
             let Some(mut receiver) = subscribe_config_updates() else {
                 debug!(
                     "SessionManager: config update subscription unavailable; skipping model reconciliation listener"
                 );
                 return;
-            };
-
-            // Re-build a thin handle that mirrors `self` for the listener loop.
-            // We can't move `self` into a 'static task, so we recreate the
-            // surface area we need from the cloned shared fields above.
-            let manager = Self {
-                model_pools,
-                storage,
-                records,
-                sessions,
-                active_turn_permission_modes,
-                transient_session_ids,
-                transient_turns,
-                turn_settlement_results,
-                turn_settlement_result_order,
-                session_storage_path_index,
-                residency,
-                context_store,
-                prompt_cache_store,
-                prompt_cache_operation_locks,
-                token_anchor_store,
-                turn_skill_agent_snapshot_store,
-                skill_agent_baseline_override_snapshot_store,
-                edit_constraints_store,
-                review_read_receipt_store,
-                evidence_ledger,
-                evidence_ledger_operation_locks,
-                tool_state_manager,
-                persistence_manager,
-                memory_database,
-                config: manager_config,
             };
 
             let mut model_inputs = Self::load_ai_config_for_model_resolution()
@@ -2884,7 +2927,7 @@ impl SessionManager {
                 "Persisted session ID already exists: {session_id}"
             )));
         }
-        let active_session_permit = self.reserve_active_session()?;
+        let active_session_permit = Box::pin(self.reserve_active_session()).await?;
         let storage_claim = self.claim_session_storage_path(&session_id, &session_storage_path)?;
 
         // Persist before publishing runtime state. Cancellation or timeout while
@@ -6338,7 +6381,7 @@ impl SessionManager {
         let active_session_permit = if session_already_in_memory {
             None
         } else {
-            Some(self.reserve_active_session()?)
+            Some(Box::pin(self.reserve_active_session()).await?)
         };
 
         debug!(
@@ -6828,6 +6871,8 @@ impl SessionManager {
         // Unread completion is now written only by runtime completion/persist paths.
 
         // 4. Add to memory (will overwrite if already exists)
+        self.restored_at
+            .insert(session_id.to_owned(), SystemTime::now());
         self.residency
             .publish_restored(session_id, &session, active_session_permit);
         self.bind_session_storage_path_committed(session_id, session_storage_path.to_path_buf());
@@ -10563,6 +10608,27 @@ impl SessionManager {
         max_length: usize,
         admitted: Option<(&str, &str)>,
     ) -> OpenBitFunResult<Option<String>> {
+        let factory = get_global_ai_client_factory().await.map_err(|e| {
+            OpenBitFunError::AIClient(format!("Failed to get AI client factory: {e}"))
+        })?;
+        self.try_generate_session_title_with_factory(
+            session_id,
+            user_message,
+            max_length,
+            admitted,
+            &factory,
+        )
+        .await
+    }
+
+    async fn try_generate_session_title_with_factory(
+        &self,
+        session_id: &str,
+        user_message: &str,
+        max_length: usize,
+        admitted: Option<(&str, &str)>,
+        factory: &crate::infrastructure::ai::AIClientFactory,
+    ) -> OpenBitFunResult<Option<String>> {
         use crate::util::types::Message;
 
         // Match agent `LANGUAGE_PREFERENCE`: use `app.language`, not I18nService (see `app_language` module).
@@ -10617,9 +10683,6 @@ impl SessionManager {
 
         // Resolve the task model. Inherit uses the session's resolved model
         // identity but deliberately does not carry its reasoning preset.
-        let ai_client_factory = get_global_ai_client_factory().await.map_err(|e| {
-            OpenBitFunError::AIClient(format!("Failed to get AI client factory: {}", e))
-        })?;
         let title_session = self
             .get_session(session_id)
             .ok_or_else(|| OpenBitFunError::NotFound(format!("Session not found: {session_id}")))?;
@@ -10628,14 +10691,53 @@ impl SessionManager {
             .ok_or_else(|| {
                 OpenBitFunError::AIClient("Failed to load AI configuration".to_string())
             })?;
-        let ai_client = self
-            .session_title_client(&title_session, &ai_config, admitted, &ai_client_factory)
+        let task_client = self
+            .session_title_client(&title_session, &ai_config, admitted, factory)
+            .await;
+        let first = match &task_client {
+            Ok(client) => {
+                Self::session_title_from_client(client, messages.clone(), max_length).await
+            }
+            Err(error) => Err(OpenBitFunError::AIClient(error.to_string())),
+        };
+        if matches!(&first, Ok(Some(_)))
+            || matches!(
+                ai_config.task_models.session_title,
+                crate::service::config::types::TaskModelSelection::Inherit
+            )
+        {
+            return first;
+        }
+        // Reuse the turn's admitted binding, including pool members. Never
+        // replace it with the global primary slot or change session settings.
+        let main_client = self
+            .session_title_main_client(&title_session, &ai_config, admitted, factory)
             .await?;
+        if task_client
+            .as_ref()
+            .is_ok_and(|client| Arc::ptr_eq(client, &main_client))
+        {
+            return first;
+        }
+        match first {
+            Err(error) => warn!("Session title task model failed; trying session model: {error}"),
+            Ok(None) => warn!("Session title task model returned no title; trying session model"),
+            Ok(Some(_)) => unreachable!("successful title already returned"),
+        }
+        Self::session_title_from_client(&main_client, messages, max_length).await
+    }
 
-        let response = ai_client
-            .send_message(messages, None)
+    async fn session_title_from_client(
+        client: &crate::infrastructure::ai::AIClient,
+        messages: Vec<crate::util::types::Message>,
+        max_length: usize,
+    ) -> OpenBitFunResult<Option<String>> {
+        // Title generation owns its small cross-model attempt chain. The
+        // general ten-attempt retry loop would delay trying the session model.
+        let response = client
+            .send_message_once_with_trace_and_request_context(messages, None, None, None)
             .await
-            .map_err(|e| OpenBitFunError::ai(format!("AI call failed: {}", e)))?;
+            .map_err(|e| OpenBitFunError::ai(format!("AI call failed: {e}")))?;
 
         let title = sanitize_plain_model_output(&response.text);
         if title.is_empty() {
@@ -10768,138 +10870,17 @@ impl SessionManager {
         debug!("Auto-save task started");
     }
 
-    /// Start cleanup task for expired sessions
     fn spawn_cleanup_task(&self) {
-        let sessions = self.sessions.clone();
-        let active_turn_permission_modes = self.active_turn_permission_modes.clone();
-        let transient_session_ids = self.transient_session_ids.clone();
-        let timeout = self.config.session_idle_timeout;
-        let records = self.records.clone();
-        let storage = self.storage.clone();
-        let session_storage_path_index = self.session_storage_path_index.clone();
-        let enable_persistence = self.config.enable_persistence;
-        let residency = self.residency.clone();
-        let context_store = self.context_store.clone();
-        let transient_turns = self.transient_turns.clone();
-        let prompt_cache_store = self.prompt_cache_store.clone();
-        let token_anchor_store = self.token_anchor_store.clone();
-        let turn_skill_agent_snapshot_store = self.turn_skill_agent_snapshot_store.clone();
-        let skill_agent_baseline_override_snapshot_store =
-            self.skill_agent_baseline_override_snapshot_store.clone();
-        let edit_constraints_store = self.edit_constraints_store.clone();
-        let review_read_receipt_store = self.review_read_receipt_store.clone();
-        let evidence_ledger = self.evidence_ledger.clone();
-        let tool_state_manager = self.tool_state_manager.clone();
-
+        let manager = self.clone();
         tokio::spawn(async move {
             let mut ticker = time::interval(Duration::from_secs(60));
-
             loop {
                 ticker.tick().await;
-
-                let now = SystemTime::now();
-                let candidates = Self::collect_expired_session_candidates(
-                    &sessions,
-                    &transient_session_ids,
-                    now,
-                    timeout,
-                );
-
-                for candidate in candidates {
-                    let _mutation_guard = residency.lock_mutation(&candidate.session_id).await;
-                    debug!(
-                        "Cleaning up expired session: session_id={}",
-                        candidate.session_id
-                    );
-
-                    let cleanup_now = SystemTime::now();
-                    let Some(session) = Self::cleanup_snapshot_for_candidate(
-                        &sessions,
-                        &candidate,
-                        cleanup_now,
-                        timeout,
-                    ) else {
-                        continue;
-                    };
-
-                    let mut can_remove = true;
-                    if enable_persistence
-                        && Self::should_persist_session_with_transient_ids(
-                            &session,
-                            &transient_session_ids,
-                        )
-                    {
-                        let storage_path = match session_storage_path_index
-                            .committed_path(&session.session_id)
-                        {
-                            Some(path) => Some(path),
-                            None => Self::effective_storage_path(&storage, &session.config).await,
-                        };
-                        if let Some(workspace_path) = storage_path {
-                            if Self::cleanup_snapshot_for_candidate(
-                                &sessions,
-                                &candidate,
-                                SystemTime::now(),
-                                timeout,
-                            )
-                            .is_some()
-                            {
-                                if let Err(error) =
-                                    records.save_session(&workspace_path, &session).await
-                                {
-                                    error!(
-                                        "Failed to save Session before idle eviction: session_id={}, error={}",
-                                        candidate.session_id, error
-                                    );
-                                    can_remove = false;
-                                }
-                            }
-                        } else {
-                            can_remove = false;
-                        }
-                    }
-
-                    if !can_remove {
-                        continue;
-                    }
-
-                    let removal_now = SystemTime::now();
-                    if sessions
-                        .remove_if(&candidate.session_id, |_, session| {
-                            Self::cleanup_candidate_matches_session(
-                                session,
-                                &candidate,
-                                removal_now,
-                                timeout,
-                            )
-                        })
-                        .is_some()
-                    {
-                        residency.release_reservation(&candidate.session_id);
-                        residency.release_writer(&candidate.session_id);
-                        active_turn_permission_modes.remove(&candidate.session_id);
-                        clear_session_runtime_stores(
-                            &candidate.session_id,
-                            context_store.as_ref(),
-                            transient_turns.as_ref(),
-                            prompt_cache_store.as_ref(),
-                            token_anchor_store.as_ref(),
-                            turn_skill_agent_snapshot_store.as_ref(),
-                            skill_agent_baseline_override_snapshot_store.as_ref(),
-                            review_read_receipt_store.as_ref(),
-                            evidence_ledger.as_ref(),
-                        );
-                        edit_constraints_store.remove(&candidate.session_id);
-                        cleanup_evicted_or_deleted_session_external_state(
-                            &candidate.session_id,
-                            tool_state_manager.as_ref(),
-                        );
-                    }
+                for candidate in manager.eviction_candidates(Some(SystemTime::now())) {
+                    manager.try_evict_idle_session(&candidate).await;
                 }
             }
         });
-
-        debug!("Cleanup task started");
     }
 }
 

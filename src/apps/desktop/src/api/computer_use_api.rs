@@ -119,10 +119,17 @@ pub struct ComputerUseControlStatusRequest {
     pub state: String,
 }
 
+#[derive(Serialize)]
+pub struct ComputerUseControlStatus {
+    #[serde(flatten)]
+    control: openbitfun_agent_tools::computer_use_control::ControlSnapshot,
+    preview_revision: u64,
+}
+
 // @backend-command
 pub async fn computer_use_control_status(
     request: Option<ComputerUseControlStatusRequest>,
-) -> Result<openbitfun_agent_tools::computer_use_control::ControlSnapshot, String> {
+) -> Result<ComputerUseControlStatus, String> {
     let mut snapshot = match request {
         Some(request) => {
             crate::computer_use::control_session::snapshot_after(request.generation, &request.state)
@@ -131,7 +138,10 @@ pub async fn computer_use_control_status(
         None => crate::computer_use::control_session::snapshot(),
     };
     snapshot.capabilities.push("control-status-wait-v1".into());
-    Ok(snapshot)
+    Ok(ComputerUseControlStatus {
+        preview_revision: crate::computer_use::control_session::preview_revision(&snapshot)?,
+        control: snapshot,
+    })
 }
 #[derive(Debug, Deserialize)]
 pub struct ComputerUseControlRequest {

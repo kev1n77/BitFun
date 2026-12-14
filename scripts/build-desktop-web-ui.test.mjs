@@ -138,6 +138,32 @@ test('swapBundleDirectory replaces the previous bundle atomically without leavin
   }
 });
 
+test('dev refresh keeps only the last generation of lazy chunks outside the new manifest', t => {
+  const root = mkdtempSync(path.join(tmpdir(), 'openbitfun-web-refresh-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const out = path.join(root, 'dev');
+  const bundle = path.join(out, 'OpenBitFun');
+  const refresh = (hash, product = 'openbitfun') => {
+    const staged = path.join(root, 'staging', 'OpenBitFun');
+    mkdirSync(staged, { recursive: true });
+    writeFileSync(path.join(staged, 'index.html'), '<html></html>');
+    writeFileSync(path.join(staged, 'scene.' + hash + '.js'), hash);
+    writeFileSync(path.join(staged, 'old.' + hash + '.txt'), hash);
+    const { manifest } = writeUiBundleManifest(staged, { product, nsh: NSH_VERSION });
+    swapBundleDirectory(staged, out, { devManifest: manifest });
+    assert.deepEqual(JSON.parse(readFileSync(path.join(bundle, 'ui-bundle.json'), 'utf8')), manifest);
+  };
+  refresh('1111111111');
+  refresh('2222222222');
+  assert.equal(readFileSync(path.join(bundle, 'scene.1111111111.js'), 'utf8'), '1111111111');
+  assert.equal(existsSync(path.join(bundle, 'old.1111111111.txt')), false);
+  refresh('3333333333');
+  assert.equal(existsSync(path.join(bundle, 'scene.1111111111.js')), false);
+  assert.equal(existsSync(path.join(bundle, 'scene.2222222222.js')), true);
+  refresh('4444444444', 'other-product');
+  assert.equal(existsSync(path.join(bundle, 'scene.3333333333.js')), false);
+});
+
 test('desktop-nsh:build keeps the web UI bundle in lockstep with the native bundle', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const buildScript = readFileSync(new URL('./desktop-nsh-build.mjs', import.meta.url), 'utf8');

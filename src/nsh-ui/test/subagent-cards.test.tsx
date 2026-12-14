@@ -26,6 +26,39 @@ function withTurns(
   };
 }
 
+test("subagent cards keep equal widths and metadata columns across an incomplete row", async () => {
+  resetSubagentLinkStore();
+  const backend = createBackend();
+  const ids = ["layout-1", "layout-2", "layout-3", "layout-4"];
+  const models = ["gpt-6.1-sol", "gpt-6.1-sol", "gpt-6.1-sol", "a-longer-model-display-name"];
+  withTurns(backend, { "session-1": [{
+    turnId: "layout-turn", userMessage: { id: "layout-user", content: "Research in parallel" },
+    modelRounds: [{ toolItems: ids.map((id, index) => ({
+      id, toolName: "AgentSpawn", status: "completed",
+      toolCall: { input: { agent_type: "ResearchSpecialist", model_id: models[index],
+        ...(index < 3 ? { prompt: "Research a paper" } : {}) } },
+      toolResult: { result: { status: "completed" }, success: true },
+    })), textItems: [{ id: "layout-summary", content: "Research complete" }] }],
+  }] });
+  const app = await open("../App.tsx", { ...DESKTOP, host: { handlers: backend.handlers } });
+  await openSession(app, "NSH skeleton");
+  await app.waitFor("label:subagent-card-layout-4");
+  const cards = ids.map(id => app.layout(`label:subagent-card-${id}`)!);
+  // Native pixel snapping can distribute one pixel between equal columns.
+  expect(cards[3].y > cards[0].y).toBe(true);
+  for (const [index, id] of ids.entries()) {
+    expect(Math.abs(cards[index].width - cards[0].width) <= 1).toBe(true);
+    const role = app.layout(`label:subagent-card-${id} >> text:ResearchSpecialist`)!;
+    const model = app.layout(`label:subagent-card-${id} >> text:${models[index]}`)!;
+    const firstRole = app.layout("label:subagent-card-layout-1 >> text:ResearchSpecialist")!;
+    const firstModel = app.layout(`label:subagent-card-layout-1 >> text:${models[0]}`)!;
+    expect(Math.abs(role.width - firstRole.width) <= 1).toBe(true);
+    expect(Math.abs(model.width - firstModel.width) <= 1).toBe(true);
+    expect(role.x + role.width <= model.x).toBe(true);
+  }
+  expect(Math.abs(cards[3].x - cards[0].x) < 1).toBe(true);
+});
+
 test("subagent identity hashing is deterministic across avatars, names, and phase offsets", () => {
   expect(hashSubagentIdentity("child-session-1")).toBe(hashSubagentIdentity("child-session-1"));
   const avatarA = resolveSubagentAvatarId("child-session-1");
@@ -173,8 +206,59 @@ test("parallel AgentSpawn cards surface directly in a grid between folded explor
   expect(app.shows("label:explore-group-explore:tool:wait-after")).toBe(true);
 
   // Clicking a linked subagent card on desktop opens the child session side-by-side in Split View.
+  await app.hover("label:subagent-card-spawn-1");
+  await app.waitFor("text:Inspect workspace crates");
   await app.press("label:subagent-card-spawn-1");
   await app.waitFor("Found 55 Rust workspace crates.");
+});
+
+test("each agent prompt stays open for selection and copying in a card-width hover panel", async () => {
+  const backend = createBackend();
+  const toolNames = ["AgentSpawn", "AgentFork", "AgentSendInput"];
+  const prompts = ["Inspect workspace crates", "Review the data flow", "Focus on the transport.\n  Keep this indentation.\n"];
+  withTurns(backend, {
+    "session-1": [{
+      turnId: "turn-prompts",
+      userMessage: { id: "u1", content: "Review the workspace" },
+      modelRounds: [{
+        toolItems: toolNames.map((toolName, i) => ({
+          id: `agent-${i}`, toolName,
+          toolCall: { input: { agent_id: "worker", agent_type: "SwarmWorker", prompt: prompts[i] } },
+        })),
+      }],
+    }],
+  });
+  const app = await open("../App.tsx", { ...DESKTOP, host: { handlers: backend.handlers } });
+  await openSession(app, "NSH skeleton");
+  await app.waitFor("label:subagent-card-agent-0");
+  for (const [i, prompt] of prompts.entries()) {
+    const card = `label:subagent-card-agent-${i}`;
+    const tip = "text:PROMPT";
+    expect(app.shows(tip)).toBe(false);
+    await app.hover(card);
+    await app.waitFor(tip);
+    const bounds = app.layout(card)!;
+    const panel = app.layout(`id:subagent-prompt-subagents:tool:agent-0|agent-${i}`)!;
+    expect(panel.y).toBeGreaterThanOrEqual(bounds.y + bounds.height);
+    expect(Math.abs(panel.width - bounds.width)).toBeLessThan(1);
+    expect(Math.abs(panel.x - bounds.x)).toBeLessThan(1);
+    await app.hover(tip);
+    await app.wait(450);
+    expect(app.shows(tip)).toBe(true);
+    if (i === 0) {
+      await app.drag(`text:${prompt}`, { x: -45 });
+      await app.keyboard.press("mod+c");
+      await app.waitUntil(() => {
+        const excerpt = app.clipboard() ?? "";
+        return excerpt.length > 0 && excerpt.length < prompt.length && prompt.includes(excerpt);
+      });
+    }
+    await app.press("label:Copy");
+    await app.waitUntil(() => app.clipboard() === prompt);
+    expect(app.shows(tip)).toBe(true);
+    await app.hover("text:Review the workspace");
+    await app.waitUntil(() => !app.shows(tip));
+  }
 });
 
 test("live AgentSpawn card transitions from Spawning -> Running -> Done -> Failed via live runtime events", async () => {

@@ -1670,6 +1670,19 @@ test("settings models page uses model, pool and network tabs and provider accord
   await app.clear("models-filter-search");
   await app.waitFor("model-enabled-m-gemini", { state: "gone" });
 
+  // Filtering may be narrowed manually without replacing the unfiltered expansion state.
+  await app.press(openaiGroup);
+  await app.waitFor("model-enabled-m-openai");
+  await app.type("models-filter-search", "GPT");
+  await app.press(openaiGroup);
+  await app.waitFor("model-enabled-m-openai", { state: "gone" });
+  await app.type("models-filter-search", "-5");
+  await app.waitFor("model-enabled-m-openai");
+  await app.press(openaiGroup);
+  await app.waitFor("model-enabled-m-openai", { state: "gone" });
+  await app.clear("models-filter-search");
+  await app.waitFor("model-enabled-m-openai");
+
   // Per-provider quick-add pre-fills format and baseUrl for that group.
   await app.press("provider-add-model-anthropic-api.anthropic.com");
   await app.waitFor("model-editor-modal");

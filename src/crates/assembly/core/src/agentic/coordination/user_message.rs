@@ -17,11 +17,12 @@ use openbitfun_runtime_ports::{DialogQueueSnapshot, DialogQueueStatus};
 pub enum UserMessageSubmitOutcome {
     /// A new turn started with this message.
     Started { session_id: String, turn_id: String },
-    /// The message was injected into the running turn `turn_id`.
+    /// The running turn will yield to the submitted user turn (`queue_item_id`).
     Steered {
         session_id: String,
         turn_id: String,
         steering_id: String,
+        queue_item_id: String,
     },
     /// The message waits in the host queue; `turn_id` is its queue item id and
     /// the id of the turn it will start.
@@ -29,15 +30,17 @@ pub enum UserMessageSubmitOutcome {
 }
 
 /// The owners a submission needs. The scheduler provides the live facts and the
-/// host queue; steering and fresh turns go through the Agent Runtime so the
-/// configured plugin gates still apply.
+/// host queue for busy sessions. Fresh turns go through the Agent Runtime.
 #[async_trait::async_trait]
 pub trait UserMessageSubmissionTarget: Send + Sync {
     fn active_turn_id(&self, session_id: &str) -> Option<String>;
     fn is_busy(&self, session_id: &str) -> bool;
-    async fn steer(&self, request: AgentDialogSteerRequest) -> PortResult<DialogSteerOutcome>;
     async fn submit(&self, request: AgentDialogTurnRequest) -> PortResult<DialogSubmitOutcome>;
-    async fn enqueue(&self, request: AgentDialogTurnRequest) -> PortResult<DialogQueueSnapshot>;
+    async fn enqueue(
+        &self,
+        request: AgentDialogTurnRequest,
+        steer_target: Option<&str>,
+    ) -> PortResult<DialogQueueSnapshot>;
 }
 
 fn generated_turn_id() -> String {
@@ -46,9 +49,8 @@ fn generated_turn_id() -> String {
 
 /// Applies the mid-turn policy to one user message.
 ///
-/// A steering attempt that finds the target turn already settled
-/// (`SessionInUse`) falls through to an ordinary submission, so the message is
-/// never lost between the check and the injection.
+/// The host queue checks the observed steering target again under its session
+/// operation lock. If the target settled, ordinary admission applies.
 pub async fn submit_user_message<T>(
     target: &T,
     policy: ChatInputSendDuringTurn,
@@ -80,40 +82,14 @@ where
     }
 
     let active = target.active_turn_id(&session_id);
-    if let UserMessageRoute::Steer { turn_id } =
-        resolve_user_message_route(policy, active.as_deref())
-    {
-        let steering = target
-            .steer(AgentDialogSteerRequest {
-                session_id: session_id.clone(),
-                turn_id: turn_id.clone(),
-                content: request.message.clone(),
-                display_content: request.original_message.clone(),
-                attachments: request.attachments.clone(),
-                metadata: request.metadata.clone(),
-            })
-            .await;
-        match steering {
-            Ok(DialogSteerOutcome::Buffered { steering_id, .. }) => {
-                return Ok(UserMessageSubmitOutcome::Steered {
-                    session_id,
-                    turn_id,
-                    steering_id,
-                });
-            }
-            Err(error) if error.kind == PortErrorKind::SessionInUse => {
-                debug!(
-                    "Steering target settled before injection; submitting instead: session_id={}, turn_id={}",
-                    session_id, turn_id
-                );
-            }
-            Err(error) => return Err(error),
-        }
-    }
-
     if active.is_some() || target.is_busy(&session_id) {
+        let route = resolve_user_message_route(policy, active.as_deref());
+        let steer_target = match &route {
+            UserMessageRoute::Steer { turn_id } => Some(turn_id.as_str()),
+            _ => None,
+        };
         let turn_id = request.turn_id.clone().unwrap_or_default();
-        let snapshot = target.enqueue(request).await?;
+        let snapshot = target.enqueue(request, steer_target).await?;
         return Ok(admitted_user_message(session_id, turn_id, snapshot));
     }
 
@@ -152,6 +128,20 @@ fn admitted_user_message(
     turn_id: String,
     snapshot: DialogQueueSnapshot,
 ) -> UserMessageSubmitOutcome {
+    if let Some(receipt) = &snapshot.receipt {
+        if receipt.status == DialogQueueStatus::SteeringPending {
+            if let (Some(target), Some(steering_id)) =
+                (&receipt.target_turn_id, &receipt.steering_id)
+            {
+                return UserMessageSubmitOutcome::Steered {
+                    session_id,
+                    turn_id: target.clone(),
+                    steering_id: steering_id.clone(),
+                    queue_item_id: turn_id,
+                };
+            }
+        }
+    }
     let started = snapshot
         .receipt
         .as_ref()
@@ -186,7 +176,7 @@ impl DialogScheduler {
     ) -> PortResult<UserMessageSubmitOutcome> {
         let session_id = request.session_id.clone();
         let turn_id = request.turn_id.clone().unwrap_or_default();
-        let snapshot = self.admit_user_message(request).await?;
+        let snapshot = self.admit_user_message(request, None).await?;
         Ok(admitted_user_message(session_id, turn_id, snapshot))
     }
 
@@ -225,7 +215,7 @@ impl DialogScheduler {
 }
 
 /// The production target: live facts and the host queue from the scheduler,
-/// steering and fresh turns through the Agent Runtime.
+/// fresh turns through the Agent Runtime.
 pub struct RuntimeUserMessageTarget<'a> {
     pub runtime: &'a AgentRuntime,
     pub scheduler: &'a DialogScheduler,
@@ -241,13 +231,6 @@ impl UserMessageSubmissionTarget for RuntimeUserMessageTarget<'_> {
         self.scheduler.is_session_busy_or_queued(session_id)
     }
 
-    async fn steer(&self, request: AgentDialogSteerRequest) -> PortResult<DialogSteerOutcome> {
-        self.runtime
-            .steer_dialog_turn(request)
-            .await
-            .map_err(runtime_port_error)
-    }
-
     async fn submit(&self, request: AgentDialogTurnRequest) -> PortResult<DialogSubmitOutcome> {
         self.runtime
             .submit_dialog_turn(request)
@@ -255,8 +238,14 @@ impl UserMessageSubmissionTarget for RuntimeUserMessageTarget<'_> {
             .map_err(runtime_port_error)
     }
 
-    async fn enqueue(&self, request: AgentDialogTurnRequest) -> PortResult<DialogQueueSnapshot> {
-        self.scheduler.admit_user_message(request).await
+    async fn enqueue(
+        &self,
+        request: AgentDialogTurnRequest,
+        steer_target: Option<&str>,
+    ) -> PortResult<DialogQueueSnapshot> {
+        self.scheduler
+            .admit_user_message(request, steer_target)
+            .await
     }
 }
 
@@ -311,7 +300,6 @@ mod tests {
     struct FakeTarget {
         active: Option<String>,
         busy: bool,
-        steer_error: Option<PortErrorKind>,
         calls: Mutex<Vec<String>>,
     }
 
@@ -323,20 +311,6 @@ mod tests {
         fn is_busy(&self, _session_id: &str) -> bool {
             self.busy
         }
-        async fn steer(&self, request: AgentDialogSteerRequest) -> PortResult<DialogSteerOutcome> {
-            self.calls
-                .lock()
-                .unwrap()
-                .push(format!("steer:{}", request.turn_id));
-            if let Some(kind) = self.steer_error.clone() {
-                return Err(PortError::new(kind, "steer refused"));
-            }
-            Ok(DialogSteerOutcome::Buffered {
-                session_id: request.session_id,
-                turn_id: request.turn_id,
-                steering_id: "steer-1".into(),
-            })
-        }
         async fn submit(&self, request: AgentDialogTurnRequest) -> PortResult<DialogSubmitOutcome> {
             self.calls.lock().unwrap().push("submit".into());
             Ok(DialogSubmitOutcome::Started {
@@ -347,6 +321,7 @@ mod tests {
         async fn enqueue(
             &self,
             request: AgentDialogTurnRequest,
+            steer_target: Option<&str>,
         ) -> PortResult<DialogQueueSnapshot> {
             self.calls.lock().unwrap().push("enqueue".into());
             let turn_id = request.turn_id.unwrap();
@@ -366,14 +341,16 @@ mod tests {
                     attachment_count: 0,
                     agent_type: "Standard".into(),
                     created_at_ms: 0,
-                    status: if self.active.is_some() {
+                    status: if steer_target.is_some() {
+                        DialogQueueStatus::SteeringPending
+                    } else if self.active.is_some() {
                         DialogQueueStatus::Queued
                     } else {
                         DialogQueueStatus::Started
                     },
                     reason: None,
-                    target_turn_id: None,
-                    steering_id: None,
+                    target_turn_id: steer_target.map(str::to_owned),
+                    steering_id: steer_target.map(|_| "steer-1".into()),
                     composer_presentation: None,
                     steering_display: None,
                 }),
@@ -442,10 +419,11 @@ mod tests {
             UserMessageSubmitOutcome::Steered {
                 session_id: "session-1".into(),
                 turn_id: "running".into(),
-                steering_id: "steer-1".into()
+                steering_id: "steer-1".into(),
+                queue_item_id: "t2".into(),
             }
         );
-        assert_eq!(*target.calls.lock().unwrap(), ["steer:running"]);
+        assert_eq!(*target.calls.lock().unwrap(), ["enqueue"]);
     }
 
     #[tokio::test]
@@ -467,40 +445,6 @@ mod tests {
             }
         );
         assert_eq!(*target.calls.lock().unwrap(), ["enqueue"]);
-    }
-
-    #[tokio::test]
-    async fn settled_steering_target_falls_back_to_the_queue() {
-        let target = FakeTarget {
-            active: Some("running".into()),
-            busy: true,
-            steer_error: Some(PortErrorKind::SessionInUse),
-            ..Default::default()
-        };
-        let outcome =
-            submit_user_message(&target, ChatInputSendDuringTurn::Immediate, request(None))
-                .await
-                .unwrap();
-        let UserMessageSubmitOutcome::Queued { turn_id, .. } = outcome else {
-            panic!("expected a queued fallback, got {outcome:?}");
-        };
-        assert!(turn_id.starts_with("turn_"), "generated id: {turn_id}");
-        assert_eq!(*target.calls.lock().unwrap(), ["steer:running", "enqueue"]);
-    }
-
-    #[tokio::test]
-    async fn other_steering_errors_are_reported_not_resubmitted() {
-        let target = FakeTarget {
-            active: Some("running".into()),
-            busy: true,
-            steer_error: Some(PortErrorKind::InvalidRequest),
-            ..Default::default()
-        };
-        let error = submit_user_message(&target, ChatInputSendDuringTurn::Immediate, request(None))
-            .await
-            .unwrap_err();
-        assert_eq!(error.kind, PortErrorKind::InvalidRequest);
-        assert_eq!(*target.calls.lock().unwrap(), ["steer:running"]);
     }
 
     #[tokio::test]

@@ -1032,6 +1032,13 @@ pub(super) fn bg_key_chord(pid: i32, modifiers: &[BgModifier], key: u16) -> Open
         "bg_key_chord.enter pid={} keycode={} modifiers={:?}",
         pid, key, modifiers
     );
+    if key == 0
+        && modifiers == [BgModifier::Command]
+        && !is_terminal_emulator(pid)
+        && super::macos_ax_write::select_all_in_focused_field(pid)?
+    {
+        return Ok(());
+    }
     if !super::macos_input_focus::chord_keeps_text_focus(modifiers, key) {
         super::macos_input_focus::forget_web_text_focus();
     }
@@ -2637,6 +2644,10 @@ mod tests {
                     super::super::macos_ax_write::AxWriteOutcome::Ok
                 ));
                 if name == "field" {
+                    bg_type_text(pid, "旧值🙂").unwrap();
+                    thread::sleep(Duration::from_millis(60));
+                    assert_eq!(read()["field_text"], "旧值🙂");
+                    bg_key_chord(pid, &[BgModifier::Command], 0).unwrap();
                     bg_type_text(pid, "native-control").unwrap();
                 }
                 super::super::macos_capture::capture_frame(pid, None).unwrap();

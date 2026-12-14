@@ -29,6 +29,28 @@ sudo apparmor_parser -r /etc/apparmor.d/openbitfun-nsh
 
 CSV and TSV open in the source editor. Choose **Preview** to read the saved UTF-8 file as a table. ZIP, TAR and TAR.GZ archives open as read-only lists of entry names.
 
+## Hand a conversation to another external agent
+
+Start a workspace chat with **External agents → Claude Code**. When its answer
+finishes, click **Claude Code** beside the input and choose **Antigravity CLI**
+to review the design. Then choose **Codex** to implement the plan. Each answer
+shows who wrote it. The last agent stays selected for follow-ups.
+
+The strip above the input shows the next recipient. Click the turn count to
+review the exact text, uncheck individual exchanges, or clear **Select all**.
+**Undo switch** keeps your draft. The recipient changes when the host accepts
+your message. Each agent keeps its own session and model settings.
+
+By default, the recipient gets up to six recent completed exchanges since it
+last answered, limited to 16,000 characters in total. Prior attachments, tool
+output and private reasoning are excluded. Slash commands carry no extra
+history. Clearing the selection leaves the recipient's own history intact.
+
+The executing host must support handoffs. Wait for running and queued messages
+to finish before switching. The same controls work in either split pane.
+Native chats, read-only imported history, IM bots and detached jobs do not
+offer this switch.
+
 ## Model selection and smart routing
 
 **Release availability:** smart mode is not available in this release. The GUI

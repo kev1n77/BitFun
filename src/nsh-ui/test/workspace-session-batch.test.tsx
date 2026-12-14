@@ -119,9 +119,18 @@ test("batch deletion needs confirmation and leaves failed sessions selected for 
   expect(footerButtonHeight).toBeGreaterThan(0);
   expect(app.layout("session-batch-delete")?.height).toBe(footerButtonHeight);
   await app.press("session-batch-select-all");
+  const idleDeleteStyle = app.viewStyle("session-batch-delete")!;
   await app.press("session-batch-delete");
   await app.waitFor("session-batch-delete-confirm");
   expect(app.layout("session-batch-delete-inline-confirm")?.height).toBe(footerButtonHeight);
+  expect(app.layout("session-batch-delete-confirm")?.height).toBe(footerButtonHeight);
+  expect(app.layout("session-batch-delete-cancel")?.height).toBe(footerButtonHeight);
+  const groupStyle = app.viewStyle("session-batch-delete-inline-confirm")!;
+  const confirmStyle = app.viewStyle("session-batch-delete-confirm")!;
+  const cancelStyle = app.viewStyle("session-batch-delete-cancel")!;
+  expect(groupStyle.backgroundColor ?? null).toBeNull();
+  expect(confirmStyle.backgroundColor).toBe(idleDeleteStyle.backgroundColor);
+  expect(cancelStyle.backgroundColor ?? null).toBeNull();
   expect(app.shows("text:Permanently delete 3 selected sessions? This cannot be undone.")).toBe(false);
   expect(mutations(backend, "delete_persisted_session")).toHaveLength(0);
   await app.press("session-batch-delete-cancel");

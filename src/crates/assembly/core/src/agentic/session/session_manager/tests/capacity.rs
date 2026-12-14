@@ -6,128 +6,201 @@ use crate::agentic::core::{ProcessingPhase, Session, SessionConfig, SessionState
 use crate::agentic::persistence::PersistenceManager;
 use crate::agentic::session::PromptCachePolicy;
 use crate::service::session::SessionKind;
-use dashmap::DashMap;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-#[test]
-fn idle_eviction_only_selects_expired_idle_sessions_that_can_be_restored() {
-    let now = SystemTime::now();
-    let expired_at = now - Duration::from_secs(120);
-    let mut durable = Session::new(
-        "Durable".to_string(),
-        "Standard".to_string(),
-        SessionConfig::default(),
+fn capacity_fixture(workspace: &TestWorkspace, capacity: usize) -> (SessionManager, SessionConfig) {
+    let records = Arc::new(PersistenceManager::new(workspace.path_manager()).unwrap());
+    let manager = test_manager_with_config(
+        records,
+        SessionManagerConfig {
+            max_active_sessions: capacity,
+            ..Default::default()
+        },
     );
-    durable.last_activity_at = expired_at;
-    let mut transient = Session::new(
-        "Connection scoped".to_string(),
-        "Standard".to_string(),
-        SessionConfig::default(),
-    );
-    transient.last_activity_at = expired_at;
-    let mut processing = Session::new(
-        "Processing".to_string(),
-        "Standard".to_string(),
-        SessionConfig::default(),
-    );
-    processing.last_activity_at = expired_at;
-    processing.state = SessionState::Processing {
-        current_turn_id: "active-turn".to_string(),
-        phase: ProcessingPhase::Thinking,
+    let config = SessionConfig {
+        workspace_path: Some(workspace.path().to_string_lossy().into_owned()),
+        ..Default::default()
     };
-    let durable_id = durable.session_id.clone();
-    let transient_id = transient.session_id.clone();
-    let processing_id = processing.session_id.clone();
-    let sessions = DashMap::new();
-    sessions.insert(durable_id.clone(), durable);
-    sessions.insert(transient_id.clone(), transient);
-    sessions.insert(processing_id.clone(), processing);
-    let transient_session_ids = DashMap::new();
-    transient_session_ids.insert(transient_id.clone(), ());
-
-    let candidates = SessionManager::collect_expired_session_candidates(
-        &sessions,
-        &transient_session_ids,
-        now,
-        Duration::from_secs(60),
-    );
-
-    assert_eq!(
-        candidates
-            .iter()
-            .map(|candidate| candidate.session_id.as_str())
-            .collect::<Vec<_>>(),
-        [durable_id.as_str()]
-    );
-    assert!(sessions.contains_key(&transient_id));
-    assert!(sessions.contains_key(&processing_id));
-
-    assert!(SessionManager::collect_expired_session_candidates(
-        &sessions,
-        &transient_session_ids,
-        now,
-        Duration::MAX,
-    )
-    .is_empty());
+    (manager, config)
 }
 
-#[test]
-fn idle_eviction_rechecks_state_before_removing_candidate() {
+#[tokio::test]
+async fn idle_eviction_uses_kind_deadlines_and_rechecks_activity() {
+    let workspace = TestWorkspace::new();
+    let (manager, config) = capacity_fixture(&workspace, 3);
+    let parent = manager
+        .create_session("Parent".into(), "Standard".into(), config.clone())
+        .await
+        .unwrap();
+    let child = manager
+        .create_session_with_id_and_details(
+            None,
+            "Child".into(),
+            "Standard".into(),
+            config.clone(),
+            None,
+            SessionKind::Subagent,
+        )
+        .await
+        .unwrap();
+    let transient = manager
+        .create_transient_session_with_id_and_details(
+            None,
+            "Transient".into(),
+            "Standard".into(),
+            config,
+            None,
+            SessionKind::Standard,
+        )
+        .await
+        .unwrap();
     let now = SystemTime::now();
-    let expired_at = now - Duration::from_secs(120);
-    let mut session = Session::new(
-        "Becomes active".to_string(),
-        "Standard".to_string(),
-        SessionConfig::default(),
-    );
-    session.last_activity_at = expired_at;
-    let session_id = session.session_id.clone();
-    let sessions = DashMap::new();
-    sessions.insert(session_id.clone(), session);
-    let transient_session_ids = DashMap::new();
-    let candidate = SessionManager::collect_expired_session_candidates(
-        &sessions,
-        &transient_session_ids,
-        now,
-        Duration::from_secs(60),
-    )
-    .into_iter()
-    .next()
-    .expect("expired Idle Session should be selected");
-
-    sessions
-        .get_mut(&session_id)
-        .expect("selected Session")
-        .state = SessionState::Processing {
-        current_turn_id: "active-turn".to_string(),
-        phase: ProcessingPhase::Thinking,
+    let sweep =
+        |minutes: u64| manager.eviction_candidates(Some(now + Duration::from_secs(minutes * 60)));
+    assert!(sweep(4).is_empty());
+    let candidates = sweep(5);
+    assert_eq!(candidates.len(), 1);
+    assert_eq!(candidates[0].session_id, child.session_id);
+    assert_eq!(sweep(14).len(), 1);
+    assert_eq!(sweep(15).len(), 2);
+    manager.sessions.get_mut(&child.session_id).unwrap().state = SessionState::Processing {
+        current_turn_id: "pending-permission".into(),
+        phase: ProcessingPhase::ToolConfirming,
     };
+    manager.try_evict_idle_session(&candidates[0]).await;
+    assert!(manager.get_session(&child.session_id).is_some());
+    let candidates = manager.eviction_candidates(None);
+    assert_eq!(candidates.len(), 1);
+    assert_eq!(candidates[0].session_id, parent.session_id);
+    manager
+        .sessions
+        .get_mut(&parent.session_id)
+        .unwrap()
+        .last_activity_at = now + Duration::from_secs(1);
+    manager.try_evict_idle_session(&candidates[0]).await;
+    assert!(manager.get_session(&parent.session_id).is_some());
+    assert!(manager.get_session(&transient.session_id).is_some());
+}
 
-    assert!(SessionManager::cleanup_snapshot_for_candidate(
-        &sessions,
-        &candidate,
-        now,
-        Duration::from_secs(60),
+#[tokio::test]
+async fn pressure_evicts_only_oldest_idle_and_preserves_persisted_history() {
+    let workspace = TestWorkspace::new();
+    let (manager, config) = capacity_fixture(&workspace, 2);
+    let first = manager
+        .create_session("First".into(), "Standard".into(), config.clone())
+        .await
+        .unwrap();
+    let second = manager
+        .create_session("Second".into(), "Standard".into(), config.clone())
+        .await
+        .unwrap();
+    manager
+        .append_voice_exchange(
+            &second.session_id,
+            "exchange-1",
+            "Remember this message".into(),
+            "Acknowledged".into(),
+        )
+        .await
+        .unwrap();
+    manager
+        .sessions
+        .get_mut(&second.session_id)
+        .unwrap()
+        .last_activity_at = SystemTime::now() - Duration::from_secs(30);
+    let third = manager
+        .create_session("Third".into(), "Standard".into(), config)
+        .await
+        .unwrap();
+    assert!(manager.get_session(&first.session_id).is_some());
+    assert!(manager.get_session(&second.session_id).is_none());
+    assert!(!manager.residency.has_writer(&second.session_id));
+    assert!(!manager.context_store.has_session(&second.session_id));
+    assert!(manager.get_session(&third.session_id).is_some());
+    assert_eq!(manager.residency.resident_count(), 2);
+    let (restored, turns) = manager
+        .restore_session_with_turns(workspace.path(), &second.session_id)
+        .await
+        .unwrap();
+    assert_eq!(restored.session_name, "Second");
+    assert_eq!(turns.len(), 1);
+    assert_eq!(turns[0].turn_id, "exchange-1");
+    assert_eq!(turns[0].user_message.content, "Remember this message");
+    assert_eq!(manager.residency.resident_count(), 2);
+    assert_eq!(
+        manager.eviction_candidates(None).last().unwrap().session_id,
+        second.session_id
+    );
+}
+
+#[tokio::test]
+async fn pressure_skips_locked_sessions_and_preserves_failed_saves() {
+    let workspace = TestWorkspace::new();
+    let (manager, config) = capacity_fixture(&workspace, 2);
+    let first = manager
+        .create_session("First".into(), "Standard".into(), config.clone())
+        .await
+        .unwrap();
+    let second = manager
+        .create_session("Second".into(), "Standard".into(), config.clone())
+        .await
+        .unwrap();
+    let lock = manager
+        .acquire_session_mutation(&first.session_id)
+        .await
+        .unwrap();
+    manager
+        .persistence_manager
+        .fail_next_session_state_write_for_test(&second.session_id);
+    let result = tokio::time::timeout(
+        Duration::from_secs(5),
+        manager.create_session("Blocked".into(), "Standard".into(), config.clone()),
     )
-    .is_none());
-    assert!(sessions
-        .remove_if(&session_id, |_, session| {
-            SessionManager::cleanup_candidate_matches_session(
-                session,
-                &candidate,
-                now,
-                Duration::from_secs(60),
-            )
-        })
-        .is_none());
-    assert!(matches!(
-        sessions
-            .get(&session_id)
-            .expect("active Session retained")
-            .state,
-        SessionState::Processing { .. }
-    ));
+    .await
+    .unwrap();
+    assert!(result.unwrap_err().to_string().contains("safely unloaded"));
+    assert!(manager.residency.has_writer(&second.session_id));
+    assert!(manager.context_store.has_session(&second.session_id));
+    assert_eq!(manager.residency.resident_count(), 2);
+    manager
+        .create_session("Retry".into(), "Standard".into(), config)
+        .await
+        .unwrap();
+    assert!(manager.get_session(&first.session_id).is_some());
+    assert!(manager.get_session(&second.session_id).is_none());
+    drop(lock);
+}
+
+#[tokio::test]
+async fn capacity_never_discards_nonpersistent_or_host_owned_sessions() {
+    let workspace = TestWorkspace::new();
+    for (enable_persistence, session_idle_timeout) in
+        [(false, Duration::from_secs(900)), (true, Duration::MAX)]
+    {
+        let manager = test_manager_with_config(
+            Arc::new(PersistenceManager::new(workspace.path_manager()).unwrap()),
+            SessionManagerConfig {
+                max_active_sessions: 1,
+                enable_persistence,
+                session_idle_timeout,
+                ..Default::default()
+            },
+        );
+        let config = SessionConfig {
+            workspace_path: Some(workspace.path().to_string_lossy().into_owned()),
+            ..Default::default()
+        };
+        let session = manager
+            .create_session("Host owned".into(), "Standard".into(), config.clone())
+            .await
+            .unwrap();
+        assert!(manager
+            .create_session("Other".into(), "Standard".into(), config)
+            .await
+            .is_err());
+        assert!(manager.get_session(&session.session_id).is_some());
+    }
 }
 
 #[tokio::test]
@@ -283,20 +356,22 @@ async fn restores_share_the_same_exact_active_session_capacity_as_creates() {
         .restore_session(workspace.path(), &first.session_id)
         .await
         .expect("first restore should reserve the only slot");
+    manager.sessions.get_mut(&first.session_id).unwrap().state = SessionState::Processing {
+        current_turn_id: "active".into(),
+        phase: ProcessingPhase::Thinking,
+    };
     let error = manager
         .restore_session(workspace.path(), &second.session_id)
         .await
         .expect_err("second restore must respect active-session capacity");
     assert!(error.to_string().contains("maximum session limit"));
 
-    manager
-        .unload_session_from_memory(&first.session_id)
-        .await
-        .expect("first session should unload");
+    manager.sessions.get_mut(&first.session_id).unwrap().state = SessionState::Idle;
     manager
         .restore_session(workspace.path(), &second.session_id)
         .await
-        .expect("unload should release capacity for a later restore");
+        .expect("restore should reclaim the idle slot");
+    assert!(manager.get_session(&first.session_id).is_none());
 }
 
 #[tokio::test]
@@ -308,6 +383,8 @@ async fn concurrent_creates_cannot_overbook_active_session_capacity() {
         persistence_manager,
         SessionManagerConfig {
             max_active_sessions: 1,
+            // Pin the winner so both creates cannot succeed through serial eviction.
+            session_idle_timeout: Duration::MAX,
             enable_persistence: true,
             ..Default::default()
         },

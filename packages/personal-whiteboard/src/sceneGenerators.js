@@ -338,12 +338,20 @@ export function layoutIssues(els) {
     a.y + a.height > b.y + b.height + 1;
   const texts = [];
   for (const e of els) {
+    let bounds = e;
+    if (e.type === 'text') {
+      const height = (e.text ?? '').split('\n').length * e.fontSize * (e.lineHeight || 1.25);
+      if (Math.abs(height - e.height) > 1 || e.lineHeight < 1 || e.lineHeight > 2)
+        issues.push({ type: 'text_metrics', elementIds: [e.id] });
+      if (e.fontSize < 14) issues.push({ type: 'small_text', elementIds: [e.id] });
+      bounds = { ...e, height: Math.max(e.height, height) };
+      texts.push(bounds);
+    }
     const frame = byId.get(e.frameId),
       owner = byId.get(e.containerId);
-    if (frame && outside(e, frame)) issues.push({ type: 'outside_frame', elementIds: [e.id, frame.id] });
-    if (owner && owner.type !== 'arrow' && outside(e, owner))
+    if (frame && outside(bounds, frame)) issues.push({ type: 'outside_frame', elementIds: [e.id, frame.id] });
+    if (owner && owner.type !== 'arrow' && outside(bounds, owner))
       issues.push({ type: 'text_overflow', elementIds: [e.id, owner.id] });
-    if (e.type === 'text') texts.push(e);
   }
   texts.sort((a, b) => a.x - b.x);
   for (let i = 0; i < texts.length; i++)
@@ -355,6 +363,31 @@ export function layoutIssues(els) {
         });
       if (issues.length >= 100) return [...issues, { type: 'check_incomplete' }];
     }
+  // Test the actual segments, not the arrow's bounding box (which would flag
+  // labels safely inside the empty corner of an orthogonal route).
+  const crosses = (a, b, r) => {
+    let enter = 0, exit = 1;
+    for (const [k, lo, hi] of [[0, r.x + 1, r.x + r.width - 1], [1, r.y + 1, r.y + r.height - 1]]) {
+      const d = b[k] - a[k];
+      if (!d) { if (a[k] < lo || a[k] > hi) return false; }
+      else {
+        const t1 = (lo - a[k]) / d, t2 = (hi - a[k]) / d;
+        enter = Math.max(enter, Math.min(t1, t2));
+        exit = Math.min(exit, Math.max(t1, t2));
+        if (enter > exit) return false;
+      }
+    }
+    return true;
+  };
+  for (const arrow of els.filter(e => e.type === 'arrow' && !e.angle)) {
+    const points = (arrow.points ?? []).map(([x, y]) => [x + arrow.x, y + arrow.y]);
+    for (const label of texts) {
+      if (label.containerId === arrow.id) continue;
+      if (points.some((p, i) => i && crosses(points[i - 1], p, label)))
+        issues.push({ type: 'arrow_text_overlap', elementIds: [arrow.id, label.id] });
+      if (issues.length >= 100) return [...issues, { type: 'check_incomplete' }];
+    }
+  }
   return issues;
 }
 function table(a, x, y) {

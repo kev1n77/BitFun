@@ -8,6 +8,9 @@ import { sizeToken } from "./appearance";
 /** Standard strong ease-out cubic-bezier tuple for NSH `createMotion` / `Animated`. */
 export const MOTION_EASE_STANDARD_BEZIER: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
+/** A gentler first frame keeps the selected tab legible during reversals. */
+export const MOTION_EASE_SELECTION_BEZIER: [number, number, number, number] = [0.25, 0.58, 0.34, 1];
+
 /** Smooth symmetrical cubic-bezier tuple for on-screen moves & morphs. */
 export const MOTION_EASE_SMOOTH_BEZIER: [number, number, number, number] = [0.77, 0, 0.175, 1];
 
@@ -44,23 +47,22 @@ export const MOTION_DURATION = {
   fast: 140,
   reducedFade: REDUCED_MOTION_FADE_MS,
   popover: 200,
-  menuIn: 240,
-  menuInMobile: 360,
-  menuOut: 170,
-  drawerOut: 220,
+  menuIn: 160,
+  menuInMobile: 190,
+  menuOut: 110,
+  drawerOut: 180,
   base: 200,
   contentSwap: 200,
-  drawerIn: 280,
-  sheetInDesktop: 240,
-  sheetOutDesktop: 160,
-  sheetInMobile: 420,
-  sheetOutMobile: 260,
-  capsuleDesktop: 280,
-  capsuleMobile: 410,
+  drawerIn: 240,
+  sheetInDesktop: 200,
+  sheetOutDesktop: 140,
+  sheetInMobile: 280,
+  sheetOutMobile: 190,
+  capsuleDesktop: 180,
+  capsuleMobile: 210,
   lightboxDesktop: 280,
   lightboxMobile: 420,
   lightboxOut: 190,
-  staggerStep: 25,
   toast: 220,
   slow: 360,
   loop: 680,
@@ -155,84 +157,34 @@ export function popupMenuTransform(
   placement: Placement = "bottom",
 ): ViewStyle["transform"] | undefined {
   if (!progress || motionReduced()) return undefined;
-  const scale = progress.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] });
+  const scale = progress.interpolate({ inputRange: [0, 1], outputRange: [0.97, 1] });
   if (placement === "top") {
     return [
-      { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
+      { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [4, 0] }) },
       { scale },
     ];
   }
   if (placement === "left") {
     return [
-      { translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
+      { translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [4, 0] }) },
       { scale },
     ];
   }
   if (placement === "right") {
     return [
-      { translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) },
+      { translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-4, 0] }) },
       { scale },
     ];
   }
   return [
-    { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) },
+    { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [-4, 0] }) },
     { scale },
   ];
 }
 
 /**
- * Lightweight per-row opacity fade for menu/select rows emerging shortly after
- * the panel expands (~55% visual progress, 25ms intervals, capped at first 8
- * rows so long menus stay snappy and never delay pointer clicks).
- */
-export function createMenuItemStaggerOpacity(
-  index: () => number,
-  open: () => boolean,
-  skip?: () => boolean,
-): () => number | AnimatedNode {
-  let value: ReturnType<typeof createAnimatedValue> | undefined;
-  let startedForOpen = false;
-  const ensure = (initial: number) => (value ??= createAnimatedValue(initial));
-
-  effect(() => {
-    const isOpen = open();
-    const shouldSkip = Boolean(skip?.()) || motionReduced();
-    const idx = untracked(index);
-    if (!isOpen) {
-      startedForOpen = false;
-      return;
-    }
-    if (shouldSkip || idx >= 8) {
-      if (value) value.set(1);
-      startedForOpen = true;
-      return;
-    }
-    if (startedForOpen) return;
-    startedForOpen = true;
-    const node = ensure(0);
-    node.set(0);
-    const delay = 80 + idx * MOTION_DURATION.staggerStep;
-    const anim = Animated.sequence([
-      Animated.delay(delay),
-      Animated.timing(node, {
-        toValue: 1,
-        duration: 110,
-        easing: MOTION_EASE_STANDARD_BEZIER,
-      }),
-    ]);
-    void anim.start();
-    return () => anim.stop();
-  });
-
-  return () => {
-    if (motionReduced() || Boolean(skip?.()) || index() >= 8) return 1;
-    return value ?? 1;
-  };
-}
-
-/**
  * Shared gliding row highlight pill behind menu / select items.
- * Tracks hover and keyboard focus via GPU `translateY` (`ease-in-out`) so the
+ * Tracks hover and keyboard focus via GPU `translateY` (`ease-out`) so the
  * highlight glides fluidly between rows instead of snapping row-by-row.
  */
 export function SlidingRowHighlight(props: {
@@ -286,15 +238,15 @@ export function SlidingRowHighlight(props: {
     activeMove?.stop();
     activeMove = Animated.timing(pillY, {
       toValue: rect.y,
-      duration: 115,
-      easing: MOTION_EASE_SMOOTH_BEZIER,
+      duration: 90,
+      easing: MOTION_EASE_STANDARD_BEZIER,
     });
     void activeMove.start();
 
     if (untracked(pillHeight) !== rect.height) {
       pillRef()?.animateLayout({
         type: "easeInEaseOut",
-        duration: 115,
+        duration: 90,
       });
       pillHeight.set(rect.height);
     }

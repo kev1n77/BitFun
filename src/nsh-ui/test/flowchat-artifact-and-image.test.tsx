@@ -54,6 +54,12 @@ test("clicking an openbitfun://current-session link in FlowChat opens its runtim
   await openSession(app, "NSH skeleton");
   await app.waitFor("pelican-bicycle-wuling.html");
 
+  await app.rightClick("text:pelican-bicycle-wuling.html");
+  await app.chooseMenuItem("Reveal in file manager");
+  await app.waitUntil(() => backend.reveals.length === 1);
+  expect(backend.reveals).toEqual([runtimeArtifactUri]);
+  expect(backend.actions()).not.toContain("read_file_content");
+
   await app.press("text:pelican-bicycle-wuling.html");
 
   await app.waitUntil(() =>

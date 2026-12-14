@@ -103,17 +103,22 @@ where
 
                     tracing::debug!(?addr, ?tid, "got udp hole punch packet");
 
-                    if let Some(mut punched) = tid_to_socket.get_mut(&tid) {
+                    // OpenBitFun: check interest without holding a `tid_to_socket`
+                    // write guard across logging or `drop(socket_map_guard)` (which
+                    // locks `sockets`), avoiding AB-BA deadlocks with `Debug` / logging.
+                    if tid_to_socket.contains_key(&tid) {
                         tracing::info!(?addr, ?tid, "got hole punching packet with interest tid");
                         // Stop receiving and remove the candidate before handing it off.
                         // The consumer may immediately reuse the socket or rebind its port.
                         drop(socket_map_guard);
                         tracing::debug!(?local_addr, "udp socket recv loop end");
-                        punched.push(PunchedUdpSocket {
-                            socket,
-                            tid,
-                            remote_addr: addr,
-                        });
+                        if let Some(mut punched) = tid_to_socket.get_mut(&tid) {
+                            punched.push(PunchedUdpSocket {
+                                socket,
+                                tid,
+                                remote_addr: addr,
+                            });
+                        }
                         return;
                     }
                 }
@@ -124,7 +129,9 @@ where
         Ok(())
     }
 
-    #[instrument(err)]
+    // OpenBitFun: skip(self) avoids formatting `UdpSocketArray` (which locks
+    // `sockets` and `tid_to_socket` DashMap shards) inside tracing/log spans.
+    #[instrument(skip(self), err)]
     pub async fn start(&self) -> anyhow::Result<()> {
         tracing::info!("starting udp socket array");
 
@@ -142,7 +149,8 @@ where
         Ok(())
     }
 
-    #[instrument(err)]
+    // OpenBitFun: skip(self) avoids locking DashMap shards during span logging.
+    #[instrument(skip(self), err)]
     pub async fn send_with_all(&self, data: &[u8], addr: SocketAddr) -> anyhow::Result<()> {
         tracing::info!(?addr, "sending hole punching packet");
 
@@ -161,7 +169,8 @@ where
         Ok(())
     }
 
-    #[instrument(ret(level = Level::DEBUG))]
+    // OpenBitFun: skip(self) avoids locking DashMap shards during span logging.
+    #[instrument(skip(self), ret(level = Level::DEBUG))]
     pub fn try_fetch_punched_socket(&self, tid: u32) -> Option<PunchedUdpSocket<R::Socket>> {
         tracing::debug!(?tid, "try fetch punched socket");
         self.tid_to_socket.get_mut(&tid)?.value_mut().pop()
@@ -393,6 +402,163 @@ mod tests {
                 UdpBindOptions::hole_punch_candidate()
                     .with_context(context.with_ip_version(IpVersion::V4)),
             ]
+        );
+    }
+
+    #[test]
+    fn recv_logging_releases_tid_lock_and_instrument_spans_skip_self() {
+        use std::sync::atomic::{AtomicBool, AtomicU64};
+
+        use dashmap::try_result::TryResult;
+        use tracing::{
+            Event, Metadata, Subscriber,
+            field::{Field, Visit},
+            span::{Attributes, Id, Record},
+        };
+
+        struct LockCheckingSubscriber {
+            next_id: AtomicU64,
+            tid_to_socket: Arc<DashMap<u32, Vec<PunchedUdpSocket<MockSocket>>>>,
+            tid: u32,
+            saw_interest_event: Arc<AtomicBool>,
+            locked_during_event: Arc<AtomicBool>,
+            saw_self_field: Arc<AtomicBool>,
+        }
+
+        struct MessageMatcher<'a> {
+            needle: &'a str,
+            matched: bool,
+        }
+
+        const SOCKET_ARRAY_TARGET: &str =
+            "easytier_core::connectivity::hole_punch::udp::socket_array";
+
+        impl Visit for MessageMatcher<'_> {
+            fn record_debug(&mut self, field: &Field, value: &dyn Debug) {
+                if field.name() == "message" && format!("{value:?}").contains(self.needle) {
+                    self.matched = true;
+                }
+            }
+
+            fn record_str(&mut self, field: &Field, value: &str) {
+                if field.name() == "message" && value.contains(self.needle) {
+                    self.matched = true;
+                }
+            }
+        }
+
+        impl Subscriber for LockCheckingSubscriber {
+            fn enabled(&self, _metadata: &Metadata<'_>) -> bool {
+                true
+            }
+
+            fn new_span(&self, span: &Attributes<'_>) -> Id {
+                if span.metadata().target() == SOCKET_ARRAY_TARGET
+                    && span.metadata().fields().field("self").is_some()
+                {
+                    self.saw_self_field.store(true, Ordering::SeqCst);
+                }
+                Id::from_u64(self.next_id.fetch_add(1, Ordering::Relaxed))
+            }
+
+            fn record(&self, _span: &Id, _values: &Record<'_>) {}
+
+            fn record_follows_from(&self, _span: &Id, _follows: &Id) {}
+
+            fn event(&self, event: &Event<'_>) {
+                if event.metadata().target() != SOCKET_ARRAY_TARGET {
+                    return;
+                }
+                if matches!(self.tid_to_socket.try_get(&self.tid), TryResult::Locked) {
+                    self.locked_during_event.store(true, Ordering::SeqCst);
+                }
+                let mut matcher = MessageMatcher {
+                    needle: "got hole punching packet with interest tid",
+                    matched: false,
+                };
+                event.record(&mut matcher);
+                if matcher.matched {
+                    self.saw_interest_event.store(true, Ordering::SeqCst);
+                }
+            }
+
+            fn enter(&self, _span: &Id) {}
+
+            fn exit(&self, _span: &Id) {}
+        }
+
+        let tid = 42;
+        let saw_interest_event = Arc::new(AtomicBool::new(false));
+        let locked_during_event = Arc::new(AtomicBool::new(false));
+        let saw_self_field = Arc::new(AtomicBool::new(false));
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let array =
+            runtime.block_on(async { UdpSocketArray::new(1, Arc::new(MockFactory::new())) });
+
+        let subscriber = LockCheckingSubscriber {
+            next_id: AtomicU64::new(1),
+            tid_to_socket: array.tid_to_socket.clone(),
+            tid,
+            saw_interest_event: saw_interest_event.clone(),
+            locked_during_event: locked_during_event.clone(),
+            saw_self_field: saw_self_field.clone(),
+        };
+
+        // Keep a second dispatch alive so tracing-core's `has_just_one`
+        // fast-path stays off; otherwise a parallel test thread with
+        // `NoSubscriber` registering the static callsite first would cache
+        // `Interest::never()` globally.
+        let _multi_dispatch_guard =
+            tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default());
+        let dispatch = tracing::Dispatch::new(subscriber);
+        tracing::dispatcher::with_default(&dispatch, || {
+            tracing::callsite::rebuild_interest_cache();
+            runtime.block_on(async {
+                array.start().await.unwrap();
+                array.add_interest_tid(tid);
+
+                let remote_addr = SocketAddr::from(([10, 0, 0, 1], 1234));
+                let packet = new_hole_punch_packet(tid, HOLE_PUNCH_PACKET_BODY_LEN)
+                    .into_bytes()
+                    .to_vec();
+                let socket = Arc::new(MockSocket::new(
+                    SocketAddr::from(([127, 0, 0, 1], 20002)),
+                    vec![(packet.clone(), remote_addr)],
+                ));
+
+                array.add_new_socket(socket.clone()).await.unwrap();
+                array.send_with_all(&packet, remote_addr).await.unwrap();
+
+                let mut fetched = None;
+                for _ in 0..20 {
+                    if let Some(punched) = array.try_fetch_punched_socket(tid) {
+                        fetched = Some(punched);
+                        break;
+                    }
+                    tokio::task::yield_now().await;
+                }
+
+                let punched = fetched.expect("punched socket should be fetched");
+                assert!(Arc::ptr_eq(&punched.socket, &socket));
+                assert!(!array.sockets.contains_key(&socket.local_addr));
+            });
+        });
+
+        assert!(
+            saw_interest_event.load(Ordering::SeqCst),
+            "expected interest-tid recv log event to be observed"
+        );
+        assert!(
+            !locked_during_event.load(Ordering::SeqCst),
+            "tid_to_socket shard write lock must not be held while emitting logs"
+        );
+        assert!(
+            !saw_self_field.load(Ordering::SeqCst),
+            "UdpSocketArray #[instrument] spans must skip(self) to avoid DashMap locking in Debug"
         );
     }
 }

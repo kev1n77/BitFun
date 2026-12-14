@@ -5,7 +5,7 @@
 
 import { expect, test } from "nsh/test";
 import type { ScrollEvent, WheelEvent } from "nsh";
-import { createTranscriptScrollController, type ScrollContainerTarget } from "../src/transcriptScroll";
+import { canAnimateTranscriptScroll, createTranscriptScrollController, type ScrollContainerTarget } from "../src/transcriptScroll";
 import { buildTranscriptBlockProjection, TRANSCRIPT_TURN_GAP, type TurnRow } from "../src/transcript/projection";
 
 function scrollEvent(y: number, contentHeight: number, viewportHeight = 600): ScrollEvent {
@@ -163,6 +163,26 @@ test("viewport growth and content shrinkage never falsely detach auto-follow", (
   expect(h.ctrl.following()).toBe(true);
 });
 
+test("opening a Computer Use preview while a tool row shrinks keeps a following reader at the tail", () => {
+  const h = createHarness();
+  h.ctrl.handleScroll(scrollEvent(5432, 6110, 678));
+  // The row loses eight points and NSH anchors by that amount. The panel
+  // reduces the available height by 88 points in this same layout.
+  h.ctrl.handleScroll(scrollEvent(5424, 6102, 590));
+  expect(h.ctrl.following()).toBe(true);
+  h.flushFrame();
+  expect(h.calls).toEqual([{ kind: "end", animated: false }]);
+
+  h.ctrl.handleScroll(scrollEvent(5512, 6102, 590));
+  h.ctrl.handleWheel(wheelEvent(-40));
+  h.ctrl.handleScroll(scrollEvent(5472, 6102, 590));
+  h.calls.length = 0;
+  h.ctrl.handleScroll(scrollEvent(5464, 6094, 360));
+  h.flushFrame();
+  expect(h.ctrl.following()).toBe(false);
+  expect(h.calls).toEqual([]);
+});
+
 test("non-wheel upward scroll (keyboard / scrollbar jump / headless scroll) detaches even within 20px of bottom", () => {
   const h = createHarness();
   h.ctrl.handleScroll(scrollEvent(600, 1200, 600));
@@ -170,6 +190,20 @@ test("non-wheel upward scroll (keyboard / scrollbar jump / headless scroll) deta
 
   // Step up 10px to y=590 without an onWheel event.
   h.ctrl.handleScroll(scrollEvent(590, 1200, 600));
+  expect(h.ctrl.following()).toBe(false);
+});
+
+test("a preview resize can coincide with a new row and a negative anchor correction", () => {
+  const h = createHarness();
+  h.ctrl.handleScroll(scrollEvent(5432, 6110, 678));
+  h.ctrl.handleScroll(scrollEvent(5424, 6166, 590));
+  h.flushFrame();
+  expect(h.ctrl.following()).toBe(true);
+  expect(h.calls).toEqual([{ kind: "end", animated: false }]);
+
+  h.ctrl.handleScroll(scrollEvent(5576, 6166, 590));
+  h.ctrl.handleScrollDragStart({ offset: { x: 0, y: 5576 } });
+  h.ctrl.handleScroll(scrollEvent(5520, 6166, 360));
   expect(h.ctrl.following()).toBe(false);
 });
 
@@ -563,4 +597,39 @@ test("jumpToEnd settles to true bottom when virtualized cells expand contentHeig
   h.flushFrame();
   expect(h.calls).toEqual([{ kind: "end", animated: false }]);
   expect(h.ctrl.following()).toBe(true);
+});
+
+test("Latest animates a nearby reply and skips a long flight through unmounted history", () => {
+  expect(canAnimateTranscriptScroll(360, 600)).toBe(true);
+  expect(canAnimateTranscriptScroll(360, 280)).toBe(false);
+  expect(canAnimateTranscriptScroll(6400, 600)).toBe(false);
+  expect(canAnimateTranscriptScroll(360, 0)).toBe(false);
+
+  const h = createHarness();
+  h.ctrl.handleWheel(wheelEvent(-6400));
+  h.ctrl.handleScroll(scrollEvent(5600, 12600, 600));
+  h.ctrl.jumpToEnd({ animated: true });
+  expect(h.calls[0]).toEqual({ kind: "end", animated: false });
+  expect(h.ctrl.following()).toBe(true);
+
+  // Real wheel input always wins, including the pending first frame after a long jump.
+  h.ctrl.handleWheel(wheelEvent(-10));
+  h.calls.length = 0;
+  h.flushFrame();
+  expect(h.ctrl.following()).toBe(false);
+  expect(h.calls.length).toBe(0);
+  h.ctrl.dispose();
+});
+
+test("revealing folded steps keeps nearby motion and skips movement over a whole viewport", () => {
+  const h = createHarness();
+  h.ctrl.handleScroll(scrollEvent(200, 2600, 600));
+  h.ctrl.revealPoints(120);
+  h.ctrl.revealPoints(600);
+  expect(h.calls).toEqual([
+    { kind: "offset", offset: 320, animated: true },
+    { kind: "offset", offset: 800, animated: false },
+  ]);
+  expect(h.ctrl.following()).toBe(false);
+  h.ctrl.dispose();
 });

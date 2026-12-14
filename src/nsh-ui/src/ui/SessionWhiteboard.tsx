@@ -32,6 +32,7 @@ import {
 import { componentAppearance, palette, resolvedScheme, space } from "../theme";
 import { readRendererAsset, resolveBrowserAsset } from "./documentRendererAssets";
 import { Icon } from "./icons";
+import { toolBarStyle } from "./workbenchLayout";
 import { pushToast } from "./overlays";
 import { BoardProposalPreview, readBoardPreview, type BoardPreview } from "./BoardProposalPreview";
 
@@ -262,6 +263,16 @@ function BoardPane(props: { owner: BoardOwner }) {
       return;
     }
     if (m?.channel !== "session-whiteboard") return;
+    if (m.type === "openLink" && typeof m.url === "string") {
+      try {
+        const url = new URL(m.url);
+        if (!["https:", "http:", "mailto:"].includes(url.protocol)) throw new Error(tr("board.operationFailed"));
+        await openUrl(url.href);
+      } catch (cause) {
+        error(localizeHostError(cause));
+      }
+      return;
+    }
     if (m.type === "ready")
       send("init", {
         scene: doc.scene,
@@ -398,9 +409,9 @@ function BoardPane(props: { owner: BoardOwner }) {
     <View testID="session-whiteboard-pane" style={{ flex: 1, minWidth: 0, minHeight: 0 }}>
       <View role="toolbar" accessibilityLabel={tr("tools.whiteboard")}
         testID={"whiteboard-actions-" + props.owner.sessionId}
-        style={{ paddingHorizontal: space.sm, paddingVertical: space.hair }}
+        style={toolBarStyle()}
       >
-        <ToolbarGroup style={{ flexWrap: "wrap" }}>
+        <ToolbarGroup style={{ flex: 1, flexWrap: "wrap" }}>
           <If when={preview()} else={<>
             <Button
               size="sm"

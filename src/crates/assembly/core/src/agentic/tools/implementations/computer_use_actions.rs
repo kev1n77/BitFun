@@ -20,7 +20,7 @@ use super::control_hub::{coded_tool_error, err_response, ControlHubError, ErrorC
 
 /// Opening a URL gives no observation; page tools are preferred, while native
 /// browser chrome and dialogs remain available through desktop control.
-const OPEN_URL_ROUTING_NOTE: &str = "The page opened in the user's default browser; this result gives no observation. Prefer ControlHub domain=\"browser\" for page content (browser.navigate with observe=\"snapshot\"). For native browser chrome or dialogs, use ComputerUse with the intended application and a fresh observation.";
+const OPEN_URL_ROUTING_NOTE: &str = r#"The URL opened in the default browser. This gives no observation. If ControlHub domain="browser" is available and the user has authorized that browser, select the existing tab with browser.connect using a unique target_url or target_title, then snapshot. Use browser.navigate with observe="snapshot" only for a new navigation. Use ComputerUse for native browser chrome or dialogs after observing the intended window. Respect browser permission denial and disconnect."#;
 
 /// Routing note attached to successful `system.open_file` results. The file
 /// opens in an external application window the agent cannot see from this
@@ -50,7 +50,7 @@ fn clipboard_output_limit(params: &Value) -> OpenBitFunResult<usize> {
     }
 }
 
-const APP_BATCH_SHAPE: &str = r#"{"action":"app_batch","app":{"pid":123},"steps":[{"action":"app_type_text","text":"query"},{"action":"app_key_chord","keys":["return"]}]}"#;
+const APP_BATCH_SHAPE: &str = r#"{"action":"app_batch","app":{"pid":123},"steps":[{"action":"app_type_text","text":"query"},{"action":"app_click","target":{"kind":"node_idx","idx":7}}]}"#;
 
 /// Top-level keys the dispatcher still reads as compatibility aliases even
 /// though the published schema no longer lists them.
@@ -380,9 +380,8 @@ impl ComputerUseActions {
             | "interactive_scroll"
             | "build_visual_mark_view"
             | "visual_click" => {
-                let text_only = !context.primary_model_supports_image_understanding();
                 return self
-                    .handle_desktop_ax(host, action, params, text_only, Some(context))
+                    .handle_desktop_ax(host, action, params, Some(context))
                     .await;
             }
             "focus_display" => {
@@ -459,7 +458,6 @@ impl ComputerUseActions {
         host: &ComputerUseHostRef,
         action: &str,
         params: &Value,
-        text_only: bool,
         context: Option<&ToolUseContext>,
     ) -> OpenBitFunResult<Vec<ToolResult>> {
         // ── Helpers ─────────────────────────────────────────────────
@@ -932,6 +930,8 @@ impl ComputerUseActions {
             result_with_optional_screenshot(data, summary, shot_opt)
         }
 
+        let text_only =
+            context.is_some_and(|ctx| ctx.image_observation_unavailable_reason().is_some());
         // These actions only make sense with a marked-up screenshot the model
         // can look at; text-only models are steered to the AX/OCR text paths.
         if text_only
@@ -1063,22 +1063,13 @@ impl ComputerUseActions {
                 if text_only {
                     return Err(coded_tool_error(
                         ErrorCode::NotAvailable,
-                        "zoom returns an image and requires a vision-capable primary model; read tree_text from get_app_state instead",
+                        "zoom requires a vision-capable primary model with an API format that carries images in tool results. Read tree_text from get_app_state or use describe_screen for OCR.",
                     ));
                 }
                 if params.get("include_image").and_then(Value::as_bool) == Some(false) {
                     return Err(coded_tool_error(
                         ErrorCode::InvalidParams,
                         "zoom returns an image; omit include_image or set it to true",
-                    ));
-                }
-                if context.is_some_and(|context| {
-                    let facts = context.primary_model_facts();
-                    !facts.api_format.is_empty() && !facts.multimodal_tool_output_supported()
-                }) {
-                    return Err(coded_tool_error(
-                        ErrorCode::NotAvailable,
-                        "zoom images need a model API format that carries images in tool results (Anthropic, OpenAI Chat/Responses or Gemini); read tree_text from get_app_state instead",
                     ));
                 }
                 if !host
@@ -1250,6 +1241,22 @@ impl ComputerUseActions {
                     super::computer_use_program::validate_step(step)
                         .map_err(|e| coded_tool_error(ErrorCode::InvalidParams, e))?;
                 }
+                // A later unsupported chord must not leave earlier fields
+                // modified. This is an explicit host capability, never inferred
+                // from the controller OS or the absence of another capability.
+                let caps = host.control_snapshot().capabilities;
+                if caps
+                    .iter()
+                    .any(|cap| cap == "foreground-only-key-chords-v1")
+                {
+                    if let Some(index) = steps.iter().position(|step| matches!(
+                        step, crate::agentic::tools::computer_use_host::AppInputAction::KeyChord { .. }
+                    )) {
+                        return Err(OpenBitFunError::tool(format!(
+                            "[FOREGROUND_REQUIRED] steps[{index}] requests app_key_chord, which this host cannot direct to an app. No step was executed. Use an observed button or, if foreground control is allowed, activate the target and use global key_chord separately."
+                        )));
+                    }
+                }
                 let result = super::computer_use_program::execute(
                     host.as_ref(),
                     app,
@@ -1306,9 +1313,16 @@ impl ComputerUseActions {
                     .get("poll_ms")
                     .and_then(|v| v.as_u64())
                     .unwrap_or(150) as u32;
-                let after = host
+                let include_image = !text_only && include_app_state_image(params)?;
+                let mut after = host
                     .app_wait_for(app.clone(), predicate.clone(), timeout_ms, poll_ms)
                     .await?;
+                // Wait providers return a matching AX snapshot with optional pixels.
+                // Strip both the attachment and its targeting metadata when the
+                // next model request cannot carry them or the caller opted out.
+                if !include_image {
+                    after.screenshot = None;
+                }
                 let data = json!({
                     "target_app": app,
                     "background_input": bg,
@@ -1982,7 +1996,7 @@ mod tests {
                 });
                 let host: h::ComputerUseHostRef = recorded.clone();
                 let result = ComputerUseActions::new().handle_desktop_ax(&host, action,
-                    &json!({"app":{"pid":73},"target":{"node_idx":17},"focus":{"node_idx":17},"text":"fixture text","keys":["return"],"dy":80}), true, None).await.unwrap();
+                    &json!({"app":{"pid":73},"target":{"node_idx":17},"focus":{"node_idx":17},"text":"fixture text","keys":["return"],"dy":80}), None).await.unwrap();
                 let data = result[0].content();
                 assert_eq!(data["action_status"], "failed");
                 assert_eq!(data["input_may_have_been_submitted"], true);
@@ -2037,7 +2051,7 @@ mod tests {
                 // Repeated identical AX digests are legitimate for custom-rendered apps.
                 for _ in 0..3 {
                     let result = dispatcher
-                        .handle_desktop_ax(&host, action, &params, true, None)
+                        .handle_desktop_ax(&host, action, &params, None)
                         .await
                         .unwrap();
                     let data = result[0].content();
@@ -2079,7 +2093,7 @@ mod tests {
         ] {
             assert!(
                 ComputerUseActions::new()
-                    .handle_desktop_ax(&host, action, &params, true, None)
+                    .handle_desktop_ax(&host, action, &params, None)
                     .await
                     .is_err(),
                 "{action}"
@@ -2103,6 +2117,9 @@ mod tests {
         assert!(OPEN_URL_ROUTING_NOTE.contains("ComputerUse"));
         assert!(OPEN_URL_ROUTING_NOTE.contains("ControlHub domain=\"browser\""));
         assert!(OPEN_URL_ROUTING_NOTE.contains("browser.connect"));
+        assert!(OPEN_URL_ROUTING_NOTE.contains("existing tab"));
+        assert!(OPEN_URL_ROUTING_NOTE.contains("user has authorized"));
+        assert!(OPEN_URL_ROUTING_NOTE.contains("browser.navigate"));
         assert!(OPEN_URL_ROUTING_NOTE.contains("snapshot"));
     }
 

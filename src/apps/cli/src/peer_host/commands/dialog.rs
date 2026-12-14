@@ -929,11 +929,36 @@ pub(crate) async fn submit_user_message(
         .map(|value| value.as_str().ok_or("Invalid external history turn ID"))
         .transpose()?;
     let explicit_agent_type = optional_string(request, "agentType");
+    let mut recovered_workspace = None;
     let resolved_acp_client_id = if continue_from_turn_id.is_none() {
         let mut candidate_agent = explicit_agent_type
             .clone()
             .or_else(|| state.compatibility.session_agent_type(&session_id));
-        if candidate_agent.is_none() && (workspace_id.is_some() || workspace_path.is_some()) {
+        // A tab can outlive its workspace row. Also, the native coordinator
+        // can still remember the first ACP agent after a successful handoff.
+        let may_be_acp = candidate_agent
+            .as_deref()
+            .is_none_or(openbitfun_core::agentic::session_policy::is_acp_mode_id);
+        if workspace_id.is_none() && workspace_path.is_none() && may_be_acp {
+            let coordinator = openbitfun_core::agentic::coordination::get_global_coordinator()
+                .ok_or("Conversation coordinator is unavailable")?;
+            let sessions = coordinator.get_session_manager();
+            if let Some(binding) = sessions
+                .resolve_session_workspace_binding(&session_id)
+                .await
+            {
+                if explicit_agent_type.is_none() {
+                    if let Some(record) = sessions
+                        .load_session_metadata(&binding.session_storage_dir(), &session_id)
+                        .await
+                        .map_err(|error| error.to_string())?
+                    {
+                        candidate_agent = Some(record.agent_type);
+                    }
+                }
+                recovered_workspace = binding.workspace_id.filter(|id| !id.trim().is_empty());
+            }
+        } else if explicit_agent_type.is_none() && may_be_acp {
             if let Ok(storage_path) =
                 super::session::resolved_session_storage_path(state, request).await
             {
@@ -954,7 +979,25 @@ pub(crate) async fn submit_user_message(
         None
     };
 
+    if resolved_acp_client_id.is_none()
+        && request
+            .get("userMessageMetadata")
+            .and_then(|metadata| metadata.get("acpHandoff"))
+            .is_some()
+    {
+        return Err(
+            "An ACP handoff requires an external agent in the current conversation.".into(),
+        );
+    }
+
     if let Some(client_id) = resolved_acp_client_id {
+        let workspace_id = workspace_id.or(recovered_workspace);
+        if workspace_id.is_none() && workspace_path.is_none() {
+            return Err(
+                "Cannot resolve the workspace for this ACP conversation. Reopen it before sending."
+                    .into(),
+            );
+        }
         let text = request
             .get("text")
             .and_then(Value::as_str)
@@ -1084,11 +1127,13 @@ pub(crate) async fn submit_user_message(
         UserMessageSubmitOutcome::Steered {
             turn_id,
             steering_id,
+            queue_item_id,
             ..
         } => json!({
             "outcome": "steered",
             "turnId": turn_id,
             "steeringId": steering_id,
+            "queueItemId": queue_item_id,
         }),
         UserMessageSubmitOutcome::Queued { turn_id, .. } => json!({
             "outcome": "queued",

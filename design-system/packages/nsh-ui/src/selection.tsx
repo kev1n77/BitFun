@@ -174,7 +174,10 @@ export function SearchResultRow(props: {
     textOverflow: "ellipsis" }}>{props.label}</Text>;
   return <View ref={node => props.viewRef?.(node)} role="option" testID={props.testID} accessibilityLabel={props.label}
     accessibilityDescription={props.description} accessibilityState={{ selected: props.selected }}
-    onPress={props.onPress} onMouseEnter={props.onHover} hoverStyle={{ backgroundColor: selection() }} focusVisibleStyle={focusPaint()}
+    // Revealing a keyboard selection can scroll a different row under a stationary
+    // pointer. Controlled rows follow actual pointer motion and paint one selection.
+    onPress={props.onPress} onMouseMove={props.onHover}
+    hoverStyle={props.onHover ? undefined : { backgroundColor: selection() }} focusVisibleStyle={focusPaint()}
     style={{ flexDirection: "row", alignItems: stacked() ? "flex-start" : "center", gap: space(3),
       minWidth: 0, minHeight: sizeToken("control.height.md"), paddingHorizontal: space(3), paddingVertical: space(2),
       borderRadius: sizeToken("radius.md"), borderCurve: "continuous", backgroundColor: props.selected ? selection() : "transparent",

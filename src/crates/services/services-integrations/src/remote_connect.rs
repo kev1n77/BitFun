@@ -2552,6 +2552,7 @@ pub struct RemoteChatHistoryTurn {
     pub background_delivery: Option<openbitfun_core_types::background_delivery::BackgroundDelivery>,
     pub turn_id: String,
     pub turn_index: usize,
+    pub agent_type: Option<String>,
     /// `user_dialog` (the default) or `manual_compaction`.
     pub kind: Option<String>,
     pub user_message_id: String,

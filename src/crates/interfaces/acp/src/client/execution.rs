@@ -43,7 +43,7 @@ struct SubmissionReceipt {
     original_input_hash: [u8; 32],
 }
 
-fn hash_receipt_text(value: &str) -> [u8; 32] {
+pub(super) fn hash_receipt_text(value: &str) -> [u8; 32] {
     const K: [u32; 64] = [
         0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
         0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
@@ -264,7 +264,10 @@ impl AcpExecutions {
                 .clone()
                 .unwrap_or_else(|| json!({}));
             if let Some(object) = fields.as_object_mut() {
+                // Only ACP's persisted transcript needs the expanded wire text.
+                object.remove(super::transcript::PROMPT_TEXT_KEY);
                 object.insert("acpRuntimeOwnsHistory".into(), true.into());
+                object.insert("acpClientId".into(), client.into());
             }
             fields
         });
@@ -289,6 +292,7 @@ impl AcpExecutions {
             .expect("start has a frontend projection")
             .payload;
         projected["turnIndex"] = serde_json::json!(turn_index);
+        projected["agentType"] = format!("acp:{client}").into();
         attach_cursor(&mut projected, cursor);
         Ok(Some(projected))
     }
@@ -296,6 +300,7 @@ impl AcpExecutions {
     pub(super) fn cancel(
         &self,
         session: &str,
+        client: &str,
         expected_turn: Option<&str>,
         send: impl FnOnce() -> Result<(), String>,
     ) -> Result<(), String> {
@@ -306,6 +311,9 @@ impl AcpExecutions {
             }
             if !execution.running {
                 return Ok(());
+            }
+            if execution.receipts[&execution.turn_id].client != client {
+                return Err("ACP cancellation belongs to a different agent".into());
             }
             send()?;
             // Notification acceptance is not execution completion.
@@ -319,11 +327,17 @@ impl AcpExecutions {
     }
 
     /// An accepted turn can still be waiting for its agent or its saved session.
-    pub(super) fn cancel_pending(&self, session: &str, expected_turn: Option<&str>) -> bool {
+    pub(super) fn cancel_pending(
+        &self,
+        session: &str,
+        client: Option<&str>,
+        expected_turn: Option<&str>,
+    ) -> bool {
         let mut state = self.0.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(execution) = state.sessions.get_mut(session) {
             if execution.running
                 && !execution.prompt_submitted
+                && client.is_none_or(|id| id == execution.receipts[&execution.turn_id].client)
                 && expected_turn.is_none_or(|id| id == execution.turn_id)
             {
                 execution.cancelling = true;
@@ -339,11 +353,26 @@ impl AcpExecutions {
         &self,
         session: &str,
         turn: &str,
+        client: &str,
     ) -> Option<tokio::sync::watch::Receiver<bool>> {
         let state = self.0.lock().unwrap_or_else(|e| e.into_inner());
         let execution = state.sessions.get(session)?;
-        (execution.turn_id == turn && execution.running && !execution.prompt_submitted)
+        (execution.turn_id == turn
+            && execution.running
+            && !execution.prompt_submitted
+            && execution.receipts[turn].client == client)
             .then(|| execution.pending_cancel.subscribe())
+    }
+
+    /// Like turn IDs, agent identity is fixed at admission, even while a view
+    /// previews the next agent's configuration.
+    pub(super) fn running_turn(&self, session: &str) -> Option<(String, String)> {
+        let state = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let execution = state.sessions.get(session).filter(|e| e.running)?;
+        Some((
+            execution.receipts[&execution.turn_id].client.clone(),
+            execution.turn_id.clone(),
+        ))
     }
 
     pub(super) fn is_cancelling(&self, session: &str) -> bool {
@@ -436,7 +465,7 @@ impl AcpExecutions {
         &self,
         session: &str,
         admitted: Option<&str>,
-        send: impl FnOnce(Option<String>) -> T,
+        send: impl FnOnce(Option<String>, Option<&str>) -> T,
     ) -> Option<T> {
         let mut state = self.0.lock().unwrap_or_else(|e| e.into_inner());
         let execution = state.sessions.get_mut(session).filter(|e| e.running);
@@ -457,9 +486,21 @@ impl AcpExecutions {
                 .transcript
                 .as_ref()
                 .map(|data| data.user_message.id.clone());
-            return Some(send(message_id));
+            // Only the execution host expands the selected excerpts. The
+            // controller sends the current input and a list of turn IDs.
+            let handoff = execution
+                .transcript
+                .as_ref()
+                .filter(|turn| {
+                    turn.user_message
+                        .metadata
+                        .as_ref()
+                        .is_some_and(|v| v.get("acpHandoff").is_some())
+                })
+                .map(super::transcript::prompt_text);
+            return Some(send(message_id, handoff));
         }
-        Some(send(None))
+        Some(send(None, None))
     }
 
     pub(super) fn completed_transcript(&self, session: &str) -> Option<(DialogTurnData, bool)> {
@@ -673,7 +714,12 @@ pub(in crate::client) mod tests {
         assert!(store
             .admit("s", "t", "client", "different", "different", None)
             .is_err());
-        store.cancel("s", Some("t"), || Ok(())).unwrap();
+        assert!(!store.cancel_pending("s", Some("other"), Some("t")));
+        assert!(store.pending_cancellation("s", "t", "other").is_none());
+        assert!(store
+            .cancel("s", "other", Some("t"), || panic!("wrong agent"))
+            .is_err());
+        store.cancel("s", "client", Some("t"), || Ok(())).unwrap();
         assert!(store.snapshot("s").unwrap().running);
         assert!(store
             .admit("s", "next", "client", "next", "next", None)
@@ -686,7 +732,7 @@ pub(in crate::client) mod tests {
             .is_some());
         let mut sent = false;
         assert!(store
-            .cancel("s", Some("t"), || {
+            .cancel("s", "client", Some("t"), || {
                 sent = true;
                 Ok(())
             })
@@ -702,9 +748,9 @@ pub(in crate::client) mod tests {
 
         // A delayed worker reaches the send boundary after another turn takes over.
         assert!(store
-            .submit_prompt("s", Some("t"), |_| panic!("retired prompt sent"))
+            .submit_prompt("s", Some("t"), |_, _| panic!("retired prompt sent"))
             .is_none());
-        assert!(store.submit_prompt("s", Some("next"), |_| ()).is_some());
+        assert!(store.submit_prompt("s", Some("next"), |_, _| ()).is_some());
 
         let mut failed = json!({
             "sessionId": "s", "turnId": "next", "error": "Stop was not confirmed",
@@ -721,7 +767,7 @@ pub(in crate::client) mod tests {
         assert_eq!(replay["error_detail"], failed["errorDetail"]);
         store.release("s");
         assert!(store
-            .submit_prompt("s", Some("next"), |_| panic!("released prompt sent"))
+            .submit_prompt("s", Some("next"), |_, _| panic!("released prompt sent"))
             .is_none());
     }
 

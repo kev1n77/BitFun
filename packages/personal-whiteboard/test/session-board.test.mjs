@@ -40,8 +40,8 @@ async function next(page,type) {
   await page.evaluate(type => window.receipts.splice(window.receipts.findIndex(r => r.type === type), 1), type);
   return receipt;
 }
-async function board(t, scene, {width = 840, height = 700, dark = false, libraryHost, fileExport = false, previewFormat} = {}) {
-  const page = await browser.newPage({viewport:{width,height}});
+async function board(t, scene, {width = 840, height = 700, deviceScaleFactor = 1, dark = false, libraryHost, fileExport = false, previewFormat} = {}) {
+  const page = await browser.newPage({viewport:{width,height},deviceScaleFactor});
   const errors = [];
   page.on('pageerror',err => errors.push(err.message));
   t.after(async () => { await page.close(); assert.deepEqual(errors,[]); });
@@ -493,6 +493,128 @@ async function sceneWorker(t) {
     return result;
   };
 }
+
+test('an external link on the drawing reaches the controller instead of being swallowed', async t => {
+  const run = await sceneWorker(t);
+  const made = await run('edit_scene_content', {add:[{
+    type:'rectangle', x:0, y:0, width:240, height:120, link:'https://example.org/paper',
+  }]}, {elements:[],files:{}});
+  const page = await board(t, JSON.stringify(made.scene));
+  // The 240x120 object is centred at (420,350); its external-link handle
+  // is painted just outside the upper-right corner, as in the reported bug.
+  await page.mouse.click(548,278);
+  assert.equal((await next(page, 'openLink')).url, 'https://example.org/paper');
+  assert.equal(page.url(), new URL(url).href);
+});
+
+test('handwritten labels fit on first paint when reopened or applied without entering text edit', async t => {
+  const run = await sceneWorker(t);
+  const labels = ['内置个人助理\nnative / 助理工作区 ID', '外部 Agent · ACP\npersonal / 配置 ID'];
+  const {scene} = await run('edit_scene_content', {add:[
+    ...labels.map((text, i) => ({type:'rectangle', x:200, y:140 + i*180, width:400, height:140,
+      label:{text,fontSize:28,fontFamily:5}})),
+    {type:'text', x:200, y:500, text:'Fixed width', width:380, autoResize:false},
+  ]}, {elements:[],files:{}});
+  // Older drawings saved the much narrower fallback metrics, with the same center.
+  const legacy = structuredClone(scene);
+  for (const el of legacy.elements.filter(el => el.containerId)) {
+    el.x += (el.width - 190) / 2;
+    el.width = 190;
+  }
+  const restored = await board(t, JSON.stringify(legacy), {deviceScaleFactor:2});
+  const widths = await restored.evaluate(labels => {
+    const ctx = document.createElement('canvas').getContext('2d');
+    ctx.font = '28px Excalifont, Xiaolai, Segoe UI Emoji';
+    if (!document.fonts.check(ctx.font, labels.join(''))) throw Error('Editor mounted before label fonts were ready');
+    return labels.map(text => Math.max(...text.split('\n').map(line => ctx.measureText(line).width)));
+  }, labels);
+  function check(elements) {
+    for (const [i,text] of labels.entries()) {
+      const label = elements.find(el => el.text === text);
+      const box = elements.find(el => el.id === label.containerId);
+      assert.ok(Math.abs(label.width - widths[i]) < 0.1, `${text} needs ${widths[i]}, got ${label.width}`);
+      assert.equal(label.x + label.width/2, box.x + box.width/2);
+      assert.equal(box.width,400);
+    }
+    assert.equal(elements.find(el => el.originalText === 'Fixed width').width,380);
+  }
+  await send(restored,'attach',{scope:'board'});
+  check(JSON.parse((await next(restored,'attachment')).scene).elements);
+  assert.equal(await restored.evaluate(() => window.receipts.some(r => r.type === 'change')),false);
+  const page = await board(t, null, {deviceScaleFactor:2});
+  await send(page,'applyProposal',{review:{id:'labels',revisions:[],proposal:{scenePatch:{
+    upsert:legacy.elements,fields:{},delete:[],order:legacy.elements.map(el => el.id),
+  }}}});
+  check(JSON.parse((await next(page,'applied')).scene).elements);
+  check(scene.elements);
+});
+
+test('generated text uses measured typography and remeasures a font-only edit', async t => {
+  const run = await sceneWorker(t);
+  const made = await run('edit_scene_content', {add:[{
+    type:'text', x:0, y:0, text:'研究图谱', fontSize:32, width:2200, height:80,
+  }]}, {elements:[],files:{}});
+  const title = made.scene.elements[0];
+  assert.equal(title.fontFamily, 2);
+  assert.equal(title.lineHeight, 1.25);
+  assert.equal(title.height, 40);
+  assert.ok(title.width < 200);
+  // Reproduce an old draft carrying a line height inferred from a previous box.
+  title.lineHeight = 80 / 24;
+  const resized = await run('edit_scene_content', {update:[{id:title.id,fontSize:40}]}, made.scene);
+  assert.equal(resized.scene.elements[0].lineHeight, 1.25);
+  assert.equal(resized.scene.elements[0].height, 50);
+  const spaced = await run('edit_scene_content', {update:[{id:title.id,lineHeight:1.5}]}, resized.scene);
+  assert.equal(spaced.scene.elements[0].height, 60);
+});
+
+test('layout feedback catches rendered text collisions and arrows through unrelated labels', async t => {
+  const run = await sceneWorker(t);
+  const made = await run('edit_scene_content', {add:[
+    {type:'text',x:0,y:0,text:'Title',fontSize:32},
+    {type:'text',x:0,y:20,text:'Subtitle',fontSize:18},
+    {type:'text',x:350,y:100,text:'Keep the arrow clear',fontSize:18},
+    {type:'arrow',x:300,y:110,points:[[0,0],[400,0]]},
+  ]}, {elements:[],files:{}});
+  assert.ok(made.data.layoutIssues.some(i => i.type === 'text_overlap'));
+  assert.ok(made.data.layoutIssues.some(i => i.type === 'arrow_text_overlap'));
+  assert.equal(made.data.layoutStatus, 'needs_revision');
+  // Existing scenes can have a small saved box but a much taller rendered line.
+  const legacy = made.scene.elements[0];
+  legacy.lineHeight = 3.3;
+  legacy.height = 20;
+  const checked = await run('check_scene_layout', {}, made.scene);
+  assert.ok(checked.data.layoutIssues.some(i => i.type === 'text_metrics' && i.elementIds.includes(legacy.id)));
+  assert.ok(checked.data.layoutIssues.some(i => i.type === 'text_overlap'));
+});
+
+test('generated bound arrows use facing ports, gaps and orthogonal routes', async t => {
+  const run = await sceneWorker(t);
+  const made = await run('edit_scene_content', {add:[
+    {type:'rectangle',tempId:'top',x:0,y:0,width:200,height:100},
+    {type:'rectangle',tempId:'bottom',x:40,y:240,width:200,height:100},
+    {type:'arrow',x:0,y:0,startBinding:{elementId:'top',gap:8},endBinding:{elementId:'bottom',gap:8}},
+  ]}, {elements:[],files:{}});
+  const arrow = made.scene.elements.find(e => e.type === 'arrow');
+  assert.equal(arrow.elbowed, true);
+  assert.deepEqual(arrow.startBinding.fixedPoint, [0.5,1]);
+  assert.deepEqual(arrow.endBinding.fixedPoint, [0.5,0]);
+  assert.equal(arrow.y, 108);
+  assert.equal(arrow.y + arrow.points.at(-1)[1], 232);
+  for (let i=1; i<arrow.points.length; i++) {
+    assert.ok(arrow.points[i][0] === arrow.points[i-1][0] || arrow.points[i][1] === arrow.points[i-1][1]);
+  }
+  const changed = await run('edit_scene_content', {update:[{
+    id:arrow.id,label:{text:'next'},startBinding:{elementId:arrow.startBinding.elementId,fixedPoint:[1,0.5]},
+  }]}, made.scene);
+  const elbow = changed.scene.elements.find(e => e.id === arrow.id);
+  const label = changed.scene.elements.find(e => e.containerId === arrow.id);
+  const cx = label.x + label.width / 2 - elbow.x, cy = label.y + label.height / 2 - elbow.y;
+  assert.ok(elbow.points.some((p, i) => i && (
+    p[0] === elbow.points[i-1][0] && Math.abs(cx-p[0]) < 0.01 ||
+    p[1] === elbow.points[i-1][1] && Math.abs(cy-p[1]) < 0.01
+  )), 'the connector label stays on a segment, not in the empty corner');
+});
 
 test('an existing chat drawing can be previewed and repeated application reports its presence without writing',async t=>{
   const run=await sceneWorker(t), page=await board(t,null);

@@ -860,8 +860,6 @@ export function NativeStackTrace(props: { stateKey: string; spec: Record<string,
                 paddingHorizontal: space.md,
                 paddingVertical: space.sm,
                 backgroundColor: palette().surfaceSubtle,
-                borderLeftWidth: 3,
-                borderLeftColor: palette().danger,
                 gap: 2,
               }}
             >

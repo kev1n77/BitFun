@@ -68,6 +68,8 @@ export interface InvokeCommandOptions {
    * a connection without the fleet layer.
    */
   target?: string | null;
+  /** A captured fleet route must never become a plain call after reconnect. */
+  requireFleet?: boolean;
 }
 
 type EventListener = (payload: unknown, meta: EventMeta) => void;
@@ -332,6 +334,8 @@ async function runCommand<T>(
       deviceContext: fleetDeviceContext,
     });
     if (route) return (await invokeOn(connection, route.command, route.args, false, action)) as T;
+  } else if (options?.requireFleet && options.target) {
+    throw new Error(`fleet_device_offline: ${options.target} (device_network_off)`);
   }
   return (await invokeOn(connection, action, args, positional, action)) as T;
 }
@@ -607,7 +611,7 @@ export const nativeWindow = signal<boolean>(false);
 export const windowMaximized = signal<boolean>(false);
 /** Widths the system's window controls take inside a hidden title bar; `null` when the shell does not say. */
 const titleBarInsets = signal<{ left: number; right: number } | null>(null);
-/** The system draws minimize / maximize / close (macOS always; a native NSH window everywhere). */
+/** The shell owns the caption controls, including when it deliberately hides them. */
 const systemWindowControls = signal<boolean>(false);
 
 /** Left inset in px required to keep top-bar chrome clear of macOS traffic lights. */
@@ -622,11 +626,7 @@ export const windowControlsRightInsetPx = computed<number>(() => {
   const right = titleBarInsets()?.right ?? 0;
   return !windowFullscreen() && right > 0 ? Math.ceil(right) : 0;
 });
-/**
- * Windows and Linux build the Tauri window with `decorations(false)`, so the page
- * draws minimize / maximize / close itself; macOS keeps its traffic lights, and
- * a native NSH window keeps the system's controls on every platform.
- */
+/** Draw fallback buttons only for hosts that delegate the caption to the page. */
 export const pageDrawsWindowControls = computed<boolean>(
   () => nativeWindow() && windowPlatform() !== "" && windowPlatform() !== "macos" && !systemWindowControls(),
 );
@@ -699,11 +699,6 @@ export function toggleWindowFullscreen(): Promise<void> {
 /** Whether the page (and so the window) has keyboard focus; `true` when unknown. */
 export function isWindowFocused(): Promise<boolean> {
   return shell.isFocused();
-}
-
-/** Reactive foreground fact supplied by the native window, when available. */
-export function updateWindowForeground(): boolean | undefined {
-  return shell.updateForeground?.();
 }
 
 /**

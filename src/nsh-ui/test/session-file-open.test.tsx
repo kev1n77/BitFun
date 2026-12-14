@@ -3,7 +3,7 @@ import { createBackend, fleetDeviceRow, fleetObpHost, fleetSessionRow, openSessi
 
 const DESKTOP = { width: 1440, height: 900, platform: "macos" as const };
 
-function withTranscriptText(backend: Backend, text: string): void {
+function withTranscriptText(backend: Backend, text: string, prompt = "Show outputs"): void {
   const invoke = backend.handlers["openbitfun.invoke"];
   backend.handlers["openbitfun.invoke"] = data => {
     const req = data as { action?: string };
@@ -23,7 +23,7 @@ function withTranscriptText(backend: Backend, text: string): void {
               settled: true,
               startTimeMs: 1763150000000,
               assistantTimestampMs: 1763150001000,
-              user: { id: "u-1", text: "Show outputs", timestampMs: 1763150000000 },
+              user: { id: "u-1", text: prompt, timestampMs: 1763150000000 },
               items: [{ kind: "text", id: "ans-links", roundIndex: 0, text }],
             },
           ],
@@ -35,7 +35,7 @@ function withTranscriptText(backend: Backend, text: string): void {
   };
 }
 
-test("session reply links route small code and small PDF inline, and route Office/large PDF/large log externally without preview_document", async () => {
+test("session reply links route small code and small PDF inline, and open Office externally and reveal large files without preview_document", async () => {
   const backend = createBackend({
     fileContent: {
       "/repo/src/main.rs": "fn main() {}\n",
@@ -160,18 +160,20 @@ test("session reply links route small code and small PDF inline, and route Offic
   await openSession(app, "NSH skeleton");
   await app.waitFor("q4.xlsx");
 
-  // Click Excel, oversized PDF, and oversized log: each opens externally without opening AuxPane or converting.
+  // Reveal oversized files without launching a viewer or loading the Files pane.
   await app.press("text:q4.xlsx");
   await app.waitFor("Opened q4.xlsx in the default app.");
 
   await app.press("text:huge-scan.pdf");
-  await app.waitFor("Opened huge-scan.pdf in the default app.");
+  await app.waitFor("huge-scan.pdf (18 MB) is too large to preview. Shown in the file manager.");
 
   await app.press("text:huge.log");
-  await app.waitFor("Opened huge.log in the default app.");
+  await app.waitFor("huge.log (25 MB) is too large to preview. Shown in the file manager.");
 
   expect(seen.filter(call => call.action === "open_file_in_external_app").map(call => call.request.path)).toEqual([
     "/repo/reports/q4.xlsx",
+  ]);
+  expect(backend.reveals).toEqual([
     "/repo/docs/huge-scan.pdf",
     "/repo/logs/huge.log",
   ]);
@@ -283,9 +285,10 @@ test("preference setting forwards inline_preview / external_app and surfaces saf
   await openSession(app, "NSH skeleton");
   await app.waitFor("huge.xlsx");
 
-  // Under inline_preview, oversized xlsx degrades to external open with explicit safety-limit notice.
+  // Even with inline preview preferred, an oversized spreadsheet is only revealed.
   await app.press("text:huge.xlsx");
-  await app.waitFor("huge.xlsx exceeds the inline preview safety limit; opened in the default app instead.");
+  await app.waitFor("huge.xlsx (8.0 MB) is too large to preview. Shown in the file manager.");
+  expect(backend.reveals).toEqual(["/repo/huge.xlsx"]);
 
   // When PDF inline viewer is unavailable on this client, small PDF degrades explicitly to external open.
   await app.press("text:small.pdf");
@@ -510,7 +513,103 @@ test("FilesScene skips read_file_content for oversized text files and offers Ope
     ),
   ).toBe(false);
 
+  await app.press("file-reveal-in-manager");
+  await app.waitUntil(() => backend.reveals.length === 1);
+  expect(backend.reveals).toEqual(["/repo/huge.log"]);
   await app.press("file-open-external");
   await app.waitFor("Opened huge.log in the default app.");
   expect(openedExternal).toEqual(["/repo/huge.log"]);
+});
+
+test("file menus distinguish the link from its resolved path and bypass the preview policy", async () => {
+  const backend = createBackend();
+  const invoke = backend.handlers["openbitfun.invoke"];
+  const opened: unknown[] = [];
+  backend.handlers["openbitfun.invoke"] = data => {
+    const { action, request } = data as { action: string; request: unknown };
+    if (action === "open_file_in_external_app") {
+      opened.push(request);
+      return { ok: true, value: null };
+    }
+    return invoke(data);
+  };
+  const link = "docs/My%20report.pdf#L8";
+  withTranscriptText(backend, `Output: [report](${link})`, 'Please read #file:"docs/My report.pdf"');
+  const app = await open("../App.tsx", { ...DESKTOP, host: { handlers: backend.handlers } });
+  await openSession(app, "NSH skeleton");
+  await app.waitFor("report");
+  await app.rightClick("text:report");
+  await app.chooseMenuItem("Copy Link");
+  expect(app.clipboard()).toBe(link);
+  await app.rightClick("text:report");
+  await app.chooseMenuItem("Copy path");
+  expect(app.clipboard()).toBe("/repo/docs/My report.pdf");
+  await app.rightClick("text:report");
+  await app.chooseMenuItem("Open in default app");
+  await app.waitFor("The system did not confirm whether it opened My report.pdf.");
+  expect(opened).toEqual([{ workspaceId: "workspace-1", path: "/repo/docs/My report.pdf" }]);
+  await app.rightClick("user-file-ref-My report.pdf");
+  await app.chooseMenuItem("Reveal in file manager");
+  await app.waitUntil(() => backend.reveals.length === 1);
+  expect(backend.reveals).toEqual(["/repo/docs/My report.pdf"]);
+  expect(backend.calls.some(c => c.action === "resolve_file_open_action")).toBe(false);
+});
+
+test("oversized embedded media follows the session policy without reading the video", async () => {
+  const backend = createBackend();
+  withTranscriptText(backend, '<video src="clips/demo%20video.mp4" controls></video>');
+  const invoke = backend.handlers["openbitfun.invoke"];
+  const size = 100 * 1024 * 1024;
+  backend.handlers["openbitfun.invoke"] = data => {
+    const { action } = data as { action: string };
+    if (action === "get_file_metadata") return { ok: true, value: { size } };
+    if (action === "resolve_file_open_action") {
+      return { ok: true, value: { action: "open_external", category: "media", reason: "exceeds_inline_safety_limit", sizeBytes: size } };
+    }
+    return invoke(data);
+  };
+  const app = await open("../App.tsx", { ...DESKTOP, host: { handlers: backend.handlers } });
+  await openSession(app, "NSH skeleton");
+  await app.press("doc-video-open");
+  await app.waitUntil(() => backend.reveals.length === 1);
+  expect(backend.reveals).toEqual(["/repo/clips/demo video.mp4"]);
+  expect(backend.actions()).not.toContain("read_file_content");
+});
+
+test("a file chip uses the same non-previewable handoff, and reveal failures stay visible", async () => {
+  const backend = createBackend();
+  withTranscriptText(backend, "Build: [failed reveal](dist/blocked.bin)", "Use #file:dist/build.bin");
+  const invoke = backend.handlers["openbitfun.invoke"];
+  backend.handlers["openbitfun.invoke"] = data => {
+    const { action, request } = data as { action: string; request?: { path?: string } };
+    if (action === "resolve_file_open_action") {
+      return { ok: true, value: { action: "open_external", reason: "format_not_previewable_inline", category: "binary" } };
+    }
+    if (action === "reveal_in_explorer" && request?.path === "/repo/dist/blocked.bin") {
+      return { ok: false, error: "Access denied" };
+    }
+    return invoke(data);
+  };
+  const app = await open("../App.tsx", { ...DESKTOP, host: { handlers: backend.handlers } });
+  await openSession(app, "NSH skeleton");
+  await app.press("user-file-ref-build.bin");
+  await app.waitFor("No preview for build.bin. Shown in the file manager.");
+  expect(backend.reveals).toEqual(["/repo/dist/build.bin"]);
+  await app.rightClick("text:failed reveal");
+  await app.chooseMenuItem("Open Link");
+  await app.waitFor("Could not show blocked.bin in the file manager. Permission denied. Check the permissions required for this operation.");
+  expect(app.shows("No preview for blocked.bin. Shown in the file manager.")).toBe(false);
+  expect(backend.calls.some(c => ["read_file_content", "preview_document", "open_file_in_external_app"].includes(c.action))).toBe(false);
+});
+
+test("session source links reveal the requested line, including on an already open tab", async () => {
+  const backend = createBackend({ fileContent: { "/repo/src/main.rs": "fn main() {\n  run();\n}\n" } });
+  withTranscriptText(backend, "Source: [body](src/main.rs#L2-L3) and [end](src/main.rs:3:1)");
+  const app = await open("../App.tsx", { ...DESKTOP, host: { handlers: backend.handlers } });
+  await openSession(app, "NSH skeleton");
+  await app.press("text:body");
+  await app.waitFor("Ln 2, Col 1");
+  await app.press("text:end");
+  await app.waitFor("Ln 3, Col 1");
+  expect(backend.calls.filter(c => c.action === "read_file_content")).toHaveLength(1);
 });

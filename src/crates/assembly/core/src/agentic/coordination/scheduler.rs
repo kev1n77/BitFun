@@ -502,6 +502,7 @@ impl DialogScheduler {
             round_injection_source,
         });
 
+        scheduler.session_manager.attach_scheduler(&scheduler);
         let scheduler_for_handler = Arc::downgrade(&scheduler);
         tokio::spawn(async move {
             Self::run_outcome_handler(scheduler_for_handler, outcome_rx).await;
@@ -925,6 +926,7 @@ impl DialogScheduler {
                 resolved_turn_id.clone(),
                 queued_turn,
                 false,
+                None,
             )
             .await;
         if result.is_err() {
@@ -1307,8 +1309,14 @@ impl DialogScheduler {
         reject_if_busy: bool,
     ) -> Result<DialogSubmitOutcome, SchedulerSubmitError> {
         let _operation_guard = self.lock_session_operation(&session_id).await;
-        self.submit_queued_turn_locked(session_id, resolved_turn_id, queued_turn, reject_if_busy)
-            .await
+        self.submit_queued_turn_locked(
+            session_id,
+            resolved_turn_id,
+            queued_turn,
+            reject_if_busy,
+            None,
+        )
+        .await
     }
 
     async fn submit_queued_turn_locked(
@@ -1317,6 +1325,7 @@ impl DialogScheduler {
         resolved_turn_id: String,
         mut queued_turn: QueuedTurn,
         reject_if_busy: bool,
+        steer_target: Option<&str>,
     ) -> Result<DialogSubmitOutcome, SchedulerSubmitError> {
         if !self
             .host_queue
@@ -1603,7 +1612,19 @@ impl DialogScheduler {
 
             DialogSubmitQueueAction::EnqueueForActiveTurn => {
                 let accepted_agent_type = queued_turn.agent_type.clone();
-                self.enqueue(&session_id, queued_turn.clone())?;
+                if let Some(target) = steer_target.filter(|target| {
+                    self.active_dialog_turn_id(&session_id).as_deref() == Some(*target)
+                }) {
+                    self.ensure_queue_capacity(&session_id)?;
+                    self.hold_for_steering(
+                        &session_id,
+                        &resolved_turn_id,
+                        target,
+                        queued_turn.clone(),
+                    )?;
+                } else {
+                    self.enqueue(&session_id, queued_turn.clone())?;
+                }
                 self.abandon_interrupted_turn_after_enqueue(
                     &session_id,
                     &resolved_turn_id,
@@ -1673,6 +1694,34 @@ impl DialogScheduler {
                 session_id, agent_type, error
             );
         }
+    }
+
+    /// Use the maintenance lock order without waiting or cancelling anything.
+    /// A create/restore may already hold another Session's locks.
+    pub(in crate::agentic) fn try_lock_idle_session(
+        &self,
+        session_id: &str,
+    ) -> Option<(KeyedAsyncLockGuard, KeyedAsyncLockGuard)> {
+        use futures::FutureExt;
+        let admission = self.host_queue_locks.lock(session_id).now_or_never()?;
+        let operation = self.lock_session_operation(session_id).now_or_never()?;
+        self.can_evict_session(session_id)
+            .then_some((admission, operation))
+    }
+
+    pub(in crate::agentic) fn can_evict_session(&self, session_id: &str) -> bool {
+        !self.is_session_busy_or_queued(session_id)
+            && !self.has_queued_host_message(session_id)
+            && self
+                .execution
+                .round_injection_buffer
+                .pending_count(session_id)
+                == 0
+            && self
+                .execution
+                .track_draining_children(session_id, vec![])
+                .is_empty()
+            && !self.coordinator.has_session_work(session_id)
     }
 
     /// Number of messages currently queued for a session.
@@ -2015,12 +2064,16 @@ impl DialogScheduler {
 
     // ── Private helpers ──────────────────────────────────────────────────────
 
-    fn enqueue(&self, session_id: &str, queued_turn: QueuedTurn) -> Result<(), String> {
-        // Called under the session operation lock: held user messages consume
-        // the same capacity as physical queue entries, including for old producers.
+    fn ensure_queue_capacity(&self, session_id: &str) -> Result<(), String> {
+        // Called under the session operation lock, after any competing producers.
         if self.queue_depth(session_id) >= self.execution.queues.max_depth() {
             return Err("Message queue is full".into());
         }
+        Ok(())
+    }
+
+    fn enqueue(&self, session_id: &str, queued_turn: QueuedTurn) -> Result<(), String> {
+        self.ensure_queue_capacity(session_id)?;
         let priority = queued_turn.policy.queue_priority;
         let new_len = match self
             .execution
@@ -3151,6 +3204,19 @@ impl DialogScheduler {
         request: AgentDialogTurnRequest,
         reject_if_busy: bool,
     ) -> PortResult<DialogSubmitOutcome> {
+        let session_id = request.session_id.clone();
+        let (turn_id, turn, reject_if_busy) =
+            self.prepare_agent_dialog_turn(request, reject_if_busy)?;
+        self.submit_queued_turn(session_id, turn_id, turn, reject_if_busy)
+            .await
+            .map_err(SchedulerSubmitError::into_port_error)
+    }
+
+    fn prepare_agent_dialog_turn(
+        &self,
+        request: AgentDialogTurnRequest,
+        reject_if_busy: bool,
+    ) -> PortResult<(String, QueuedTurn, bool)> {
         let (execution, reject_if_busy) = match &request.execution {
             AgentDialogTurnExecution::Standard => (QueuedTurnExecution::Standard, reject_if_busy),
             AgentDialogTurnExecution::FreshExternalSubagent {
@@ -3230,14 +3296,7 @@ impl DialogScheduler {
             execution,
         };
 
-        self.submit_queued_turn(
-            request.session_id,
-            resolved_turn_id,
-            queued_turn,
-            reject_if_busy,
-        )
-        .await
-        .map_err(SchedulerSubmitError::into_port_error)
+        Ok((resolved_turn_id, queued_turn, reject_if_busy))
     }
 }
 
@@ -3740,6 +3799,18 @@ mod tests {
         Arc<EventQueue>,
         tempfile::TempDir,
     ) {
+        test_scheduler_with_capacity(enable_persistence, 100)
+    }
+
+    fn test_scheduler_with_capacity(
+        enable_persistence: bool,
+        max_active_sessions: usize,
+    ) -> (
+        Arc<DialogScheduler>,
+        Arc<SessionManager>,
+        Arc<EventQueue>,
+        tempfile::TempDir,
+    ) {
         let root = tempfile::tempdir().expect("test root");
         let event_queue = Arc::new(EventQueue::new(EventQueueConfig::default()));
         let session_manager = Arc::new(SessionManager::new(
@@ -3751,7 +3822,7 @@ mod tests {
                 .expect("persistence manager"),
             ),
             SessionManagerConfig {
-                max_active_sessions: 100,
+                max_active_sessions,
                 session_idle_timeout: Duration::from_secs(3600),
                 auto_save_interval: Duration::from_secs(300),
                 enable_persistence,
@@ -4146,6 +4217,42 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn capacity_eviction_respects_scheduler_admission_and_pending_work() {
+        let (scheduler, manager, _, root) = test_scheduler_with_capacity(true, 1);
+        let config = SessionConfig {
+            workspace_path: Some(
+                fixture_workspace_dir(root.path().join("workspace"))
+                    .to_string_lossy()
+                    .into_owned(),
+            ),
+            ..Default::default()
+        };
+        let session = manager
+            .create_session("Parent".into(), "Standard".into(), config.clone())
+            .await
+            .unwrap();
+        let id = &session.session_id;
+        let create = || manager.create_session("Next".into(), "Standard".into(), config.clone());
+        let admission = scheduler.lock_session_operation(id).await;
+        assert!(create().await.is_err());
+        drop(admission);
+        scheduler
+            .enqueue(id, standard_queued_turn("queued"))
+            .unwrap();
+        assert!(create().await.is_err());
+        assert_eq!(scheduler.queue_depth(id), 1);
+        scheduler.dequeue_next(id).unwrap();
+        let lease = scheduler.coordinator.register_session_execution(id);
+        assert!(create().await.is_err());
+        drop(lease);
+        assert!(manager.get_session(id).is_some());
+        create()
+            .await
+            .expect("drained session should now be evictable");
+        assert!(manager.get_session(id).is_none());
+    }
+
     #[test]
     fn targeted_queue_removal_cancels_a_standard_turn_by_id() {
         let queues = DialogTurnQueue::default();
@@ -4277,6 +4384,8 @@ mod tests {
         scheduler
             .coordinator
             .register_background_subagent_task_for_test(1, parent_session_id, child_session_id);
+        assert!(!scheduler.can_evict_session(parent_session_id));
+        assert!(!scheduler.can_evict_session(child_session_id));
         let child_lease = scheduler
             .coordinator
             .register_session_execution(child_session_id);

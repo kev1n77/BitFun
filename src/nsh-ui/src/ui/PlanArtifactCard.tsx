@@ -1,5 +1,5 @@
 import { FloatingNotice } from "./overlays";
-import { cleanup, computed, effect, openUrl, signal, Text, untracked, View } from "nsh";
+import { cleanup, computed, effect, signal, Text, untracked, View } from "nsh";
 import { createWorkspaceDirectory } from "../api";
 import { invokeCommand } from "../bridge";
 import { LARGE_FILE_BYTES, loadRoot, openFile } from "../fileStore";
@@ -10,9 +10,10 @@ import { buildSavedPlan, currentPlanBuild, planBuildBlocked, readPlanText } from
 import { planBuildKey } from "../planBuildStore";
 import { readPlanDocument } from "../planDocument";
 import type { TranscriptPlanArtifact } from "../planToolArtifact";
-import { basenameOfPath, dirnameOfPath, isWindowsPath, joinWorkspacePath, resolveWorkspaceMarkdownLink } from "../shared/workspaceUtils";
+import { basenameOfPath, dirnameOfPath, isWindowsPath, joinWorkspacePath } from "../shared/workspaceUtils";
 import { openSessionFileLink } from "../fileOpenAction";
-import { activeWorkspaceKey, openInAuxPane } from "../state";
+import { activeWorkspaceKey, sessionIdOfKey } from "../state";
+import { handleSessionLink, sessionLinkMenu, showSessionFileMenu, type SessionLinkContext } from "./sessionFileLinks";
 import { designControlColors, palette, space, textStyle } from "../theme";
 import { Icon } from "./icons";
 import { MarkdownPreview } from "./markdownEditor";
@@ -76,7 +77,6 @@ export function PlanArtifactCard(props: {
   state: ToolRunState;
   pane: 0 | 1;
   owner: PlanArtifactOwner | null;
-  activate: (owner: PlanArtifactOwner) => boolean;
 }) {
   const expanded = signal(false);
   const refreshed = signal<{ key: string; plan: ReturnType<typeof parsedPlan> } | null>(null);
@@ -151,16 +151,25 @@ export function PlanArtifactCard(props: {
     refreshed.set({ key: identity, plan });
   });
 
-  function activate(): boolean {
+  function linkContext(): SessionLinkContext | null {
     const owner = props.owner;
-    if (owner && props.activate(owner)) return true;
-    notice.set(tr("plan.buildNeedsSession"));
-    return false;
+    if (!owner) return null;
+    return {
+      ...owner.workspace, pane: props.pane, sessionId: sessionIdOfKey(owner.sessionKey),
+      root: path() && !runtimeUri(path()) ? dirnameOfPath(path(), owner.remote) : owner.root,
+      isRemoteWorkspace: owner.remote,
+    };
+  }
+
+  function planTarget() {
+    const context = linkContext();
+    return context && path() && saved() ? { ...context, path: path() } : null;
   }
 
   function open(): void {
-    const filePath = path();
-    if (filePath && saved() && activate()) openInAuxPane("files", filePath);
+    const target = planTarget();
+    if (target) void openSessionFileLink(target);
+    else notice.set(tr("plan.buildNeedsSession"));
   }
 
   async function copy(): Promise<void> {
@@ -186,7 +195,8 @@ export function PlanArtifactCard(props: {
     borderColor: palette().border, backgroundColor: designControlColors()?.toolCardSurface ?? palette().panelRaised }}>
     <View style={{ ...inset, flexDirection: "row", alignItems: "center", gap: space.sm }}>
       <Icon name="file-text" size={metrics.iconSize} color={palette().textSecondary} />
-      <View role={saved() && path() ? "button" : undefined} onPress={saved() && path() ? open : undefined}
+      <View onContextMenu={event => showSessionFileMenu(event, planTarget())}
+        role={saved() && path() ? "button" : undefined} onPress={saved() && path() ? open : undefined}
         tooltip={resolveTooltip(saved() && path() ? tr("plan.view") : undefined)} focusVisibleStyle={focusRingStyle()}
         style={{ flex: 1, minWidth: 0, cursor: saved() && path() ? "pointer" : "default" }}>
         <Text role="header" style={textStyle("label")}>{title()}</Text>
@@ -200,20 +210,14 @@ export function PlanArtifactCard(props: {
     </View>
     <If when={plan().overview}>
       {value => <View style={inset}>
-        <MarkdownPreview markdown={value()} compact onLinkPress={event => {
-          const owner = props.owner;
-          const base = owner && path() && !runtimeUri(path()) ? dirnameOfPath(path(), owner.remote) : owner?.root ?? "";
-          const link = resolveWorkspaceMarkdownLink(event.url, base, owner?.remote);
-          if (link.kind === "external") void openUrl(link.target).catch(() => undefined);
-          if (link.kind === "workspace" && activate()) {
-            void openSessionFileLink({
-              path: link.target,
-              workspaceId: owner?.workspace.workspaceId,
-              deviceId: owner?.workspace.deviceId,
-              isRemoteWorkspace: owner?.remote,
-            });
-          }
-        }} />
+        <MarkdownPreview markdown={value()} compact mediaOwner={linkContext()}
+          onOpenWorkspacePath={path => {
+            const context = linkContext();
+            if (context) void openSessionFileLink({ ...context, path });
+          }}
+          contextMenu={sessionLinkMenu(linkContext())}
+          onContextMenuSelect={event => handleSessionLink(event, linkContext())}
+          onLinkPress={event => handleSessionLink(event, linkContext())} />
       </View>}
     </If>
     <If when={plan().todos.length > 0}>

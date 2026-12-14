@@ -3,7 +3,7 @@ import { effect, mount, signal, Text, View } from "nsh";
 import { installBackendConnection } from "../../src/bridge";
 import { closeGlobalSearch, openGlobalSearch, searchItems, searchOpen, searchQuery, type SearchItem } from "../../src/globalSearchStore";
 import { sessions, workspaces } from "../../src/state";
-import { palette, space } from "../../src/theme";
+import { compactLayout, layout, palette, space } from "../../src/theme";
 import { GlobalSearchPanel } from "../../src/ui/GlobalSearchPanel";
 import { Button } from "../../src/ui/primitives";
 
@@ -43,9 +43,17 @@ function Fixture() {
       setTimeout(() => requestStatus.set("Search request settled"), 0);
     }
   });
-  return <View style={{ flex: 1, padding: space.xl, backgroundColor: palette().canvas }}>
+  return <View style={{ flex: 1, padding: space.xl, backgroundColor: palette().canvas }}
+    onLayout={event => compactLayout.set(event.bounds.size.width <= layout.phoneMaxWidth)}>
     <Button label="Open search palette" onPress={() => openGlobalSearch(">")} />
     <Button label="Open content search" onPress={() => openGlobalSearch()} />
+    <Button label="Search many workspaces" onPress={() => {
+      workspaces.set([
+        ...Array.from({ length: 12 }, (_, index) => ({ id: "project-" + index, rootPath: "/project-" + index })),
+        { id: "guide", rootPath: "/guide", workspaceKind: "assistant" },
+      ]);
+      openGlobalSearch();
+    }} />
     <Text>{chosen()}</Text>
     <Text>{requestStatus()}</Text>
     <Text>{searchItems().map(item => item.label).join(", ")}</Text>

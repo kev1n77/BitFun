@@ -31,6 +31,18 @@ of the client OS. Docker workspace commands require a POSIX-compatible
 container shell; selecting a Windows container does not silently reinterpret
 paths or commands with Windows semantics.
 
+## Choosing a device
+
+The device whose menu you open owns the connection dialog, the SSH config
+file, and the Docker and WSL inventories. Inspecting a connection on another
+device keeps the foreground session open. Opening a folder selects its workspace.
+
+Local Docker and WSL profiles stay on their device. SSH and Docker-over-SSH
+profiles can sync across the account, with credentials kept on each device.
+The workspace picker uses the selected host's current inventory. A saved
+profile supplies a name and settings for a matching environment. If a local
+target is unavailable, you can still edit its profile and refresh discovery.
+
 ## Windows WSL
 
 Choose **This computer → WSL** in the work-location and environment controls. OpenBitFun discovers installed

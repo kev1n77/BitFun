@@ -37,8 +37,7 @@ pub(super) use pet::{
 };
 pub(crate) use update::start_automatic_updates;
 pub(super) use update::{
-    app_update_reminder, check_for_updates, download_update, get_pending_update,
-    install_pending_update,
+    check_for_updates, download_update, get_pending_update, install_pending_update,
 };
 
 /// Reads `args[key]` (Tauri's camelCase argument key) into `T`.

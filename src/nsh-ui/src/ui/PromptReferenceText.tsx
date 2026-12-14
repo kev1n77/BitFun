@@ -24,7 +24,7 @@ function promptReferenceIcon(kind: PromptReference["kind"]): IconName {
     case "model":
       return "cpu";
     case "acp":
-      return "bot";
+      return "agent";
     default:
       return "code";
   }
@@ -58,11 +58,11 @@ export function PromptReferenceCapsule(props: {
   return (
     <View
       accessibilityLabel={`${props.labelPrefix}-${props.reference.kind}-${props.reference.label}`}
-      tooltip={tooltip() ? <TooltipBubble text={tooltip()} /> : undefined}
+      tooltip={tooltip() ? <TooltipBubble shape="pill" text={tooltip()} /> : undefined}
       style={{
         flexDirection: "row", alignItems: "center", gap: space.xs,
-        maxWidth: 224, paddingHorizontal: space.chip, marginHorizontal: space.hair,
-        borderWidth: props.selected ? 1 : 0, borderRadius: radii.sm,
+        maxWidth: 224, paddingHorizontal: space.sm, marginHorizontal: space.hair,
+        borderWidth: props.selected ? 1 : 0, borderRadius: radii.pill,
         borderCurve: "continuous",
         borderColor: props.selected ? palette().accent : "transparent",
         backgroundColor: palette().panelHover, userSelect: "none",
@@ -72,7 +72,7 @@ export function PromptReferenceCapsule(props: {
         size={12} color={palette().textSecondary} />
       <Text style={{
         ...textStyle("caption", { color: palette().textSecondary }), minWidth: 0, flexShrink: 1,
-        fontWeight: "500", numberOfLines: 1, textOverflow: "ellipsis",
+        fontWeight: "400", numberOfLines: 1, textOverflow: "ellipsis",
       }}>
         {label()}
       </Text>

@@ -25,6 +25,7 @@ import type { TextViewImage } from "nsh/base";
 import { readFileContent } from "../api";
 import { BoundedLruCache } from "../boundedCache";
 import { invokeCommand } from "../bridge";
+import type { WorkspaceKey } from "../fleetTypes";
 import { mediaMimeOf, MEDIA_PREVIEW_LIMIT_BYTES } from "../mediaFormats";
 import { formatBytes } from "../format";
 import { tr } from "../i18n";
@@ -37,7 +38,7 @@ import {
   joinWorkspacePath,
   pathSepFor,
 } from "../shared/workspaceUtils";
-import { activeWorkspace, activeWorkspaceId, activeWorkspaceRoot, deviceContext, openInAuxPane } from "../state";
+import { activeWorkspace, activeWorkspaceKey, activeWorkspaceRoot, openInAuxPane } from "../state";
 import { layout, palette, radii, space, textStyle } from "../theme";
 import { Icon } from "./icons";
 import { openImageLightbox } from "./ImageLightbox";
@@ -96,21 +97,38 @@ function normalizeSegments(path: string, remote: boolean): string {
   return (leadingSep ? sep : "") + stack.join(sep);
 }
 
+interface MarkdownMediaOptions {
+  documentPath?: string;
+  workspaceRoot?: string;
+  isRemote?: boolean;
+  /** Session panes pin reads to their owner. Null means that owner is no longer available. */
+  owner?: (WorkspaceKey & { root: string; isRemoteWorkspace: boolean }) | null;
+}
+
+function mediaOwner(options: MarkdownMediaOptions): WorkspaceKey | null {
+  return options.owner === undefined ? activeWorkspaceKey() : options.owner;
+}
+
+function mediaIsRemote(options: MarkdownMediaOptions): boolean {
+  return options.owner?.isRemoteWorkspace ?? options.isRemote ?? isRemoteWorkspace(activeWorkspace());
+}
+
 /**
  * Resolves a Markdown image/video/audio `src` into direct, external HTTP(S), or
  * ordered workspace file path candidates (local or POSIX remote).
  */
 export function resolveMarkdownMediaTarget(
   rawSrc: string,
-  options: { documentPath?: string; workspaceRoot?: string; isRemote?: boolean } = {},
+  options: MarkdownMediaOptions = {},
 ): ResolvedMediaTarget {
   const trimmed = (rawSrc ?? "").trim();
   if (!trimmed) return { kind: "invalid" };
   if (/^(?:data:|asset:|blob:)/i.test(trimmed)) return { kind: "direct", src: trimmed };
   if (/^https?:\/\//i.test(trimmed)) return { kind: "external", src: trimmed };
 
-  const remote = options.isRemote ?? isRemoteWorkspace(activeWorkspace());
-  const root = options.workspaceRoot ?? activeWorkspaceRoot();
+  if (options.owner === null) return { kind: "invalid" };
+  const remote = mediaIsRemote(options);
+  const root = options.owner?.root ?? options.workspaceRoot ?? activeWorkspaceRoot();
 
   if (/^file:\/\//i.test(trimmed)) {
     const withoutQuery = trimmed.split(/[?#]/)[0] ?? trimmed;
@@ -466,8 +484,8 @@ function setMediaCacheEntry(key: string, entry: WorkspaceMediaEntry): void {
   });
 }
 
-function mediaCacheKey(workspaceId: string, candidatePaths: readonly string[]): string {
-  return `${deviceContext()}|${workspaceId}|${candidatePaths.join("\0")}`;
+function mediaCacheKey({ workspaceId, deviceId }: WorkspaceKey, candidatePaths: readonly string[]): string {
+  return `${deviceId}|${workspaceId}|${candidatePaths.join("\0")}`;
 }
 
 /** Clears cached workspace media (e.g. after a file reloads or changes on disk). */
@@ -493,12 +511,13 @@ export function invalidateMarkdownMediaCache(path?: string): void {
 }
 
 async function readWorkspaceMediaCandidate(
-  workspaceId: string,
+  { workspaceId, deviceId }: WorkspaceKey,
   path: string,
   kind: "image" | "video" | "audio",
 ): Promise<WorkspaceMediaEntry | null> {
+  const route = deviceId ? { target: deviceId } : undefined;
   try {
-    const meta = await invokeCommand<Record<string, unknown> | null>("get_file_metadata", { workspaceId, path });
+    const meta = await invokeCommand<Record<string, unknown> | null>("get_file_metadata", { workspaceId, path }, route);
     const size = Number(meta?.size ?? Number.NaN);
     if (Number.isFinite(size) && size > MEDIA_PREVIEW_LIMIT_BYTES) {
       return { status: "too_large", sizeBytes: size, resolvedPath: path };
@@ -507,7 +526,7 @@ async function readWorkspaceMediaCandidate(
     // Metadata check is best-effort; proceed to read_file_content.
   }
   try {
-    const encoded = await readFileContent(workspaceId, path, "base64");
+    const encoded = await readFileContent(workspaceId, path, "base64", route);
     if (!encoded) return null;
     const defaultMime = kind === "video" ? "video/mp4" : kind === "audio" ? "audio/mpeg" : "image/png";
     const mime = mediaMimeOf(path, defaultMime);
@@ -524,18 +543,18 @@ async function readWorkspaceMediaCandidate(
 }
 
 function ensureWorkspaceMediaLoaded(
-  workspaceId: string,
+  owner: WorkspaceKey,
   paths: readonly string[],
   kind: "image" | "video" | "audio",
 ): string {
-  const key = mediaCacheKey(workspaceId, paths);
-  if (!workspaceId || paths.length === 0) return key;
+  const key = mediaCacheKey(owner, paths);
+  if (!owner.workspaceId || paths.length === 0) return key;
   if (mediaPending.has(key) || key in untracked(() => mediaCache())) return key;
   mediaPending.add(key);
   void (async () => {
     try {
       for (const candidate of paths) {
-        const result = await readWorkspaceMediaCandidate(workspaceId, candidate, kind);
+        const result = await readWorkspaceMediaCandidate(owner, candidate, kind);
         if (result) {
           setMediaCacheEntry(key, result);
           return;
@@ -552,18 +571,23 @@ function ensureWorkspaceMediaLoaded(
 /** Reads and caches a workspace image as a `data:` URL (for lightbox opening from Markdown). */
 export async function loadWorkspaceImageDataUrl(
   rawSrc: string,
-  options: { documentPath?: string; workspaceRoot?: string; isRemote?: boolean } = {},
+  options: MarkdownMediaOptions = {},
 ): Promise<string | null> {
   const target = resolveMarkdownMediaTarget(rawSrc, options);
   if (target.kind === "direct" || target.kind === "external") return target.src;
   if (target.kind !== "workspace") return null;
-  const workspaceId = activeWorkspaceId();
-  if (!workspaceId) return null;
-  const key = mediaCacheKey(workspaceId, target.paths);
+  const owner = mediaOwner(options);
+  if (!owner) return null;
+  const key = mediaCacheKey(owner, target.paths);
   const cached = mediaCache()[key];
   if (cached?.status === "ready") return cached.dataUrl;
+  if (cached?.status === "too_large") return null;
   for (const candidate of target.paths) {
-    const result = await readWorkspaceMediaCandidate(workspaceId, candidate, "image");
+    const result = await readWorkspaceMediaCandidate(owner, candidate, "image");
+    if (result?.status === "too_large") {
+      setMediaCacheEntry(key, result);
+      return null;
+    }
     if (result?.status === "ready") {
       setMediaCacheEntry(key, result);
       return result.dataUrl;
@@ -574,11 +598,8 @@ export async function loadWorkspaceImageDataUrl(
 
 // ── Workspace-aware Markdown image component ─────────────────────────────────
 
-export interface MarkdownImageViewProps {
+export interface MarkdownImageViewProps extends MarkdownMediaOptions {
   image: TextViewImage;
-  documentPath?: string;
-  workspaceRoot?: string;
-  isRemote?: boolean;
   /** Reactive reading column width in points; defaults to `layout.conversationWidth`. */
   containerWidth?: () => number;
 }
@@ -614,31 +635,23 @@ function ImageFallbackChip(props: { label: string; failed: boolean }) {
  * so it never collapses to 0px and degrades cleanly on load errors.
  */
 export function MarkdownImageView(props: MarkdownImageViewProps) {
-  const remote = () => props.isRemote ?? isRemoteWorkspace(activeWorkspace());
-  const root = () => props.workspaceRoot ?? activeWorkspaceRoot();
-  const target = () =>
-    resolveMarkdownMediaTarget(props.image.src, {
-      documentPath: props.documentPath,
-      workspaceRoot: root(),
-      isRemote: remote(),
-    });
+  const remote = () => mediaIsRemote(props);
+  const target = () => resolveMarkdownMediaTarget(props.image.src, props);
 
   const natural = signal<MediaDimensions | null>(null);
   const loadFailed = signal(false);
 
   const cacheKey = () => {
     const t = target();
-    const wsId = activeWorkspaceId();
-    if (t.kind !== "workspace" || !wsId) return "";
-    return mediaCacheKey(wsId, t.paths);
+    const owner = mediaOwner(props);
+    return t.kind === "workspace" && owner ? mediaCacheKey(owner, t.paths) : "";
   };
 
   effect(() => {
     const t = target();
-    const wsId = activeWorkspaceId();
-    void deviceContext();
-    if (t.kind === "workspace" && wsId) {
-      untracked(() => ensureWorkspaceMediaLoaded(wsId, t.paths, "image"));
+    const owner = mediaOwner(props);
+    if (t.kind === "workspace" && owner) {
+      untracked(() => ensureWorkspaceMediaLoaded(owner, t.paths, "image"));
     }
   });
 
@@ -899,11 +912,8 @@ export function transformEmbeddedMediaMarkdown(markdown: string): string {
   return out.join("\n");
 }
 
-export interface MarkdownMediaEmbedProps {
+export interface MarkdownMediaEmbedProps extends MarkdownMediaOptions {
   rawJson: string;
-  documentPath?: string;
-  workspaceRoot?: string;
-  isRemote?: boolean;
   containerWidth?: () => number;
   onOpenWorkspacePath?: (path: string) => void;
 }
@@ -922,16 +932,11 @@ export function MarkdownMediaEmbed(props: MarkdownMediaEmbedProps) {
     }
   };
 
-  const remote = () => props.isRemote ?? isRemoteWorkspace(activeWorkspace());
-  const root = () => props.workspaceRoot ?? activeWorkspaceRoot();
+  const remote = () => mediaIsRemote(props);
   const target = () => {
     const p = payload();
     if (!p) return { kind: "invalid" } as ResolvedMediaTarget;
-    return resolveMarkdownMediaTarget(p.src, {
-      documentPath: props.documentPath,
-      workspaceRoot: root(),
-      isRemote: remote(),
-    });
+    return resolveMarkdownMediaTarget(p.src, props);
   };
 
   const videoSize = signal<MediaDimensions | null>(null);
@@ -939,20 +944,18 @@ export function MarkdownMediaEmbed(props: MarkdownMediaEmbedProps) {
 
   const cacheKey = () => {
     const t = target();
-    const wsId = activeWorkspaceId();
-    if (t.kind !== "workspace" || !wsId) return "";
-    return mediaCacheKey(wsId, t.paths);
+    const owner = mediaOwner(props);
+    return t.kind === "workspace" && owner ? mediaCacheKey(owner, t.paths) : "";
   };
 
   effect(() => {
     const p = payload();
     const t = target();
-    const wsId = activeWorkspaceId();
-    void deviceContext();
+    const owner = mediaOwner(props);
     loadFailed.set(false);
     videoSize.set(null);
-    if (p && t.kind === "workspace" && wsId) {
-      untracked(() => ensureWorkspaceMediaLoaded(wsId, t.paths, p.kind));
+    if (p && t.kind === "workspace" && owner) {
+      untracked(() => ensureWorkspaceMediaLoaded(owner, t.paths, p.kind));
     }
   });
 
@@ -1106,7 +1109,7 @@ export function MarkdownMediaEmbed(props: MarkdownMediaEmbedProps) {
 /** Opens a Markdown image in the lightbox using a platform-allowed URL (external or base64 data URL). */
 export async function openMarkdownImageInLightbox(
   image: Pick<TextViewImage, "src" | "alt" | "title">,
-  options: { documentPath?: string; workspaceRoot?: string; isRemote?: boolean } = {},
+  options: MarkdownMediaOptions & { onOpenWorkspacePath?: (path: string) => void } = {},
 ): Promise<void> {
   const title = image.alt || image.title || undefined;
   const resolved = await loadWorkspaceImageDataUrl(image.src, options);
@@ -1116,6 +1119,10 @@ export async function openMarkdownImageInLightbox(
   }
   const target = resolveMarkdownMediaTarget(image.src, options);
   if (target.kind === "workspace" && target.paths[0]) {
-    openInAuxPane("files", target.paths[0]);
+    const owner = mediaOwner(options);
+    const entry = owner && mediaCache()[mediaCacheKey(owner, target.paths)];
+    const path = entry?.resolvedPath || target.paths[0];
+    if (options.onOpenWorkspacePath) options.onOpenWorkspacePath(path);
+    else openInAuxPane("files", path);
   }
 }

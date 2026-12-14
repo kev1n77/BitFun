@@ -35,7 +35,7 @@ export function WorkspaceControlSample(props: { name: SampleName; t: LabTranslat
     case "CalendarCell":
       return <View style={{ gap: space(2) }}>
         <CalendarCell date={{ value: "2026-12-07", placeholder: inputLabel }} />
-        <CalendarCell agenda={{ time: "09:00–10:00", title: appearance, description, tone: "accent" }} />
+        <CalendarCell agenda={{ time: "09:00–10:00", title: appearance, description }} />
       </View>;
     case "CalendarGrid":
       return <CalendarGrid columns={3}>

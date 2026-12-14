@@ -83,8 +83,10 @@ switcher in the main flow.
   Permissions with this device's `superagent` switches, Execution, Session and memory,
   Editor, Terminal, Workspace, MCP, ...) for the device the scope chip names.
   On desktop, the docked workbench sidebar displays Settings navigation while
-  the settings scene owns a single content column. The Windows workbench puts
-  the sidebar tools and scene header on the same row as the system caption.
+  the settings scene owns a single content column. On Windows, the title bar
+  keeps navigation on the left and native window controls
+  on the right. The sidebar and scene toolbars start below it.
+  The floating compact chat window uses its own title bar.
 - Tools: `files`, `git`, `terminal`, `browser`, full width with "{workspace} on
   {device}" (`ui/toolPane.tsx`) or in the inspector beside a session. The older ids
   (`home`, `assistants`, `agents`, `skills`, `routines`, `spaces`, `devices`) resolve
@@ -344,7 +346,9 @@ switcher in the main flow.
   keeps its agent) and the `defaultModeId` a new session starts as, resolved from
   `app.flow_chat`. A switchable press is written with `update_session_mode`, which
   refuses a started session (`session_mode_locked`) and records the pick as
-  `last_mode_id`. Both composer layouts disable the picker once a session starts. A pick
+  `last_mode_id`. Assistant workspaces and `Claw` sessions omit the composer mode
+  picker completely; other started sessions keep the trigger visually active so the
+  list can still be opened and inspected while mode rows cannot be clicked to switch. A pick
   made with no session open is recorded when the session created with it opens. A
   host without the catalog command gets its `get_available_modes` rows as listed,
   with a notice that ordering and defaults need an update — the store never

@@ -25,10 +25,72 @@ test("the catalog renders every registered component through the catalog entry",
   }
 });
 
-test("confirmation runs the pending action and dismisses the dialog", async () => {
+test("confirmation stays centered when resized and supports dismissal and confirmation", async () => {
   const app = await openSpecimen("ConfirmDialog");
   await app.press("role:button[Remove workspace]");
+  const description = "text:Remove the workspace from your list?";
+  await app.waitFor(description);
+  const before = app.layout(description)!;
+  expect(before.x).toBeGreaterThan(160);
+  expect(before.y).toBeGreaterThan(120);
+
+  await app.setViewport(1280, 660);
+  const after = app.layout(description)!;
+  expect(Math.abs(after.x - before.x - 128)).toBeLessThanOrEqual(1);
+  expect(Math.abs(after.y - before.y + 80)).toBeLessThanOrEqual(1);
+
+  await app.press("id:remove-workspace-dialog-backdrop", { position: { x: 10, y: 10 } });
+  await app.waitFor(description, { state: "gone" });
+  expect(app.shows("text:Workspace removed")).toBe(false);
+  await app.press("role:button[Remove workspace]");
   await app.press("role:button[Remove]");
+  await app.waitFor("text:Workspace removed");
+});
+
+test("modal stays centered when resized and dismisses on backdrop press", async () => {
+  const app = await openSpecimen("Modal");
+  await app.press("id:open-component-dialog");
+  const title = "text:Settings";
+  await app.waitFor(title);
+  const before = app.layout(title)!;
+  expect(before.x).toBeGreaterThan(200);
+  expect(before.y).toBeGreaterThan(180);
+
+  await app.setViewport(1280, 660);
+  const after = app.layout(title)!;
+  expect(Math.abs(after.x - before.x - 128)).toBeLessThanOrEqual(1);
+  expect(Math.abs(after.y - before.y + 80)).toBeLessThanOrEqual(1);
+
+  await app.press("id:demo-modal-backdrop", { position: { x: 10, y: 10 } });
+  await app.waitFor(title, { state: "gone" });
+});
+
+test("inline delete confirm keeps the delete button style and geometry", async () => {
+  const app = await openSpecimen("InlineDeleteConfirm");
+  const idleButton = "role:button[Remove workspace]";
+  const idleLayout = app.layout(idleButton)!;
+  const idleStyle = app.viewStyle(idleButton)!;
+  expect(idleLayout.height).toBeGreaterThan(0);
+
+  await app.press(idleButton);
+  await app.waitFor("delete-inline-confirm");
+  const confirmButton = "delete-inline-confirm-ok";
+  const cancelButton = "delete-inline-cancel";
+  const confirmLayout = app.layout(confirmButton)!;
+  const cancelLayout = app.layout(cancelButton)!;
+  const groupStyle = app.viewStyle("delete-inline-confirm")!;
+  const confirmStyle = app.viewStyle(confirmButton)!;
+  const cancelStyle = app.viewStyle(cancelButton)!;
+  expect(confirmLayout.height).toBe(idleLayout.height);
+  expect(cancelLayout.height).toBe(idleLayout.height);
+  expect(groupStyle.backgroundColor ?? null).toBeNull();
+  expect(confirmStyle.backgroundColor).toBe(idleStyle.backgroundColor);
+  expect(cancelStyle.backgroundColor ?? null).toBeNull();
+
+  await app.press(cancelButton);
+  await app.waitFor(idleButton);
+  await app.press(idleButton);
+  await app.press(confirmButton);
   await app.waitFor("text:Workspace removed");
 });
 

@@ -118,6 +118,7 @@ const SETTINGS_PAGES: Record<string, { page: SettingsPageId; anchor?: string }> 
 /** Catalog views and sections this UI draws as a section of the page. */
 const SETTINGS_ANCHORS: Record<string, string> = {
   "quick-actions": "quick-actions",
+  "sidebar-navigation": "sidebar-navigation",
   hooks: "agent-hooks",
   "message-sending": "send-policy",
   shortcuts: "shortcuts",
@@ -152,7 +153,7 @@ const ACTION_SCENES: Record<string, SceneId> = {
 
 const ACTION_SETTINGS: Record<string, { page: SettingsPageId; anchor?: string }> = {
   "settings.shortcuts.open": { page: "shortcuts", anchor: "shortcuts" },
-  "surface.insights.open": { page: "activity" },
+  "surface.insights.open": { page: "usage", anchor: "insights" },
   "surface.ecosystemCompatibility.open": { page: "external-import" },
 };
 

@@ -20,7 +20,8 @@ import type { TranscriptContextUsage } from "./api";
 import { backendConnection, invokeCommand, listenEvent, type InvokeCommandOptions } from "./bridge";
 import { tr } from "./i18n";
 import { ensurePermissions, permissionMode, type PermissionMode } from "./permissionPolicyStore";
-import { activeSessionDevice, activeSessionId, activeWorkspaceId, activeWorkspaceRoot, runningTurnId, sessionKey } from "./state";
+import { acpClientIdOf } from "./shared/acpIdentity";
+import { activeSessionDevice, activeSessionId, activeWorkspaceId, activeWorkspaceRoot, agentTypeOf, runningTurnId, runningTurns, sessionKey } from "./state";
 
 export interface SessionPermissionState {
   /** The session's own choice; `null` follows the default. */
@@ -204,6 +205,10 @@ export function subscribeContextUsage(): void {
     const size = num(payload, "size");
     const max = size && size > 0 ? size : null;
     const key = sessionKey(sessionId, meta.origin);
+    const owner = acpClientIdOf(agentTypeOf(sessionId, meta.origin));
+    const running = runningTurns()[key];
+    if (owner && payload.clientId && payload.clientId !== owner) return;
+    if (running && payload.turnId && payload.turnId !== running) return;
     contextUsage.update(current => {
       const prev = current[key];
       if (prev && prev.used === used && prev.max === max) return current;

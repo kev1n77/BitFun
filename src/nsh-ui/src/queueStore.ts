@@ -7,6 +7,7 @@
 // another desktop) queued. Whether a message is queued at all is decided by the
 // host too (`submit_user_message`), not here.
 
+import { dismissSteeringBubble } from "./steeringBubbles";
 import { signal } from "nsh";
 import type { ImageAttachment } from "./attachmentStore";
 import { invokeCommand } from "./bridge";
@@ -313,6 +314,9 @@ function adoptSnapshot(
     const turnId = item.turnId;
     if (!turnId) continue;
     snapshotTurnIds.add(turnId);
+    if (item.status === "blocked" || item.status === "cancelled") {
+      dismissSteeringBubble(`${ownerDevice}/${sessionId}`, turnId);
+    }
     if (!HELD_STATUSES.includes(item.status ?? "queued")) continue;
     if (activeId === turnId || started?.has(turnId)) continue;
     const rowId = idFor(sessionId, turnId);

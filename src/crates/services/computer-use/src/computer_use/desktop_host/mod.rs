@@ -10,11 +10,13 @@ mod observation;
 pub mod shared_preview;
 pub(crate) mod sharing;
 mod state;
+#[cfg(any(target_os = "windows", test))]
+mod windows_input;
 #[cfg(target_os = "windows")]
 mod windows_launch;
-use state::ComputerUseSessionMutableState;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 use state::{CachedInteractiveView, CachedVisualMarkView};
+use state::{ComputerUseSessionMutableState, InputReadiness};
 
 use crate::computer_use::displays::Screen;
 use async_trait::async_trait;
@@ -38,8 +40,7 @@ use openbitfun_agent_tools::computer_use_host::{
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
-/// Error text when `click_needs_fresh_screenshot` blocks `click` or Enter `key_chord` (single source of truth).
-const STALE_CAPTURE_TOOL_MESSAGE: &str = "[STALE_CAPTURE] Observe the authorized target with screenshot or get_app_state before sending coordinate input. Use the returned screenshot_id; input is rejected after target or geometry changes.";
+const STALE_CAPTURE_TOOL_MESSAGE: &str = "[STALE_CAPTURE] Observe the authorized target with screenshot or get_app_state before clicking the current pointer. For image coordinates use app_click with the returned screenshot_id.";
 
 static SCREENSHOT_ID_COUNTER: AtomicU64 = AtomicU64::new(1);
 
@@ -673,12 +674,12 @@ Inspect its process and current application state before choosing another operat
     fn session_snapshot_windows() -> ComputerUseSessionSnapshot {
         use windows::Win32::Foundation::POINT;
         use windows::Win32::UI::WindowsAndMessaging::{
-            GetCursorPos, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId,
+            GetForegroundWindow, GetPhysicalCursorPos, GetWindowTextW, GetWindowThreadProcessId,
         };
 
         unsafe {
             let mut pt = POINT::default();
-            let pointer = if GetCursorPos(&mut pt).is_ok() {
+            let pointer = if GetPhysicalCursorPos(&mut pt).is_ok() {
                 Some(ComputerUsePointerGlobal {
                     x: pt.x as f64,
                     y: pt.y as f64,
@@ -757,10 +758,10 @@ Inspect its process and current application state before choosing another operat
         #[cfg(target_os = "windows")]
         {
             use windows::Win32::Foundation::POINT;
-            use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
+            use windows::Win32::UI::WindowsAndMessaging::GetPhysicalCursorPos;
             unsafe {
                 let mut pt = POINT::default();
-                if GetCursorPos(&mut pt).is_ok() {
+                if GetPhysicalCursorPos(&mut pt).is_ok() {
                     (pt.x as f64, pt.y as f64)
                 } else {
                     (0.0, 0.0)
@@ -834,22 +835,14 @@ impl NativeComputerUseHost {
         }
         #[cfg(target_os = "windows")]
         {
-            let pid = resolve_pid(self, &app).await? as u32;
-            let hwnd_isize =
-                crate::computer_use::windows_list_apps::find_default_window_for_pid(pid)
-                    .map(|h| h.0 as isize)
-                    .ok_or_else(|| {
-                        OpenBitFunError::tool(format!(
-                            "APP_NOT_FOUND: no visible top-level window for pid={} (app={:?})",
-                            pid, app
-                        ))
-                    })?;
-
+            let (pid, hwnd_isize) = self.windows_target(&app).await?;
             let (shortcuts, menu_items_without_shortcut) =
                 crate::computer_use::control_session::spawn_blocking(move || {
                     let hwnd =
                         windows::Win32::Foundation::HWND(hwnd_isize as *mut std::ffi::c_void);
-                    crate::computer_use::windows_ax_shortcuts::get_app_menu_shortcuts(hwnd)
+                    crate::computer_use::windows_ax_shortcuts::get_app_menu_shortcuts(
+                        hwnd, pid as u32,
+                    )
                 })
                 .await
                 .map_err(|e| OpenBitFunError::tool(e.to_string()))??;
@@ -859,7 +852,7 @@ impl NativeComputerUseHost {
                 .map(|d| d.as_millis() as u64)
                 .unwrap_or(0);
             Ok(AppShortcutsSnapshot {
-                app: app_info_for_pid(self, pid as i32).await,
+                app: app_info_for_pid(self, pid).await,
                 shortcuts,
                 menu_items_without_shortcut,
                 captured_at_ms,
@@ -1100,8 +1093,18 @@ impl ComputerUseHost for NativeComputerUseHost {
         owner: &str,
         request: openbitfun_agent_tools::computer_use_host::ControlStartRequest,
     ) -> OpenBitFunResult<openbitfun_agent_tools::computer_use_host::ControlSnapshot> {
-        let snapshot = crate::computer_use::control_session::start(owner, request.mode)
-            .map_err(OpenBitFunError::tool)?;
+        self.start_control_for_turn(owner, None, request).await
+    }
+
+    async fn start_control_for_turn(
+        &self,
+        owner: &str,
+        turn: Option<&str>,
+        request: openbitfun_agent_tools::computer_use_host::ControlStartRequest,
+    ) -> OpenBitFunResult<openbitfun_agent_tools::computer_use_host::ControlSnapshot> {
+        let snapshot =
+            crate::computer_use::control_session::start_for_turn(owner, turn, request.mode)
+                .map_err(OpenBitFunError::tool)?;
         let scope =
             openbitfun_agent_tools::computer_use_control::ObservationScope::from_control(&snapshot);
         drop(self.state_for_scope(&scope)?);
@@ -1155,6 +1158,18 @@ impl ComputerUseHost for NativeComputerUseHost {
     ) -> OpenBitFunResult<
         Option<Box<dyn openbitfun_agent_tools::computer_use_host::ComputerUseActionLease>>,
     > {
+        self.acquire_control_action_for_turn(owner, None, action)
+            .await
+    }
+
+    async fn acquire_control_action_for_turn(
+        &self,
+        owner: &str,
+        turn: Option<&str>,
+        action: &str,
+    ) -> OpenBitFunResult<
+        Option<Box<dyn openbitfun_agent_tools::computer_use_host::ComputerUseActionLease>>,
+    > {
         let policy =
             openbitfun_agent_tools::computer_use_control::ControlActionPolicy::for_action(action)
                 .ok_or_else(|| {
@@ -1165,9 +1180,17 @@ impl ComputerUseHost for NativeComputerUseHost {
         if !policy.lease {
             return Ok(None);
         }
-        crate::computer_use::control_session::acquire(owner, action)
-            .map(Some)
-            .map_err(OpenBitFunError::tool)
+        let lease = crate::computer_use::control_session::acquire_for_turn(owner, turn, action)
+            .map_err(OpenBitFunError::tool)?;
+        // A directed input can move focus without a follow-up screenshot
+        // (e.g. app_batch with include_image=false). Do not carry the prior
+        // global click's keyboard destination through that action.
+        if !policy.observation && action != "key_chord" {
+            if let Ok(mut state) = self.state.lock() {
+                state.forget_click_focus();
+            }
+        }
+        Ok(Some(lease))
     }
 
     async fn permission_snapshot(&self) -> OpenBitFunResult<ComputerUsePermissionSnapshot> {
@@ -1188,11 +1211,11 @@ impl ComputerUseHost for NativeComputerUseHost {
     }
 
     fn computer_use_interaction_state(&self) -> ComputerUseInteractionState {
-        let (has_capture, click_needs_fresh, pending_verify, last_mutation, preferred_display_id) = {
+        let (has_capture, readiness, pending_verify, last_mutation, preferred_display_id) = {
             let s = self.state.lock().unwrap();
             (
                 s.observations.latest_image().is_some(),
-                s.click_needs_fresh_screenshot,
+                s.input_readiness,
                 s.pending_verify_screenshot,
                 s.last_mutation_kind.clone(),
                 s.preferred_display_id,
@@ -1209,6 +1232,7 @@ impl ComputerUseHost for NativeComputerUseHost {
                 .or_else(|| displays.iter().find(|d| d.is_primary).map(|d| d.display_id))
         });
 
+        let click_needs_fresh = readiness.needs_capture_for_click();
         let click_ready = has_capture && !click_needs_fresh;
         let recommended_next_action =
             (!has_capture || click_needs_fresh || pending_verify).then(|| "screenshot".to_string());
@@ -1227,9 +1251,9 @@ impl ComputerUseHost for NativeComputerUseHost {
 
         ComputerUseInteractionState {
             click_ready,
-            enter_ready: !click_needs_fresh,
+            enter_ready: readiness.enter_ready(),
             requires_fresh_screenshot_before_click: click_needs_fresh,
-            requires_fresh_screenshot_before_enter: click_needs_fresh,
+            requires_fresh_screenshot_before_enter: !readiness.enter_ready(),
             recommend_screenshot_to_verify_last_action: pending_verify,
             // Native capture_scope carries window/portal identity; the old enum cannot.
             last_screenshot_kind: None,
@@ -1575,7 +1599,9 @@ impl ComputerUseHost for NativeComputerUseHost {
 
     fn computer_use_after_click(&self) {
         if let Ok(mut s) = self.state.lock() {
-            s.transition_after_click();
+            // Generic callbacks do not identify the button. The native path
+            // records a primary click only after successful submission.
+            s.transition_after_click(false);
         }
     }
 
@@ -1587,20 +1613,19 @@ impl ComputerUseHost for NativeComputerUseHost {
 
     fn computer_use_trust_pointer_after_ocr_move(&self) {
         if let Ok(mut s) = self.state.lock() {
-            // `mouse_move` already set click_needs; OCR globals are authoritative like AX.
-            s.click_needs_fresh_screenshot = false;
+            s.input_readiness = InputReadiness::Ready;
         }
     }
 
     fn computer_use_trust_pointer_after_text_input(&self) {
         if let Ok(mut s) = self.state.lock() {
-            s.click_needs_fresh_screenshot = false;
+            s.input_readiness = InputReadiness::Ready;
         }
     }
 
     fn computer_use_waive_fresh_capture_guard(&self) {
         if let Ok(mut s) = self.state.lock() {
-            s.click_needs_fresh_screenshot = false;
+            s.input_readiness = InputReadiness::Ready;
             s.pending_verify_screenshot = false;
         }
     }
@@ -1610,7 +1635,7 @@ impl ComputerUseHost for NativeComputerUseHost {
             .state
             .lock()
             .map_err(|e| OpenBitFunError::tool(format!("lock: {}", e)))?;
-        if s.click_needs_fresh_screenshot {
+        if s.input_readiness.needs_capture_for_click() {
             return Err(OpenBitFunError::tool(
                 STALE_CAPTURE_TOOL_MESSAGE.to_string(),
             ));
@@ -1662,6 +1687,8 @@ impl ComputerUseHost for NativeComputerUseHost {
 
     async fn list_displays(&self) -> OpenBitFunResult<Vec<ComputerUseDisplayInfo>> {
         let preferred = self.state.lock().ok().and_then(|s| s.preferred_display_id);
+        #[cfg(target_os = "windows")]
+        let _dpi = crate::computer_use::windows_dpi::physical_pixels()?;
         let (mx, my) = Self::current_mouse_position();
         Ok(Self::enumerate_displays(preferred, mx, my))
     }
@@ -1687,7 +1714,7 @@ impl ComputerUseHost for NativeComputerUseHost {
             // from the old one — drop it so the next screenshot path picks
             // a fresh frame from the chosen screen.
             if display_id.is_some() {
-                s.click_needs_fresh_screenshot = true;
+                s.input_readiness = InputReadiness::NeedsObservation;
             }
         }
         Ok(())
@@ -1955,25 +1982,89 @@ async fn resolve_pid(host: &NativeComputerUseHost, app: &AppSelector) -> OpenBit
         }
         let apps = host.list_apps(true).await?;
         if let Some(name) = app.name.as_deref() {
-            let needle = name.to_lowercase();
-            if let Some(p) = apps
-                .iter()
-                .find(|a| a.name.to_lowercase() == needle)
-                .and_then(|a| a.pid)
-            {
-                return Ok(p);
-            }
-            let mut candidates: Vec<&AppInfo> = apps
-                .iter()
-                .filter(|a| a.name.to_lowercase().contains(&needle))
-                .collect();
-            candidates.sort_by_key(|a| a.name.len());
-            if let Some(p) = candidates.first().and_then(|a| a.pid) {
-                return Ok(p);
-            }
+            return resolve_windows_name(name, &apps, control_target_pid());
         }
         Err(OpenBitFunError::tool(format!("APP_NOT_FOUND: {:?}", app)))
     }
+}
+
+/// Window inventories can contain several processes with the same executable.
+/// An exact name outranks a substring. Preserve a matching binding, but never
+/// guess from process order when multiple candidates remain.
+#[cfg(any(target_os = "windows", test))]
+fn resolve_windows_name(name: &str, apps: &[AppInfo], bound: Option<i32>) -> OpenBitFunResult<i32> {
+    let normalize = |name: &str| {
+        let lower = name.trim().to_lowercase();
+        lower.strip_suffix(".exe").unwrap_or(&lower).to_owned()
+    };
+    let needle = normalize(name);
+    if needle.is_empty() {
+        return Err(OpenBitFunError::tool(
+            "[INVALID_PARAMS] An application name must not be empty",
+        ));
+    }
+    let mut exact = Vec::new();
+    let mut partial = Vec::new();
+    for app in apps {
+        let Some(pid) = app.pid.filter(|pid| *pid > 0) else {
+            continue;
+        };
+        let candidate = normalize(&app.name);
+        if candidate == needle {
+            exact.push(pid);
+        } else if candidate.contains(&needle) {
+            partial.push(pid);
+        }
+    }
+    let mut candidates = if exact.is_empty() { partial } else { exact };
+    candidates.sort_unstable();
+    candidates.dedup();
+    if let Some(pid) = bound.filter(|pid| candidates.contains(pid)) {
+        return Ok(pid);
+    }
+    match candidates.as_slice() {
+        [] => Err(OpenBitFunError::tool(format!("APP_NOT_FOUND: {name:?}"))),
+        [pid] => Ok(*pid),
+        _ => Err(OpenBitFunError::tool(format!(
+            "[APP_AMBIGUOUS] Multiple processes match {name:?} (pids: {:?}). Use list_windows with query and select the intended pid and window_id.",
+            &candidates[..candidates.len().min(12)]
+        ))),
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn windows_name_selection_is_deterministic_and_keeps_the_bound_process() {
+    let app = |name: &str, pid| AppInfo {
+        name: name.into(),
+        pid: Some(pid),
+        running: true,
+        bundle_id: None,
+        last_used_ms: None,
+        launch_count: 0,
+    };
+    let apps = [
+        app("Editor helper", 50),
+        app("Editor", 29),
+        app("editor", 18),
+    ];
+    assert_eq!(
+        resolve_windows_name("Editor.exe", &apps[..2], Some(50)).unwrap(),
+        29
+    );
+    assert_eq!(
+        resolve_windows_name(" EDITOR ", &apps, Some(18)).unwrap(),
+        18
+    );
+    assert_eq!(resolve_windows_name("help", &apps, None).unwrap(), 50);
+    for query in ["editor", "ed"] {
+        let error = resolve_windows_name(query, &apps, None)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("APP_AMBIGUOUS") && error.contains("18, 29"));
+    }
+    assert!(resolve_windows_name("", &apps, Some(29)).is_err());
+    assert!(resolve_windows_name("missing", &apps, Some(29)).is_err());
 }
 
 /// Resolve an `AppSelector` to a concrete `pid` on macOS. Resolution

@@ -1,4 +1,5 @@
 import {
+  batch,
   cleanup,
   Clipboard,
   computed,
@@ -9,7 +10,6 @@ import {
   lifecycle,
   mount,
   PanResponder,
-  platform,
   safeArea,
   Scroll,
   signal,
@@ -22,7 +22,7 @@ import {
   type ViewRef,
   untracked,
 } from "nsh";
-import { Button as NativeButton } from "nsh/base";
+import { Button as NativeButton, TitleBar } from "nsh/base";
 import {
   backendConnection,
   bindWindowShell,
@@ -51,22 +51,22 @@ import {
   toggleWindowFullscreen,
   toggleWindowMaximize,
   trafficLightInsetPx,
-  updateWindowForeground,
   usesNativeDragRegions,
   windowControlsRightInsetPx,
+  windowFullscreen,
   windowMaximized,
   windowPlatform,
   windowShellId,
 } from "./src/bridge";
 import { SessionWhiteboard } from "./src/ui/SessionWhiteboard";
 import { bindWhiteboardInspector } from "./src/sessionWhiteboard";
-import { CaptionActionStrip, SceneAtWindowTop, SceneCaptionInset, SceneLeadingNavigation, SceneToolbarBottomPadding, SceneWorkbenchTabs, WindowsChromeTitleBar } from "./src/ui/titleBar";
+import { CaptionActionStrip, SceneAtWindowTop, SceneCaptionInset, SceneLeadingNavigation, SceneToolbarBottomPadding, SceneWorkbenchTabs } from "./src/ui/titleBar";
 import { ToolbarSeparator } from "./src/ui/Toolbar";
 import { closeActiveWorkbenchTab, moveWorkbenchSelection, trackWorkbenchTabs, workbenchTabCount, WorkbenchTabs } from "./src/ui/workbenchTabs";
 import { UiTheme } from "../../design-system/packages/nsh-ui/src/appearance";
 import { WorkbenchCanvas } from "../../design-system/packages/nsh-ui/src/workbench";
 import { ScrollArea } from "../../design-system/packages/nsh-ui/src/content";
-import { SideDrawer } from "../../design-system/packages/nsh-ui/src/mobile";
+import { MobileTabBar, SideDrawer } from "../../design-system/packages/nsh-ui/src/mobile";
 import { NavigationItem, NavigationLabel, NavigationPanel, PillTabs, SplitViewSurface, ToolbarGroup } from "../../design-system/packages/nsh-ui/src/navigation";
 import { initialUrlScene, installSystemBack } from "./src/navigationHistory";
 import { subscribeAgentEvents } from "./src/agentEvents";
@@ -134,6 +134,7 @@ import {
   goForwardScene,
   initAppLocale,
   lastError,
+  libraryTab,
   forgetRecentWorkspace,
   loadMoreSessions,
   loadShellLayout,
@@ -203,6 +204,7 @@ import {
   textTracking,
   type AppearanceId,
   compactLayout,
+  usesPhoneLayout,
   layout,
   macToolbarBottomPadding,
   macWindowControlsInset,
@@ -214,6 +216,15 @@ import {
 import { applyAppearance, loadAppearance, syncAppearanceFromHost } from "./src/themeStore";
 import { loadFontPreference, loadLocalFontPreference } from "./src/fontPreferenceStore";
 import { loadContentWidth, syncContentWidthFromHost } from "./src/contentWidthStore";
+import { selectedSidebarNavId, sidebarNavEntryById, type SidebarNavEntry } from "./src/sidebarNavigation";
+import {
+  effectiveSidebarPins,
+  loadSidebarPins,
+  sidebarPinsReadOnly,
+  syncSidebarPinsFromHost,
+  unpinSidebarItem,
+} from "./src/sidebarNavigationStore";
+import { createContextMenuTrigger } from "./src/ui/touchInteraction";
 import { runAfterInitialHydration } from "./src/startupScheduler";
 import { initAccountSync } from "./src/accountSyncStore";
 // wave24-replica: account records (agents, skills, routines, cards, pets, ...).
@@ -283,7 +294,6 @@ import {
 } from "./src/ui/motion";
 import {
   FloatingNotice,
-  hasOpenModal,
   ContextMenuOverlay,
   DropdownMenu,
   SelectDropdown,
@@ -312,7 +322,7 @@ import {
 } from "./src/ui/AccountAuthModal";
 import { RemoteDisclaimerModal } from "./src/ui/RemoteDisclaimerModal";
 import { createLazyScene } from "./src/ui/lazyScene";
-import { AboutDialog, aboutOpen, openAboutDialog } from "./src/ui/AboutDialog";
+import { AboutDialog, openAboutDialog, type AboutUpdateState } from "./src/ui/AboutDialog";
 import { LanWebUiDialog, openLanWebUiDialog } from "./src/ui/LanWebUiDialog";
 import {
   clearNotifications,
@@ -414,7 +424,7 @@ const SCENE_META: Record<SceneId, SceneMeta> = {
   overview: { labelKey: "nav.overview", icon: "home" },
   "task-board": { labelKey: "nav.taskBoard", icon: "clock" },
   sessions: { labelKey: "nav.sessions", icon: "message-circle" },
-  assistants: { labelKey: "nav.assistants", icon: "bot" },
+  assistants: { labelKey: "nav.assistants", icon: "agent" },
   agents: { labelKey: "nav.agents", icon: "cpu" },
   skills: { labelKey: "nav.skills", icon: "sparkles" },
   routines: { labelKey: "nav.routines", icon: "calendar" },
@@ -444,12 +454,12 @@ const STUDIO_ONLY_SCENES: ReadonlyArray<SceneId> = ["agents", "skills", "routine
 const WORKBENCH_NAV_SCENES: ReadonlyArray<SceneId> = ["files", "git", "terminal", "browser"];
 
 /** The conversation inspector shares its tabs with the session toolbar. */
-const AUX_TABS: ReadonlyArray<{ id: AuxPaneTab; labelKey: MessageKey; icon: IconName; scene?: SceneId }> = [
-  { id: "git", labelKey: "tools.changes", icon: "git-branch", scene: "git" },
+const AUX_TABS: ReadonlyArray<{ id: AuxPaneTab; labelKey: MessageKey; shortLabelKey?: MessageKey; icon: IconName; scene?: SceneId }> = [
+  { id: "git", labelKey: "tools.changes", shortLabelKey: "tools.shortChanges", icon: "git-branch", scene: "git" },
   { id: "files", labelKey: "tools.files", icon: "folder", scene: "files" },
-  { id: "terminal", labelKey: "tools.terminal", icon: "terminal", scene: "terminal" },
-  { id: "browser", labelKey: "tools.browser", icon: "globe", scene: "browser" },
-  { id: "whiteboard", labelKey: "tools.whiteboard", icon: "shapes" },
+  { id: "terminal", labelKey: "tools.terminal", shortLabelKey: "tools.shortTerminal", icon: "terminal", scene: "terminal" },
+  { id: "browser", labelKey: "tools.browser", shortLabelKey: "tools.shortBrowser", icon: "globe", scene: "browser" },
+  { id: "whiteboard", labelKey: "tools.whiteboard", shortLabelKey: "tools.shortWhiteboard", icon: "shapes" },
   { id: "space", labelKey: "nav.spaces", icon: "layout-grid", scene: "spaces" },
 ];
 
@@ -518,6 +528,27 @@ const SEARCH_COMMANDS: ReadonlyArray<SearchCommandDef> = [
     aliases: ["routines", "go to routines", "cron", "schedule"],
     labelKey: "search.cmdRoutines",
     detailKey: "search.cmdRoutinesDetail",
+  },
+  {
+    id: "command:overview",
+    target: "overview",
+    aliases: ["overview", "home", "personal overview", "首页"],
+    labelKey: "search.cmdOverview",
+    detailKey: "search.cmdOverviewDetail",
+  },
+  {
+    id: "command:task-board",
+    target: "task-board",
+    aliases: ["task board", "todos", "tasks", "任务看板", "待办"],
+    labelKey: "search.cmdTaskBoard",
+    detailKey: "search.cmdTaskBoardDetail",
+  },
+  {
+    id: "command:library",
+    target: "library",
+    aliases: ["library", "go to library", "资源库"],
+    labelKey: "search.cmdLibrary",
+    detailKey: "search.cmdLibraryDetail",
   },
   {
     id: "command:files",
@@ -719,7 +750,7 @@ function workspaceKindIcon(ws: {
   sshHost?: string;
 }): IconName {
   const kind = (ws.workspaceKind ?? "").trim().toLowerCase();
-  if (kind === "assistant" || kind.includes("assistant")) return "bot";
+  if (kind === "assistant" || kind.includes("assistant")) return "agent";
   if (kind.includes("docker") || kind.includes("container")) return "container";
   if (kind.includes("wsl")) return "terminal";
   if (isRemoteWorkspaceRecord(ws)) return "server";
@@ -942,20 +973,6 @@ function AccountAvatar(props: { size: number; testID?: string }) {
           {accountDisplay().identity?.initial ?? ""}
         </Text>
       </If>
-      <If when={updatePhase() === "available" || updatePhase() === "ready"}>
-        <View
-          accessibilityLabel={updatePhase() === "ready" ? "account-update-ready" : "account-update-available"}
-          style={{
-            position: "absolute",
-            right: -space.hair,
-            top: -space.hair,
-            width: space.chip,
-            height: space.chip,
-            borderRadius: radii.pill,
-            backgroundColor: onChrome() ? palette().chromeAccent : palette().accent,
-          }}
-        />
-      </If>
     </View>
   );
 }
@@ -988,8 +1005,7 @@ function accountMenuItems(): DropdownMenuItem[] {
       label: tr("shell.restartToUpdate"),
       icon: "refresh",
       accessibilityLabel: "footer-update-install",
-      disabled: updateRebootRequired(),
-      onSelect: () => requestAppUpdateInstall(),
+      onSelect: openAppUpdatePrompt,
     });
   } else if (inAppUpdatesAvailable()) {
     items.push({ ...updateMenuItem() });
@@ -1044,7 +1060,23 @@ function AccountRow() {
         <NavigationItem label="account-row" expanded={accountMenuOpen()} style={{ flex: 1 }}
           onPress={() => accountMenuOpen.update(open => !open)}
           leading={<AccountAvatar size={space.xl} testID="sidebar-account-avatar" />}
-          endContent={<If when={isUpdateDownloading()}><AppUpdateProgress /></If>}>
+          endContent={<If when={isUpdateDownloading()}><AppUpdateProgress /></If>}
+          actions={<>
+            <If when={updatePhase() === "available"}>
+              <IconButton icon="download" size="xs" variant="primary" shape="circle"
+                testID="account-update-download"
+                accessibilityLabel={tr("shell.updates.download", { version: updateVersion() })}
+                tooltip={tr("shell.updates.download", { version: updateVersion() })}
+                onPress={() => void downloadAppUpdate()} />
+            </If>
+            <If when={updatePhase() === "ready"}>
+              <IconButton icon="refresh" size="xs" variant="primary" shape="circle"
+                testID="account-update-restart"
+                accessibilityLabel={tr("shell.restartToUpdate")}
+                tooltip={tr("shell.restartToUpdate")}
+                onPress={openAppUpdatePrompt} />
+            </If>
+          </>}>
           <NavigationLabel testID="sidebar-account-label">{accountLabel()}</NavigationLabel>
         </NavigationItem>
       </UiTheme.Provider>
@@ -1144,8 +1176,6 @@ function SidebarPanel(props: { label: string; children: JSX.Element; footer: JSX
           flexShrink: 0,
           paddingHorizontal: 0,
           paddingTop: space.sm,
-          borderTopWidth: layout.chromeBorderWidth,
-          borderColor: palette().chromeBorder,
           gap: layout.navItemGap,
         }}
         footer={props.footer}>
@@ -1155,14 +1185,86 @@ function SidebarPanel(props: { label: string; children: JSX.Element; footer: JSX
   );
 }
 
+function PinnedSidebarItem(props: {
+  entry: () => SidebarNavEntry;
+  active: () => boolean;
+  onNavigate?: () => void;
+}) {
+  const contextAt = signal<Point | null>(null);
+  const contextTrigger = createContextMenuTrigger(pos => contextAt.set(pos));
+  const menuItems = (): DropdownMenuItem[] => {
+    const entry = props.entry();
+    return [
+      {
+        id: `sidebar-unpin-${entry.id}`,
+        label: tr("nav.unpinItem"),
+        icon: "close",
+        disabled: sidebarPinsReadOnly(),
+        accessibilityLabel: `sidebar-context-unpin-${entry.id}`,
+        onSelect: () => unpinSidebarItem(entry.id, desktopWorkbench()),
+      },
+      {
+        id: `sidebar-customize-${entry.id}`,
+        label: tr("nav.customizeSidebar"),
+        icon: "settings",
+        separator: true,
+        accessibilityLabel: `sidebar-context-customize-${entry.id}`,
+        onSelect: () => {
+          navigateScene("settings");
+          openSettingsPageLazy("appearance", "sidebar-navigation");
+          props.onNavigate?.();
+        },
+      },
+    ];
+  };
+  return (
+    <>
+      <SidebarRow
+        label={tr(props.entry().labelKey)}
+        icon={props.entry().icon}
+        active={props.active()}
+        accessibilityLabel={props.entry().accessibilityLabel}
+        onContextMenu={contextTrigger.onContextMenu}
+        onLongPress={contextTrigger.onLongPress}
+        onPress={() => {
+          props.entry().open({ spaceShortcutActive: spaceShortcutActive() });
+          props.onNavigate?.();
+        }}
+      />
+      <ContextMenuOverlay
+        open={contextAt() !== null}
+        position={contextAt()}
+        items={menuItems()}
+        onClose={() => contextAt.set(null)}
+      />
+    </>
+  );
+}
+
 /**
- * The sidebar while Super Agent is gated off: Search and Library at the top;
- * the account's devices → workspaces → sessions tree in the middle; and the
- * account row with Settings anchored at the bottom.
+ * The sidebar while Super Agent is gated off: Search and customizable pinned
+ * entries at the top; the account's devices → workspaces → sessions tree in the
+ * middle; and the account row with Settings anchored at the bottom.
  */
 function DeviceNavPanel(props: { onNavigate?: () => void }) {
   // Fit the leading icons and the trailing workspace actions with the same inset on both sides.
   const dividerInset = () => Math.min(navPanelLeftPadding() + space.sm, space.sm + space.xs);
+  const pinnedEntries = computed(() =>
+    effectiveSidebarPins(desktopWorkbench()).flatMap(id => {
+      const entry = sidebarNavEntryById(id);
+      return entry ? [entry] : [];
+    }),
+  );
+  const activePinnedId = computed(() =>
+    selectedSidebarNavId(
+      pinnedEntries().map(entry => entry.id),
+      {
+        scene: activeScene(),
+        libraryTab: libraryTab(),
+        spaceShortcutActive: spaceShortcutActive(),
+      },
+    ),
+  );
   return (
     <SidebarPanel label={tr("nav.sessions")} footer={<AccountRow />}>
       <View style={{ paddingLeft: navPanelLeftPadding(), paddingRight: space.sm, gap: layout.navItemGap, flexShrink: 0 }}>
@@ -1185,26 +1287,19 @@ function DeviceNavPanel(props: { onNavigate?: () => void }) {
             </View>
           );
         })()}
-        <View style={{ marginTop: space.sm, gap: layout.navItemGap }}>
-          <SidebarRow
-            label={tr(desktopWorkbench() ? "nav.overview" : "nav.library")}
-            icon={desktopWorkbench() ? "home" : "package"}
-            active={activeScene() === (desktopWorkbench() ? "overview" : "library") && !spaceShortcutActive()}
-            accessibilityLabel={desktopWorkbench() ? "nav-overview" : "nav-library"}
-            onPress={() => {
-              if (spaceShortcutActive()) closeSpacePage();
-              navigateScene(desktopWorkbench() ? "overview" : "library");
-              props.onNavigate?.();
-            }}
-          />
-          <If when={desktopWorkbench()}>
-            <SidebarRow label={tr("nav.taskBoard")} icon="clock" active={activeScene() === "task-board"}
-              accessibilityLabel="nav-task-board" onPress={() => {
-                navigateScene("task-board");
-                props.onNavigate?.();
-              }} />
-          </If>
-        </View>
+        <If when={pinnedEntries().length > 0}>
+          <View testID="sidebar-pinned-items" style={{ marginTop: space.sm, gap: layout.navItemGap }}>
+            <Each of={pinnedEntries()} key={entry => entry.id}>
+              {entry => (
+                <PinnedSidebarItem
+                  entry={entry}
+                  active={() => activePinnedId() === entry().id}
+                  onNavigate={props.onNavigate}
+                />
+              )}
+            </Each>
+          </View>
+        </If>
       </View>
       <View
         style={{
@@ -1328,20 +1423,18 @@ function errorText(error: unknown): string {
 
 type UpdatePhase = "idle" | "checking" | "available" | "downloading" | "verifying" | "ready" | "installing";
 type UpdateDownload = { version: string; phase: "downloading" | "verifying"; fraction: number | null };
-type PendingAppUpdate = { version?: string; installError?: string; rebootRequired?: boolean };
+type PendingAppUpdate = { version?: string; installError?: string };
 type AppUpdateStatus = {
   download: UpdateDownload | null;
   pending: PendingAppUpdate | null;
-  available?: { version: string } | null;
-  reminderAt?: number | null;
+  available?: { latestVersion?: string } | null;
 };
 const updatePhase = signal<UpdatePhase>("idle");
 const updateVersion = signal<string>("");
 const updateFraction = signal<number | null>(null);
-const updateReminderAt = signal<number | null | undefined>(undefined);
-const updateReminderDue = signal(false);
-const updateNoticeRequested = signal(false);
-const updateRebootRequired = signal(false);
+const updateUpToDate = signal<boolean>(false);
+const updateError = signal<string>("");
+const updatePromptOpen = signal(false);
 let updateRevision = 0;
 
 function isUpdateDownloading(): boolean {
@@ -1383,36 +1476,42 @@ function applyUpdateDownload(download: UpdateDownload): void {
   // still completes a manual update on an older desktop backend.
   if (!download?.version || updatePhase() === "installing") return;
   updateRevision++;
+  updateError.set("");
+  updateUpToDate.set(false);
   updateVersion.set(download.version);
   updateFraction.set(download.fraction);
+  updatePromptOpen.set(false);
   updatePhase.set(download.phase);
 }
 
-function showReadyUpdate(pending: PendingAppUpdate | null, notify: boolean): void {
+function showAvailableUpdate(version: string): void {
+  updateUpToDate.set(false);
+  updatePromptOpen.set(false);
+  updateVersion.set(version);
+  updatePhase.set("available");
+}
+
+function openAppUpdatePrompt(): void {
+  if (updatePhase() === "ready") updatePromptOpen.set(true);
+}
+
+function showReadyUpdate(pending: PendingAppUpdate | null, prompt: boolean): void {
   if (!pending?.version || updatePhase() === "installing") return;
   const changed = pending.version !== updateVersion() || updatePhase() !== "ready";
+  updateUpToDate.set(false);
   updateVersion.set(pending.version);
   updatePhase.set("ready");
-  updateRebootRequired.set(pending.rebootRequired === true);
-  if (pending.rebootRequired) {
-    if (changed) pushToast(tr("shell.updates.rebootRequired"), "info");
-  } else if (pending.installError) {
-    pushToast(tr("shell.updates.failed", { error: errorText(pending.installError) }), "error");
-  } else if (notify && changed) {
-    pushToast(tr("shell.updates.readyVersion", { version: pending.version }), "info");
+  if (pending.installError) {
+    const message = errorText(pending.installError);
+    updateError.set(message);
+    pushToast(tr("shell.updates.failed", { error: message }), "error");
+  } else {
+    updateError.set("");
+    if (prompt && changed) openAppUpdatePrompt();
   }
 }
 
-function showAvailableUpdate(version: string, notify: boolean): void {
-  const phase = updatePhase();
-  if (!version || (phase !== "idle" && phase !== "available")) return;
-  const changed = phase !== "available" || version !== updateVersion();
-  updateVersion.set(version);
-  updatePhase.set("available");
-  if (notify && changed) pushToast(tr("shell.updates.available", { version }), "info");
-}
-
-async function readPendingUpdate(notify = false): Promise<void> {
+async function readPendingUpdate(prompt = false, recoverMissingDownload = false): Promise<void> {
   if (!inAppUpdatesAvailable()) return;
   const revision = ++updateRevision;
   try {
@@ -1421,18 +1520,22 @@ async function readPendingUpdate(notify = false): Promise<void> {
     });
     if (revision !== updateRevision) return;
     if (status && "download" in status) {
-      const hasReminder = "reminderAt" in status;
-      if (hasReminder) updateReminderAt.set(status.reminderAt ?? null);
-      if (status.download) applyUpdateDownload(status.download);
-      else if (status.pending) showReadyUpdate(status.pending, notify && !hasReminder);
-      else if (status.available) showAvailableUpdate(status.available.version, notify && !hasReminder);
-      else if (isUpdateDownloading()) updatePhase.set("available");
-      else if (hasReminder && (updatePhase() === "available" || updatePhase() === "ready")) {
-        updateNoticeRequested.set(false);
+      if (status.download) {
+        applyUpdateDownload(status.download);
+        return;
+      }
+      if (updatePhase() === "installing" || (isUpdateDownloading() && !prompt && !recoverMissingDownload)) return;
+      if (status.available?.latestVersion) {
+        showAvailableUpdate(status.available.latestVersion);
+      } else if (status.pending) {
+        showReadyUpdate(status.pending, prompt);
+      } else if (isUpdateDownloading()) {
+        updatePhase.set("available");
+      } else if (status.available === null && updatePhase() === "available") {
         updatePhase.set("idle");
       }
     } else {
-      showReadyUpdate(status, notify);
+      showReadyUpdate(status, prompt);
     }
   } catch (error) {
     console.warn("Failed to read pending update", error);
@@ -1445,6 +1548,8 @@ async function checkForAppUpdates(): Promise<void> {
   }
   updateRevision++;
   const previous = updatePhase();
+  updateError.set("");
+  updateUpToDate.set(false);
   updatePhase.set("checking");
   try {
     const result = await invokeCommand<{
@@ -1454,23 +1559,25 @@ async function checkForAppUpdates(): Promise<void> {
     }>("check_for_updates", {});
     if (updatePhase() !== "checking") return;
     if (result?.updateAvailable && result.latestVersion) {
+      updateUpToDate.set(false);
       if (previous === "ready" && updateVersion() === result.latestVersion) {
         updatePhase.set("ready");
         pushToast(tr("shell.updates.readyVersion", { version: result.latestVersion }), "info");
       } else {
-        updateVersion.set(result.latestVersion);
-        updatePhase.set("available");
-        if (updateReminderAt() !== undefined) updateNoticeRequested.set(true);
-        else pushToast(tr("shell.updates.available", { version: result.latestVersion }), "info");
+        showAvailableUpdate(result.latestVersion);
+        pushToast(tr("shell.updates.available", { version: result.latestVersion }), "info");
       }
     } else {
       updatePhase.set(previous === "ready" ? "ready" : "idle");
+      updateUpToDate.set(previous !== "ready");
       pushToast(tr("shell.updates.upToDate", { version: result?.currentVersion ?? "" }), "success");
     }
   } catch (error) {
     if (updatePhase() !== "checking") return;
     updatePhase.set(previous === "ready" ? "ready" : "idle");
-    pushToast(tr("shell.updates.failed", { error: errorText(error) }), "error");
+    const message = errorText(error);
+    updateError.set(message);
+    pushToast(tr("shell.updates.failed", { error: message }), "error");
   }
 }
 
@@ -1478,16 +1585,16 @@ async function downloadAppUpdate(): Promise<void> {
   const expected = updateVersion();
   if (!expected || updatePhase() !== "available") return;
   updateRevision++;
-  updateNoticeRequested.set(false);
+  updateError.set("");
+  updateUpToDate.set(false);
   updateFraction.set(null);
   updatePhase.set("downloading");
   try {
     const pending = await invokeCommand<PendingAppUpdate>("download_update", {
       expectedVersion: expected,
     });
-    if (isUpdateDownloading() && updateVersion() !== expected && updateVersion() !== pending?.version) return;
-    showReadyUpdate(pending?.version ? pending : { version: expected }, updateReminderAt() === undefined);
-    if (updateReminderAt() !== undefined) void readPendingUpdate();
+    if (updateVersion() !== expected && updateVersion() !== pending?.version) return;
+    showReadyUpdate(pending?.version ? pending : { version: expected }, true);
   } catch (error) {
     showUpdateDownloadFailure(expected, error);
   }
@@ -1497,48 +1604,43 @@ function showUpdateDownloadFailure(version: string, error: unknown): void {
   if (!isUpdateDownloading() || updateVersion() !== version) return;
   updateRevision++;
   updatePhase.set("available");
-  pushToast(tr("shell.updates.failed", { error: errorText(error) }), "error");
+  const message = errorText(error);
+  updateError.set(message);
+  pushToast(tr("shell.updates.failed", { error: message }), "error");
 }
 
 async function installAppUpdate(): Promise<void> {
   const version = updateVersion();
-  if (!version || updatePhase() !== "ready" || updateRebootRequired()) return;
+  if (!version || updatePhase() !== "ready") return;
   updateRevision++;
-  updateNoticeRequested.set(false);
-  if (updateReminderAt() !== undefined) updateReminderAt.set(null);
+  updatePromptOpen.set(false);
+  updateError.set("");
   updatePhase.set("installing");
   try {
     await invokeCommand<unknown>("install_pending_update", { version });
   } catch (error) {
     updatePhase.set("ready");
-    pushToast(tr("shell.updates.failed", { error: errorText(error) }), "error");
+    const message = errorText(error);
+    updateError.set(message);
+    pushToast(tr("shell.updates.failed", { error: message }), "error");
   }
 }
 
-function requestAppUpdateInstall(): void {
-  if (updateRebootRequired()) return;
-  if (updateReminderAt() === undefined) void installAppUpdate();
-  else {
-    aboutOpen.set(false);
-    updateNoticeRequested.set(true);
-  }
-}
-
-async function dismissAppUpdateReminder(action: "later" | "skip"): Promise<void> {
-  const stage = updatePhase();
-  if (stage !== "available" && stage !== "ready") return;
-  updateNoticeRequested.set(false);
-  updateReminderAt.set(null);
-  try {
-    await invokeCommand("app_update_reminder", { stage, version: updateVersion(), action });
-  } catch (error) {
-    pushToast(tr("shell.updates.failed", { error: errorText(error) }), "error");
-  } finally {
-    void readPendingUpdate();
-  }
+function aboutUpdateState(): AboutUpdateState {
+  return {
+    phase: updatePhase(),
+    version: updateVersion(),
+    fraction: updateFraction(),
+    upToDate: updateUpToDate(),
+    error: updateError(),
+    onCheck: () => void checkForAppUpdates(),
+    onDownload: () => void downloadAppUpdate(),
+    onInstall: openAppUpdatePrompt,
+  };
 }
 
 function updateMenuItem(): DropdownMenuItem {
+  // A native NSH window does not run Tauri's updater; the menu says so instead of failing.
   if (!inAppUpdatesAvailable()) {
     return {
       id: "footer-updates",
@@ -1565,11 +1667,10 @@ function updateMenuItem(): DropdownMenuItem {
     case "ready":
       return {
         id: "footer-updates",
-        label: updateRebootRequired() ? tr("shell.updates.rebootRequired") : tr("shell.updates.install", { version: updateVersion() }),
+        label: tr("shell.updates.install", { version: updateVersion() }),
         icon: "refresh",
         accessibilityLabel: "footer-update-install",
-        disabled: updateRebootRequired(),
-        onSelect: requestAppUpdateInstall,
+        onSelect: openAppUpdatePrompt,
       };
     case "installing":
       return { id: "footer-updates", label: tr("shell.updates.installing"), icon: "refresh", disabled: true };
@@ -2016,7 +2117,7 @@ function resolveAuxDockTarget(dx: number, dy: number, pos: PanPoint | null): Aux
   const w = shellWidth();
   const h = shellHeight();
   const current = auxPaneSide();
-  if (h > 0 && pos && pos.y >= (hasWindowsTitleBar() ? layout.topBarHeight : 0) + h * 0.66) {
+  if (h > 0 && pos && pos.y >= (hasWindowsTitleBar() ? layout.windowsTitleBarHeight : 0) + h * 0.66) {
     return "bottom";
   }
   if (current !== "bottom" && dy > 72 && Math.abs(dy) >= Math.abs(dx) * 0.8) {
@@ -2046,14 +2147,15 @@ function AuxPane(props: { captionInset?: () => number } = {}) {
   const scopeMenuOpen = signal(false);
   const scopeAnchor = signal<ViewRef | null>(null);
   const showScope = () => !compactShell() && auxShowScopeSwitcher();
-  // Adaptive 3-tier Antigravity pill tabs: full icon+label pills when >= 580 px,
-  // icon-only inactive pills + active label pill when narrow (260-579 px), and
-  // dropdown picker only when ultra-cramped (< 260 px).
+  // Adaptive 3-tier pill tabs: full icon+label pills when wide, 5 icon-only + active
+  // icon+label pill when medium, and dropdown picker when narrow. Only tab text scales
+  // with uiFontScale(); icons, paddings, gaps, drag handle, and action buttons stay fixed.
   const availHeaderWidth = () =>
-    headerWidth() - (props.captionInset?.() ?? 0) - (showScope() ? 160 : 0);
-  const useTabPicker = () => headerWidth() > 0 && availHeaderWidth() < Math.round(260 * uiFontScale());
+    headerWidth() - (props.captionInset?.() ?? 0) - (showScope() ? 176 : 0);
+  const useTabPicker = () =>
+    headerWidth() > 0 && availHeaderWidth() < Math.round(304 + 80 * uiFontScale());
   const useCompactTabPills = () =>
-    !compactShell() && headerWidth() > 0 && availHeaderWidth() < Math.round(580 * uiFontScale());
+    !compactShell() && headerWidth() > 0 && availHeaderWidth() < Math.round(340 + 310 * uiFontScale());
   const draggingHeader = signal(false);
   let lastDragPos: PanPoint | null = null;
   cleanup(() => {
@@ -2245,17 +2347,18 @@ function AuxPane(props: { captionInset?: () => number } = {}) {
     <UiTheme.Provider value={componentAppearance()}>
       <PillTabs
         role="tablist"
-        size={compactShell() ? "md" : "sm"}
-        compactInactive={!compactShell() && useCompactTabPills()}
+        shape="row"
+        size="sm"
+        compactInactive={useCompactTabPills()}
         activeId={auxPaneTab()}
         onSelect={id => auxPaneTab.set(id as AuxPaneTab)}
         selectionIndicator={{
           ready: () => Boolean(auxTabFrames()[auxPaneTab()]),
           recordFrame: recordAuxTabFrame,
-          view: <SelectionCapsule value={() => auxPaneTab()} frames={auxTabFrames} style={() => ({
-            borderRadius: radii.pill,
+          view: <SelectionCapsule testID="aux-tab-selection-capsule" value={() => auxPaneTab()} frames={auxTabFrames} style={() => ({
+            borderRadius: radii.md,
             borderCurve: "continuous",
-            backgroundColor: designControlColors()?.rowSelection ?? palette().chromeActive,
+            backgroundColor: palette().panelHover,
           })} />,
         }}
         style={{ height: "100%" }}
@@ -2263,11 +2366,11 @@ function AuxPane(props: { captionInset?: () => number } = {}) {
           id: tab.id,
           label: tr(tab.labelKey),
           accessibilityLabel: `aux-tab-${tab.id}`,
-          tooltip: compactShell() ? undefined : <TooltipBubble text={tr(tab.labelKey)} />,
+          tooltip: <TooltipBubble text={tr(tab.labelKey)} />,
           icon: (active, hovered) => (
             <Icon
               name={tab.icon}
-              size={compactShell() ? 14 : 12}
+              size={13}
               color={active ? palette().text : hovered ? palette().textSecondary : palette().textMuted}
             />
           ),
@@ -2312,7 +2415,8 @@ function AuxPane(props: { captionInset?: () => number } = {}) {
         minWidth: 0,
         minHeight: 0,
         flexDirection: "column",
-        paddingBottom: compactShell() && (auxFillsScene() || !phoneTabScenes().includes(activeScene())) ? safeArea().bottom : 0,
+        paddingBottom: compactShell() && keyboardFrame().height === 0 && (auxFillsScene() || !phoneTabScenes().includes(activeScene()))
+          ? safeArea().bottom : 0,
         backgroundColor: palette().canvas,
       }}
     >
@@ -2321,14 +2425,14 @@ function AuxPane(props: { captionInset?: () => number } = {}) {
         onLayout={event => headerWidth.set(event.bounds.size.width)}
         style={{
           height: compactShell() ? layout.phoneTopBarHeight : layout.topBarHeight,
-          paddingLeft: compactShell() ? space.md : space.sm,
+          paddingLeft: compactShell() ? space.xs : controlsLead() ? space.sm : space.xs,
           paddingRight: compactShell() ? space.xs : (props.captionInset?.() ?? 0) + space.md,
           paddingBottom: !auxAsSheet() && (auxPaneSide() !== "bottom" || auxFillsScene())
             ? sceneToolbarBottomPadding()
             : 0,
           flexDirection: "row",
           alignItems: "stretch",
-          gap: space.sm,
+          gap: space.xs,
           flexShrink: 0,
           backgroundColor: palette().canvas,
           borderBottomWidth: 1,
@@ -2339,62 +2443,79 @@ function AuxPane(props: { captionInset?: () => number } = {}) {
         <If
           when={compactShell()}
           else={
-            <If
-              when={useTabPicker()}
-              else={auxTabItems()}
-            >
-              <SelectDropdown
-                testID="aux-tab-picker"
-                variant="ghost"
-                size="sm"
-                style={{ alignSelf: "center" }}
-                options={AUX_TABS.map(tab => ({ value: tab.id, label: tr(tab.labelKey), icon: tab.icon }))}
-                value={auxPaneTab()}
-                onChange={tab => auxPaneTab.set(tab)}
-              />
-            </If>
-          }
-        >
-          <ScrollArea
-            orientation="horizontal"
-            smoothWheel
-            edgeFade
-            edgeColor={palette().canvas}
-            scrollbarVisibility="hidden"
-            style={{ flex: 1, minWidth: 0 }}
-            contentStyle={{ flexDirection: "row", alignItems: "center", gap: space.xs, paddingRight: space.sm }}
-          >
-            {auxTabItems()}
-          </ScrollArea>
-        </If>
-        {auxScopeChip()}
-        {/* Draggable header spacer: pull downwards to dock at bottom, or left/right to move sides. */}
-        <If when={!compactShell()}>
-          <View
-            {...headerDragResponder.panHandlers}
-            accessibilityLabel="aux-dock-drag-handle"
-            tooltip={<TooltipBubble text={tr("nav.dragToDock")} />}
-            style={{
-              flex: 1,
-              minWidth: 24,
-              alignSelf: "stretch",
-              alignItems: "center",
-              justifyContent: "center",
-              cursor: draggingHeader() ? "grabbing" : "grab",
-              userSelect: "none",
-            }}
-          >
             <View
               style={{
-                width: 28,
-                height: 3,
-                borderRadius: radii.pill,
-                backgroundColor: palette().accent,
-                opacity: draggingHeader() ? 1 : 0,
-                ...paintTransition(MOTION_DURATION.fast),
+                flex: 1,
+                minWidth: 0,
+                flexDirection: "row",
+                alignItems: "stretch",
+                gap: space.sm,
+                paddingHorizontal: space.xs,
+                overflow: "hidden",
               }}
+            >
+              <If
+                when={useTabPicker()}
+                else={auxTabItems()}
+              >
+                <SelectDropdown
+                  testID="aux-tab-picker"
+                  variant="ghost"
+                  size="sm"
+                  style={{ alignSelf: "center" }}
+                  options={AUX_TABS.map(tab => ({ value: tab.id, label: tr(tab.labelKey), icon: tab.icon }))}
+                  value={auxPaneTab()}
+                  onChange={tab => auxPaneTab.set(tab)}
+                />
+              </If>
+              {auxScopeChip()}
+              {/* Draggable header spacer: pull downwards to dock at bottom, or left/right to move sides. */}
+              <View
+                {...headerDragResponder.panHandlers}
+                accessibilityLabel="aux-dock-drag-handle"
+                tooltip={<TooltipBubble text={tr("nav.dragToDock")} />}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  alignSelf: "stretch",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  overflow: "hidden",
+                  cursor: draggingHeader() ? "grabbing" : "grab",
+                  userSelect: "none",
+                }}
+              >
+                <View
+                  style={{
+                    width: 28,
+                    height: 3,
+                    borderRadius: radii.pill,
+                    backgroundColor: palette().accent,
+                    opacity: draggingHeader() ? 1 : 0,
+                    ...paintTransition(MOTION_DURATION.fast),
+                  }}
+                />
+              </View>
+            </View>
+          }
+        >
+          <UiTheme.Provider value={componentAppearance()}>
+            <MobileTabBar
+              label="aux-tool-tabs"
+              height={layout.phoneTopBarHeight - 1}
+              safeAreaBottom={0}
+              style={{ flex: 1, minWidth: 0, borderTopWidth: 0, backgroundColor: palette().canvas }}
+              tabs={AUX_TABS.map(tab => ({
+                id: tab.id,
+                testID: `aux-tab-${tab.id}`,
+                accessibilityLabel: tr(tab.labelKey),
+                label: tr(tab.shortLabelKey && headerWidth() < 480 * uiFontScale() ? tab.shortLabelKey : tab.labelKey),
+                selected: auxPaneTab() === tab.id,
+                onPress: () => auxPaneTab.set(tab.id),
+                renderIcon: color => <Icon name={tab.icon} size={18} color={color} />,
+              }))}
             />
-          </View>
+          </UiTheme.Provider>
         </If>
         <If when={!controlsLead()}>{controls}</If>
       </View>
@@ -2595,10 +2716,13 @@ const COMMAND_ICONS: Readonly<Record<string, IconName>> = {
   "": "edit",
   openbitfun: "sparkles",
   "all-sessions": SCENE_META["all-sessions"].icon,
-  assistants: "bot",
+  assistants: "agent",
   agents: "shapes",
   skills: "bolt",
   routines: "clock",
+  overview: "home",
+  "task-board": "clock",
+  library: "package",
   files: "folder",
   git: "git-branch",
   terminal: "terminal",
@@ -2726,10 +2850,10 @@ async function toggleMainWindowFullscreen(): Promise<void> {
 const shellWidth = signal(0);
 const shellHeight = signal(0);
 /** Phone-sized layouts: the sidebar becomes an overlay drawer and side panes fill the scene. */
-const compactShell = computed(() => shellWidth() > 0 && shellWidth() <= layout.phoneMaxWidth);
-const desktopWorkbench = computed(() => nativeWindow() && shellWidth() > layout.phoneMaxWidth);
+const compactShell = computed(() => usesPhoneLayout(shellWidth(), shellHeight()));
 /** Track workbench tabs on all desktop/tablet widths; show on native desktop or in WebUI once 2+ tabs exist. */
-const trackableWorkbench = computed(() => shellWidth() > layout.phoneMaxWidth);
+const trackableWorkbench = computed(() => shellWidth() > 0 && !compactShell());
+const desktopWorkbench = computed(() => nativeWindow() && trackableWorkbench());
 const showWorkbenchTabStrip = computed(() =>
   desktopWorkbench() || (!compactShell() && activeScene() !== "settings" && workbenchTabCount() >= 2),
 );
@@ -2740,9 +2864,11 @@ const sidebarDocked = computed(() => drawerOpen() && !compactShell() && !overlay
 const nativeWindowsCanvas = computed(() => nativeWindow() && windowPlatform() === "windows");
 const nativeMacCanvas = computed(() => nativeWindow() && windowPlatform() === "macos" && !compactShell());
 const windowToolbarBottomPadding = computed(() => nativeMacCanvas() ? macToolbarBottomPadding : 0);
-// The desktop scene and sidebar share the caption row. A compact window cannot
-// reserve the system buttons' width in its touch-sized scene headers.
-const hasWindowsTitleBar = computed(() => nativeWindowsCanvas() && compactShell() && windowControlsRightInsetPx() > 0);
+// Windows hosts the native minimize/maximize/close caption buttons in a dedicated
+// top title bar row so scene toolbars and headers stay unobstructed below it.
+const hasWindowsTitleBar = computed(() =>
+  nativeWindowsCanvas() && !windowFullscreen() && !pageDrawsWindowControls(),
+);
 const workspaceCaptionInset = computed(() => hasWindowsTitleBar() ? 0 : windowControlsRightInsetPx());
 const joinedWindowsCanvas = computed(() => nativeWindowsCanvas() && sidebarDocked());
 const floatingCanvas = computed(() => !compactShell() && !nativeWindowsCanvas());
@@ -2833,11 +2959,11 @@ const sceneCanHostNavigation = computed(() => {
   }
 });
 const inlineSceneNavigation = computed(() =>
-  !compactShell() && !sidebarDocked() && !pageDrawsWindowControls() && sceneCanHostNavigation(),
+  !hasWindowsTitleBar() && !compactShell() && !sidebarDocked() && !pageDrawsWindowControls() && sceneCanHostNavigation(),
 );
 const collapsedSceneNavigation = {
   inset: collapsedNavInset,
-  actions: () => <CollapsedNavActions />,
+  actions: () => <TopBarNavActions />,
 };
 const sceneLeadingNavigation = () => inlineSceneNavigation() && !drawerOpen() ? collapsedSceneNavigation : null;
 
@@ -2878,7 +3004,10 @@ function sceneCaptionInset(): number {
 const dockedAuxMaxHeight = computed(() => {
   const height = shellHeight();
   if (height <= 0) return AUX_MAX_HEIGHT;
-  const canvasHeight = Math.max(0, height - (nativeWindowsCanvas() ? 0 : layout.canvasInset * 2) - layout.topBarHeight);
+  const canvasHeight = Math.max(
+    0,
+    height - (nativeWindowsCanvas() ? 0 : layout.canvasInset * 2) - layout.topBarHeight,
+  );
   const maxByCol = Math.floor(canvasHeight * 0.68) - 9;
   return Math.max(AUX_MIN_HEIGHT, Math.min(AUX_MAX_HEIGHT, maxByCol));
 });
@@ -2916,9 +3045,9 @@ const sheetAuxMaxWidth = computed(() => {
 /** Effective overlay sheet width backed by `auxPaneWidth()` and clamped to the viewport. */
 const sheetAuxWidth = computed(() => Math.max(AUX_MIN_WIDTH, Math.min(sheetAuxMaxWidth(), auxPaneWidth())));
 
-function CollapsedNavActions(props: { surface?: ControlSurface; showDivider?: boolean }) {
+function TopBarNavActions(props: { surface?: ControlSurface; showDivider?: boolean }) {
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: space.hair, flexShrink: 0 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: hasWindowsTitleBar() ? space.sm + space.hair : space.hair, flexShrink: 0 }}>
       <IconButton
         icon="panel-left"
         size="xs"
@@ -2954,15 +3083,16 @@ function CollapsedNavActions(props: { surface?: ControlSurface; showDivider?: bo
 
 function WindowsTitleBar() {
   return (
-    <WindowsChromeTitleBar
-      testID="windows-title-bar"
-      title={() => tr("product.name")}
-      leading={
-        <If when={!compactShell() && !drawerOpen()}>
-          <CollapsedNavActions surface="chrome" />
+    <UiTheme.Provider value={componentChromeAppearance()}>
+      <TitleBar testID="windows-title-bar" style={{
+        height: layout.windowsTitleBarHeight, flexShrink: 0, alignItems: "center",
+        backgroundColor: palette().chromeBg, paddingLeft: space.sm,
+      }}>
+        <If when={!compactShell()}>
+          <TopBarNavActions surface="chrome" showDivider={false} />
         </If>
-      }
-    />
+      </TitleBar>
+    </UiTheme.Provider>
   );
 }
 
@@ -2992,7 +3122,7 @@ function SceneTopBar() {
       }}
     >
       <If when={!drawerOpen()}>
-        <CollapsedNavActions showDivider={showWorkbenchTabStrip()} />
+        <TopBarNavActions showDivider={showWorkbenchTabStrip()} />
       </If>
       <If when={showWorkbenchTabStrip()} else={<View
         focusable={false}
@@ -3045,16 +3175,14 @@ function phoneTitle(scene: SceneId): string {
 }
 
 /**
- * The phone top bar, 56: ☰ conversations | title | avatar on OpenBitFun; the
+ * The phone top bar: ☰ conversations | title | avatar on OpenBitFun; the
  * page title on the other tabs (Library adds its scope chip on the right); ‹
  * and the title on pushed pages. A session draws its own header, so there is
  * none here.
  */
 function PhoneTopBar() {
   const isTab = () => phoneTabScenes().includes(activeScene());
-  const isHome = () => activeScene() === phoneHomeScene();
   const isLibrary = () => activeScene() === "library";
-  const isLarge = () => isTab() && isHome();
   const handleBack = () => {
     if (activeScene() === "settings" && popSettingsCompactSubpage()) return;
     if (canGoBack()) goBackScene();
@@ -3064,7 +3192,7 @@ function PhoneTopBar() {
     <PhoneNavigationBar
       accessibilityLabel="phone-top-bar"
       title={phoneTitle(activeScene())}
-      large={isLarge()}
+      root={isTab()}
       leading={
         <If
           when={isTab()}
@@ -3104,7 +3232,7 @@ function PhoneTopBar() {
               variant="quiet"
               accessibilityLabel="phone-search"
               tooltip={tr("nav.search")}
-              onPress={() => openGlobalSearch()}
+              onPress={() => openGlobalSearch("", { trigger: "pointer" })}
               style={{ width: layout.touchTarget, height: layout.touchTarget, borderRadius: radii.pill }}
             />
           </If>
@@ -3246,7 +3374,7 @@ function CompactDrawer(props: { open: () => boolean }) {
           tooltip={tr("nav.search")}
           onPress={() => {
             drawerOpen.set(false);
-            openGlobalSearch();
+            openGlobalSearch("", { trigger: "pointer" });
           }}
           style={{ width: layout.touchTarget, height: layout.touchTarget }}
         />
@@ -3274,7 +3402,7 @@ function CompactDrawer(props: { open: () => boolean }) {
 function OverlaySidebarDrawer(props: { open: () => boolean }) {
   return <NavigationDrawer open={props.open} width={() => layout.navDrawerWidth} label={tr("tree.workspaces")}
     panelLabel="overlay-sidebar" dismissLabel="overlay-sidebar-scrim">
-    <NavBar />
+    <If when={!hasWindowsTitleBar()}><NavBar /></If>
     <NavPanel onNavigate={() => drawerOpen.set(false)} />
   </NavigationDrawer>;
 }
@@ -3528,41 +3656,20 @@ function AppUpdateProgressNotice() {
   );
 }
 
-function automaticUpdateForeground(): boolean {
-  return (updateWindowForeground() ?? true) && lifecycle() === "active";
-}
-
-function AppUpdateReminder() {
-  const visible = () => automaticUpdateForeground() && (updateReminderDue() || updateNoticeRequested());
-  const available = () => visible() && updatePhase() === "available" && (updateNoticeRequested() || !hasOpenModal());
-  const ready = () => visible() && updatePhase() === "ready" && !updateRebootRequired() && !hasOpenModal();
+function AppUpdateRestartPrompt() {
   return (
-    <>
-      <If when={available()}>
-        <FloatingNotice persistent icon="download"
-          message={tr("shell.updates.available", { version: updateVersion() })}
-          accessibilityLabel="app-update-available-notice"
-          dismissLabel={tr("shell.updates.later")} onDismiss={() => void dismissAppUpdateReminder("later")}
-          action={<View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.xs }}>
-            <Button label={tr("shell.updates.skipVersion")} variant="ghost" size="xs"
-              accessibilityLabel="app-update-skip-version" onPress={() => void dismissAppUpdateReminder("skip")} />
-            <Button label={tr("shell.updates.later")} variant="secondary" size="xs"
-              accessibilityLabel="app-update-remind-later" onPress={() => void dismissAppUpdateReminder("later")} />
-            <Button label={tr("shell.updates.download", { version: updateVersion() })} variant="primary" size="xs"
-              accessibilityLabel="app-update-download" onPress={() => void downloadAppUpdate()} />
-          </View>}
-        />
-      </If>
-      <ModalDialog open={ready()} title={tr("shell.updates.readyVersion", { version: updateVersion() })}
-        size="sm" trackModalPresence={false} accessibilityLabel="app-update-install-prompt" onClose={() => void dismissAppUpdateReminder("later")}
-        footer={<View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm }}>
-          <Button label={tr("shell.updates.later")} variant="secondary" size="sm"
-            accessibilityLabel="app-update-install-later" onPress={() => void dismissAppUpdateReminder("later")} />
-          <Button label={tr("shell.restartToUpdate")} variant="primary" size="sm"
-            accessibilityLabel="app-update-confirm-install" onPress={() => void installAppUpdate()} />
-        </View>}
-      />
-    </>
+    <ModalDialog open={updatePromptOpen()} size="sm" accessibilityLabel="app-update-restart-prompt"
+      title={tr("shell.updates.readyVersion", { version: updateVersion() })}
+      onClose={() => updatePromptOpen.set(false)}
+      footer={<View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
+        <Button size="sm" variant="secondary" label={tr("shell.updates.later")}
+          accessibilityLabel="app-update-restart-later" onPress={() => updatePromptOpen.set(false)} />
+        <Button size="sm" variant="primary" label={tr("shell.restartToUpdate")}
+          accessibilityLabel="app-update-restart-confirm" onPress={() => void installAppUpdate()} />
+      </View>}
+    >
+      <Text style={textStyle("body", { color: palette().textSecondary })}>{tr("shell.updates.restartMessage")}</Text>
+    </ModalDialog>
   );
 }
 
@@ -3597,46 +3704,6 @@ function StudioApp() {
   });
   // Fast local-only reads first (zero network RTT): theme, font, content width, layout, window chrome.
   bindWindowShell(() => { void initWindowChrome(); });
-  const network = globalThis as {
-    navigator?: { onLine?: boolean };
-    addEventListener?: (type: string, listener: () => void) => void;
-    removeEventListener?: (type: string, listener: () => void) => void;
-  };
-  const updaterOnline = signal(network.navigator?.onLine !== false);
-  if (network.addEventListener && network.removeEventListener) {
-    const onNetworkChange = () => updaterOnline.set(network.navigator?.onLine !== false);
-    network.addEventListener("online", onNetworkChange);
-    network.addEventListener("offline", onNetworkChange);
-    cleanup(() => {
-      network.removeEventListener?.("online", onNetworkChange);
-      network.removeEventListener?.("offline", onNetworkChange);
-    });
-  }
-  let reportedForeground: boolean | undefined;
-  effect(() => {
-    if (updateWindowForeground() === undefined) return;
-    const foreground = automaticUpdateForeground() && updaterOnline();
-    if (foreground === reportedForeground) return;
-    reportedForeground = foreground;
-    untracked(() => {
-      void invokeCommand("host_shell_attach", { updateForeground: foreground }).catch(error => {
-        console.warn("Failed to report the updater window state", error);
-      });
-    });
-  });
-  effect(() => {
-    const at = updateReminderAt();
-    if (!automaticUpdateForeground() || at == null) {
-      updateReminderDue.set(false);
-      return;
-    }
-    const timeLeft = at - Date.now();
-    updateReminderDue.set(timeLeft <= 0);
-    if (timeLeft > 0) {
-      const timer = setTimeout(() => updateReminderDue.set(true), timeLeft);
-      cleanup(() => clearTimeout(timer));
-    }
-  });
   effect(() => {
     if (!inAppUpdatesAvailable()) return;
     const localUpdateEvent = (origin: string) => !origin || origin === entryDeviceId();
@@ -3649,20 +3716,18 @@ function StudioApp() {
     cleanup(listenEvent("openbitfun-update-ready", (_, meta) => {
       if (localUpdateEvent(meta.origin)) void readPendingUpdate(true);
     }));
-    cleanup(listenEvent("update://available", (_, meta) => {
-      if (localUpdateEvent(meta.origin)) void readPendingUpdate(true);
-    }));
-    cleanup(listenEvent("update://state", (_, meta) => {
+    cleanup(listenEvent("update://availability", (_, meta) => {
       if (localUpdateEvent(meta.origin)) void readPendingUpdate();
     }));
     cleanup(listenEvent("backend://events-dropped", (_, meta) => {
-      if (localUpdateEvent(meta.origin)) void readPendingUpdate(true);
+      if (localUpdateEvent(meta.origin)) void readPendingUpdate(false, true);
     }));
-    untracked(() => { void readPendingUpdate(true); });
+    untracked(() => { void readPendingUpdate(); });
   });
   const localAppearanceReady = loadAppearance();
   void loadLocalFontPreference();
   const localContentWidthReady = loadContentWidth();
+  const localSidebarPinsReady = loadSidebarPins();
   void loadBtwClosePreference();
   initAccountRecords();
   void loadShellLayout();
@@ -3695,6 +3760,7 @@ function StudioApp() {
     void localAppearanceReady.then(() => syncAppearanceFromHost({ initial: true }));
     void loadFontPreference();
     void localContentWidthReady.then(() => syncContentWidthFromHost());
+    void localSidebarPinsReady.then(() => syncSidebarPinsFromHost());
     initAccountSync();
     ensureQuickActions();
     void loadAccountState();
@@ -3891,8 +3957,11 @@ function StudioApp() {
       onLayout={event => {
         const width = event.bounds.size.width;
         const height = event.bounds.size.height;
-        if (width > 0 && Math.abs(width - shellWidth()) > 1) shellWidth.set(width);
-        if (height > 0 && Math.abs(height - shellHeight()) > 1) shellHeight.set(height);
+        // During rotation a transient pair of two long edges would exit the phone stack.
+        batch(() => {
+          if (width > 0 && Math.abs(width - shellWidth()) > 1) shellWidth.set(width);
+          if (height > 0 && Math.abs(height - shellHeight()) > 1) shellHeight.set(height);
+        });
       }}
       style={{
         flex: 1,
@@ -3924,7 +3993,7 @@ function StudioApp() {
                 // sidebar inward keeps the divider and the canvas in place.
                 width: navWidth() - canvasTopInset(),
                 marginLeft: canvasTopInset(),
-                marginTop: canvasTopInset(),
+                marginTop: hasWindowsTitleBar() ? space.sm : canvasTopInset(),
                 flexShrink: 1,
                 minWidth: layout.navMinWidth - canvasTopInset(),
                 maxWidth: layout.navMaxWidth - canvasTopInset(),
@@ -3933,7 +4002,7 @@ function StudioApp() {
                 backgroundColor: palette().chromeBg,
               }}
             >
-              <NavBar windowInset={canvasTopInset()} />
+              <If when={!hasWindowsTitleBar()}><NavBar windowInset={canvasTopInset()} /></If>
               <NavPanel />
             </View>
             <SplitHandle
@@ -3966,7 +4035,7 @@ function StudioApp() {
         floating={floatingCanvas()} joinsSidebar={joinedWindowsCanvas()}
         insetTop={canvasTopInset()} insetOutside={canvasEdgeInset()} insetLeading={canvasLeftInset()}
         paddingLeft={compactShell() ? safeArea().left : 0} paddingRight={compactShell() ? safeArea().right : 0}
-        paddingBottom={platform.os === "ios" && compactShell() && activeScene() === "sessions" ? keyboardFrame().height : 0}
+        paddingBottom={compactShell() ? keyboardFrame().height : 0}
         radius={layout.canvasRadius} fill={palette().canvas} border={palette().borderSubtle} shadow={palette().shadowSceneEdge}
       >
         <If
@@ -4088,7 +4157,7 @@ function StudioApp() {
             )}
           </If>
         </PhoneEdgeBackGesture>
-        <If when={compactShell() && phoneTabScenes().includes(activeScene()) && !(auxPaneOpen() && auxFillsScene())}>
+        <If when={compactShell() && keyboardFrame().height === 0 && phoneTabScenes().includes(activeScene()) && !(auxPaneOpen() && auxFillsScene())}>
           <PhoneTabs />
         </If>
       </WorkbenchCanvas>
@@ -4133,7 +4202,8 @@ function StudioApp() {
       <If when={sshModalsEverOpened()}>
         <LazySshWorkspaceModals />
       </If>
-      <AboutDialog updateAction={inAppUpdatesAvailable() ? updateMenuItem() : undefined} />
+      <AboutDialog update={inAppUpdatesAvailable() ? aboutUpdateState() : undefined} />
+      <AppUpdateRestartPrompt />
       <LanWebUiDialog />
       <CloseAskDialog />
       <ImageLightboxHost />
@@ -4141,7 +4211,6 @@ function StudioApp() {
       <BackendConnectionBanner />
       <FleetUpdateNotice />
       <AppUpdateProgressNotice />
-      <AppUpdateReminder />
       <WebUiUpdateNotice />
       <ErrorBanner />
     </View>

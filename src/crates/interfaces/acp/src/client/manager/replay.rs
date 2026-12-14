@@ -11,7 +11,7 @@ use openbitfun_core::service::session::{DialogTurnData, ModelRoundData, TurnStat
 use openbitfun_core::util::errors::OpenBitFunResult;
 
 use super::super::session_persistence::{
-    AcpSessionPersistence, PENDING_TURN_KEY, UNSENT_FINISH_REASON,
+    active_client, turn_belongs_to, AcpSessionPersistence, PENDING_TURN_KEY, UNSENT_FINISH_REASON,
 };
 use super::super::stream::{
     decode_session_update, AcpClientStreamEvent, AcpStreamRoundTracker, AcpToolCallTracker,
@@ -321,6 +321,14 @@ impl History {
         if !AcpSessionPersistence::has_history_gap(&record) {
             return Ok(Outcome::Repaired);
         }
+        // A remote replay only covers prompts sent to this agent. Identical
+        // text or message IDs in another agent's turns cannot identify a reply.
+        let Some(client) = active_client(&record) else {
+            return Ok(Outcome::Retry);
+        };
+        if !turn_belongs_to(&record, &self.turns[0], client) {
+            return Ok(Outcome::Retry);
+        }
         let custom = record.custom_metadata.as_ref();
         let first_owned = custom.and_then(|v| v.get("acpRuntimeFromTurn")?.as_u64());
         let pending_id = custom.and_then(|v| v.get(PENDING_TURN_KEY)?.get("turnId")?.as_str());
@@ -341,6 +349,7 @@ impl History {
             .filter(|t| {
                 t.kind == openbitfun_core::service::session::DialogTurnKind::UserDialog
                     && t.finish_reason.as_deref() != Some(UNSENT_FINISH_REASON)
+                    && turn_belongs_to(&record, t, client)
             })
             .collect();
         // An unsent local turn has no position in the agent's history. Appending a remote
@@ -348,7 +357,10 @@ impl History {
         let trailing_unsent = local
             .iter()
             .rev()
-            .find(|t| t.kind == openbitfun_core::service::session::DialogTurnKind::UserDialog)
+            .find(|t| {
+                t.kind == openbitfun_core::service::session::DialogTurnKind::UserDialog
+                    && turn_belongs_to(&record, t, client)
+            })
             .is_some_and(|t| t.finish_reason.as_deref() == Some(UNSENT_FINISH_REASON));
         let replay_index_by_id: HashMap<_, _> = self
             .message_ids

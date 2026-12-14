@@ -12,11 +12,11 @@
 
 import { isCommandUnavailable } from "./hostCommands";
 import { computed, signal } from "nsh";
-import { getRecentWorkspaces, type WorkspaceRecord } from "./api";
+import type { WorkspaceRecord } from "./api";
 import { fleetActive, invokeCommand, invokeRawCommand, listenEvent, pickLocalDirectory } from "./bridge";
 import { fleetDeviceById, refreshFleetNavigator } from "./fleetStore";
 import { localizeHostError, tr } from "./i18n";
-import { currentDeviceScopeKey, isDeviceOnThisMachine } from "./shared/deviceScope";
+import { isDeviceOnThisMachine } from "./shared/deviceScope";
 import { isRemoteWorkspace } from "./shared/workspaceUtils";
 import {
   activeScene,
@@ -28,7 +28,7 @@ import {
   navigateScene,
   onWorkspaceChanged,
   openPathWorkspace,
-  selectDeviceContext,
+  selectOpenedWorkspace,
   selectWorkspace,
   workspaces,
 } from "./state";
@@ -273,6 +273,7 @@ export interface SshFormState {
 }
 
 export interface OpenSshConnectionOptions {
+  deviceId?: string;
   targetType?: WorkspaceConnectionTarget;
   fixedSource?: boolean;
   edit?: boolean;
@@ -290,6 +291,7 @@ export interface OpenSshConnectionOptions {
 export type FileBrowserMode = "ssh" | "host";
 
 export interface OpenRemoteFileBrowserOptions {
+  deviceId?: string;
   homePath?: string;
   selectDirectoriesOnly?: boolean;
   connectionName?: string;
@@ -309,6 +311,7 @@ export interface OpenHostFileBrowserOptions {
 }
 
 export interface OpenNewWorkspaceOptions {
+  deviceId?: string;
   step?: "choice" | "project";
   showAssistantChoice?: boolean;
 }
@@ -317,6 +320,7 @@ export interface WorkspaceSourceOption {
   id: string;
   label: string;
   description: string;
+  disabled?: boolean;
   target: WorkspaceConnectionTarget;
   connection?: SavedConnection;
   sshConfigEntry?: SSHConfigEntry;
@@ -515,10 +519,10 @@ export function savedConnectionTarget(connection: SavedConnection): WorkspaceCon
   return "ssh";
 }
 
-export function sameWorkspaceSource(left: WorkspaceSource, right: WorkspaceSource): boolean {
-  const a = workspaceSourceCoordinates(left);
-  const b = workspaceSourceCoordinates(right);
-  return a.location === b.location && a.environment === b.environment;
+export function dockerContainerUnavailable(container: DockerContainerInfo): boolean {
+  // A stopped container appears in docker ps -a, but cannot accept docker exec.
+  // Hosts that omit state can still report usability on connect.
+  return Boolean(container.state && container.state !== "running");
 }
 
 export function savedConnectionConfig(connection: SavedConnection): SSHConnectionConfig {
@@ -642,11 +646,43 @@ export const remoteFileBrowserOpen = signal<boolean>(false);
 export const portForwardModalOpen = signal<boolean>(false);
 export const authPromptOpen = signal<boolean>(false);
 
+// A sidebar menu can open on a device other than the selected session's.
+// Pin each dialog to its opener. Connection ids are unique only on that device.
+const sshModalDevice = signal("");
+export const newWorkspaceDeviceId = signal("");
+export const sshDeviceId = computed(() =>
+  sshConnectionModalOpen() ? sshModalDevice() : newWorkspaceModalOpen() ? newWorkspaceDeviceId() : deviceContext(),
+);
+export const authPromptDevice = signal("");
+let portForwardDevice = "";
+let portForwardRevision = 0;
+
+function deviceRoute(deviceId: string) {
+  return deviceId ? { target: deviceId, requireFleet: true } : undefined;
+}
+
+function connectionKey(deviceId: string, connectionId: string): string {
+  return deviceId ? `${deviceId}/${connectionId}` : connectionId;
+}
+
+export function connectionStatusOf(connectionId: string, deviceId = sshDeviceId()) {
+  return connectionStatuses()[connectionKey(deviceId, connectionId)];
+}
+
 // Connection inventory & liveness
-export const savedConnections = signal<SavedConnection[]>([]);
+const inventory = signal<{ deviceId: string; rows: SavedConnection[] } | null>(null);
+function savedOn(deviceId: string): SavedConnection[] {
+  const loaded = inventory();
+  return loaded?.deviceId === deviceId ? loaded.rows : [];
+}
+export const savedConnections = computed(() => savedOn(sshDeviceId()));
 export const savedConnectionsLoading = signal<boolean>(false);
 export const storedPasswordMap = signal<Record<string, boolean>>({});
-export const sshConfigHosts = signal<SSHConfigEntry[]>([]);
+const configHosts = signal<{ deviceId: string; rows: SSHConfigEntry[] } | null>(null);
+export const sshConfigHosts = computed(() => {
+  const loaded = configHosts();
+  return loaded?.deviceId === sshDeviceId() ? loaded.rows : [];
+});
 export const sshConfigLoading = signal<boolean>(false);
 export const connectionDockerScan = createDockerScan();
 export const wslDistributions = signal<WslDistributions | null>(null);
@@ -656,7 +692,11 @@ export const wslError = signal<string>("");
 export const connectionStatuses = signal<Record<string, ConnectionStatus>>({});
 export const serverInfos = signal<Record<string, ServerInfo>>({});
 export const activeConnectionId = signal<string | null>(null);
-const activeConnectionConfig = signal<Pick<SSHConnectionConfig, "name" | "host"> | null>(null);
+const activeConnectionConfig = signal<Pick<SSHConnectionConfig, "name" | "host"> & { deviceId: string } | null>(null);
+function activeConfigOn(deviceId: string, connectionId: string) {
+  const config = activeConnectionConfig();
+  return config?.deviceId === deviceId && activeConnectionId() === connectionId ? config : null;
+}
 export const activeRemoteWorkspace = signal<RemoteWorkspace | null>(null);
 
 // SSH Connection Dialog state
@@ -730,6 +770,7 @@ export const browserRenamingEntry = signal<RemoteFileEntry | null>(null);
 export const browserRenameValue = signal<string>("");
 export const browserConfirmDeleteEntry = signal<RemoteFileEntry | null>(null);
 export const browserPendingRebind = signal<{
+  deviceId: string;
   connectionId: string;
   connectionName: string;
   remotePath: string;
@@ -765,7 +806,6 @@ export const newWorkspaceLocalPathInput = signal<string>("");
 export const newWorkspaceSelectedHostId = signal<string | null>(null);
 export const newWorkspaceSelectedEnvId = signal<string | null>(null);
 export const newWorkspaceConnectedRemote = signal<ProjectFolder["remote"] | null>(null);
-export const newWorkspaceRecentLocal = signal<WorkspaceRecord[]>([]);
 export const newWorkspaceBusy = signal<boolean>(false);
 export const newWorkspaceError = signal<string>("");
 export const workspaceDockerScan = createDockerScan();
@@ -780,7 +820,7 @@ export const filteredSavedConnections = computed<SavedConnection[]>(() => {
   const target = sshTargetType();
   const query = sshSavedSearch().trim().toLowerCase();
   return savedConnections().filter(conn => {
-    if (!sameWorkspaceSource(savedConnectionTarget(conn), target)) return false;
+    if (savedConnectionTarget(conn) !== target) return false;
     if (!query) return true;
     return (
       conn.name.toLowerCase().includes(query) ||
@@ -801,6 +841,7 @@ const LOCAL_HOST_PLACEHOLDERS = new Set(["localhost", "127.0.0.1", "::1"]);
 export function remoteWorkspaceAliasOf(
   workspace:
     | {
+        deviceId?: string;
         kind?: string;
         workspaceKind?: string;
         connectionId?: string;
@@ -816,7 +857,7 @@ export function remoteWorkspaceAliasOf(
   if (kind.includes("assistant")) return undefined;
 
   const connId = (workspace.connectionId ?? workspace.remoteConnectionId ?? "").trim();
-  const saved = connId ? savedConnections().find(conn => conn.id === connId) : undefined;
+  const saved = connId ? savedOn(workspace.deviceId ?? deviceContext()).find(conn => conn.id === connId) : undefined;
   const candidates = [
     saved?.name,
     workspace.connectionName,
@@ -870,6 +911,7 @@ let forwardListRequest = 0;
 let listeningPortsRequest = 0;
 let directoryRequestTicket = 0;
 let savedLoadTicket = 0;
+let configLoadTicket = 0;
 let sshModalRevision = 0;
 let sshConnectedCallback: ((config: SSHConnectionConfig, connectionId: string) => void) | null = null;
 // Called when a flow waiting on the SSH modal or the credential prompt is abandoned, so the
@@ -922,19 +964,28 @@ export function setSshFormField<K extends keyof SshFormState>(field: K, value: S
   }
 }
 
-export function beginNewSshConnection(): void {
+function resetSshDraft(): void {
   clearConfigLookupTimer();
   sshEditingProfile.set(null);
+  sshSelectedConnectionId.set(null);
+  sshContainerHost.set(null);
   sshMatchedConfigHost.set("");
   sshAliasCustomized.set(false);
   sshConfigSearch.set("");
   sshForm.set(createEmptySshForm());
-  if (sshTargetType() === "localDocker") void loadLocalDockerContainers();
-  else connectionDockerScan.reset();
+  connectionDockerScan.reset();
   sshShowAdvanced.set(false);
+  sshShowPassword.set(false);
+  sshShowPassphrase.set(false);
   connectionTestReport.set(null);
   sshError.set("");
   sshNotice.set("");
+}
+
+export function beginNewSshConnection(): void {
+  resetSshDraft();
+  if (sshTargetType() === "localDocker") void loadLocalDockerContainers();
+  if (sshTargetType() === "wsl") void loadWslDistributions();
   sshConnectionView.set("new");
 }
 
@@ -946,16 +997,15 @@ export function returnToSavedSshConnections(): void {
 }
 
 export function setSshTargetType(target: WorkspaceConnectionTarget): void {
-  const previous = sshTargetType();
+  if (sshTargetType() === target || sshConnecting()) return;
+  // Switching transport starts a separate draft. Reusing an edited SSH id
+  // would replace that profile when a Docker or WSL connection is saved.
+  sshModalRevision++;
+  sshTesting.set(false);
+  resetSshDraft();
+  sshSavedSearch.set("");
   sshTargetType.set(target);
-  if (!sameWorkspaceSource(previous, target)) {
-    sshConnectionView.set("saved");
-    sshSelectedConnectionId.set(null);
-  }
-  connectionTestReport.set(null);
-  connectionDockerScan.reset();
-  sshError.set("");
-  sshNotice.set("");
+  sshConnectionView.set("saved");
 
   if (target === "wsl") {
     void loadWslDistributions();
@@ -972,13 +1022,15 @@ function scheduleSshConfigLookup(host: string): void {
     return;
   }
   configLookupTimer = setTimeout(() => {
-    void lookupAndApplySshConfig(trimmed);
+    if (sshConnectionModalOpen()) void lookupAndApplySshConfig(trimmed);
   }, 240);
 }
 
 async function lookupAndApplySshConfig(host: string): Promise<void> {
+  const revision = sshModalRevision;
   try {
-    const result = await invokeRawCommand<SSHConfigLookupResult>("ssh_get_config", { host });
+    const result = await invokeRawCommand<SSHConfigLookupResult>("ssh_get_config", { host }, deviceRoute(sshDeviceId()));
+    if (revision !== sshModalRevision || !sshConnectionModalOpen() || sshForm().host.trim() !== host) return;
     if (!result?.found || !result.config) return;
     const cfg = result.config;
     sshMatchedConfigHost.set(cfg.host);
@@ -1096,6 +1148,7 @@ export function populateFormFromSavedConnection(conn: SavedConnection): void {
   connectionTestReport.set(null);
   sshError.set("");
   if (target === "localDocker") void loadLocalDockerContainers();
+  if (target === "wsl") void loadWslDistributions();
   if (authType === "password") {
     void checkHasStoredPassword(conn.id);
   }
@@ -1105,14 +1158,25 @@ export function populateFormFromSavedConnection(conn: SavedConnection): void {
 // Data Loaders
 // ============================================================================
 
+async function readSavedConnections(deviceId: string): Promise<SavedConnection[]> {
+  const rows = await invokeRawCommand<SavedConnection[]>("ssh_list_saved_connections", {}, deviceRoute(deviceId));
+  return Array.isArray(rows) ? rows : [];
+}
+
 export async function loadSavedConnections(options?: { probeConnectivity?: boolean }): Promise<SavedConnection[]> {
+  // The deferred startup read must not supersede a dialog opened during startup.
+  if (options?.probeConnectivity === false && (sshConnectionModalOpen() || newWorkspaceModalOpen())) {
+    return savedConnections();
+  }
   const ticket = ++savedLoadTicket;
+  const deviceId = sshDeviceId();
+  const route = deviceRoute(deviceId);
+  const current = () => ticket === savedLoadTicket && deviceId === sshDeviceId();
   savedConnectionsLoading.set(true);
   try {
-    const list = await invokeRawCommand<SavedConnection[]>("ssh_list_saved_connections", {});
-    if (ticket !== savedLoadTicket) return [];
-    const normalized = Array.isArray(list) ? list : [];
-    savedConnections.set(normalized);
+    const normalized = await readSavedConnections(deviceId);
+    if (!current()) return [];
+    inventory.set({ deviceId, rows: normalized });
     if (normalized.length === 0 && !sshEditOnly()) {
       sshConnectionView.set("new");
     }
@@ -1121,8 +1185,8 @@ export async function loadSavedConnections(options?: { probeConnectivity?: boole
         normalized.map(async conn => {
           const alive = await invokeRawCommand<boolean>("ssh_is_connected", {
             connectionId: conn.id,
-          }).catch(() => null);
-          return [conn.id, alive] as const;
+          }, route).catch(() => null);
+          return [connectionKey(deviceId, conn.id), alive] as const;
         }),
       ).then(results => {
         if (ticket !== savedLoadTicket) return;
@@ -1144,11 +1208,11 @@ export async function loadSavedConnections(options?: { probeConnectivity?: boole
     }
     return normalized;
   } catch (error) {
-    if (
-      ticket === savedLoadTicket &&
-      !isCommandUnavailable(error, "ssh_list_saved_connections", legacyMissingCommand)
-    ) {
-      sshError.set(errorMessage(error));
+    if (current()) {
+      inventory.set(null);
+      if (sshConnectionModalOpen() || !isCommandUnavailable(error, "ssh_list_saved_connections", legacyMissingCommand)) {
+        sshError.set(errorMessage(error));
+      }
     }
     return [];
   } finally {
@@ -1159,9 +1223,10 @@ export async function loadSavedConnections(options?: { probeConnectivity?: boole
 }
 
 export async function checkHasStoredPassword(connectionId: string): Promise<boolean> {
+  const deviceId = sshDeviceId();
   try {
-    const has = await invokeRawCommand<boolean>("ssh_has_stored_password", { connectionId });
-    storedPasswordMap.update(prev => ({ ...prev, [connectionId]: Boolean(has) }));
+    const has = await invokeRawCommand<boolean>("ssh_has_stored_password", { connectionId }, deviceRoute(deviceId));
+    storedPasswordMap.update(prev => ({ ...prev, [connectionKey(deviceId, connectionId)]: Boolean(has) }));
     return Boolean(has);
   } catch {
     return false;
@@ -1169,33 +1234,34 @@ export async function checkHasStoredPassword(connectionId: string): Promise<bool
 }
 
 export async function loadSshConfigHosts(): Promise<SSHConfigEntry[]> {
+  const ticket = ++configLoadTicket;
+  const deviceId = sshDeviceId();
   sshConfigLoading.set(true);
   try {
-    const hosts = await invokeRawCommand<SSHConfigEntry[]>("ssh_list_config_hosts", {});
+    const hosts = await invokeRawCommand<SSHConfigEntry[]>("ssh_list_config_hosts", {}, deviceRoute(deviceId));
+    if (ticket !== configLoadTicket || deviceId !== sshDeviceId()) return [];
     const list = Array.isArray(hosts) ? hosts : [];
-    sshConfigHosts.set(list);
+    configHosts.set({ deviceId, rows: list });
     return list;
   } catch {
-    sshConfigHosts.set([]);
+    if (ticket === configLoadTicket) configHosts.set(null);
     return [];
   } finally {
-    sshConfigLoading.set(false);
+    if (ticket === configLoadTicket) sshConfigLoading.set(false);
   }
 }
 
 let wslRequest = 0;
-let wslDevice = "";
 
 export async function loadWslDistributions(): Promise<WslDistributions | null> {
   const request = ++wslRequest;
-  const device = currentDeviceScopeKey();
-  const current = () => request === wslRequest && device === currentDeviceScopeKey();
-  if (device !== wslDevice) wslDistributions.set(null);
-  wslDevice = device;
+  const device = sshDeviceId();
+  const current = () => request === wslRequest && device === sshDeviceId();
+  wslDistributions.set(null);
   wslLoading.set(true);
   wslError.set("");
   try {
-    const result = await invokeRawCommand<WslDistributions>("ssh_list_wsl_distributions", {});
+    const result = await invokeRawCommand<WslDistributions>("ssh_list_wsl_distributions", {}, deviceRoute(device));
     if (!current()) return null;
     wslDistributions.set(result);
     if (result?.supported && result.distributions?.length > 0 && !sshForm().wslDistribution) {
@@ -1236,6 +1302,7 @@ function buildLocalDockerDiscoveryConfig(dockerPath = "docker"): SSHConnectionCo
 // another host invalidates both the suggestions and any pending diagnostic.
 function createDockerScan() {
   let revision = 0;
+  const localPath = signal<string | null>(null);
   const draft = signal<{ owner: string; password: string; username: string } | null>(null);
   const authRejected = signal(false);
   const containers = signal<DockerContainerInfo[]>([]);
@@ -1246,6 +1313,7 @@ function createDockerScan() {
 
   function clearResults() {
     revision++;
+    localPath.set(null);
     containers.set([]);
     loading.set(false);
     error.set("");
@@ -1262,7 +1330,7 @@ function createDockerScan() {
     // A fleet peer can have a profile with the same id. Bind input to the route as
     // well, in case the profile changes while the picker is open.
     const owner = JSON.stringify([
-      currentDeviceScopeKey(), host.id, host.host, host.port, host.username, host.proxyJump, host.proxyCommand,
+      sshDeviceId(), host.id, host.host, host.port, host.username, host.proxyJump, host.proxyCommand,
     ]);
     const input = draft();
     return input?.owner === owner ? input : { owner, username: host.username, password: "" };
@@ -1286,13 +1354,14 @@ function createDockerScan() {
   async function scan(config: SSHConnectionConfig | Promise<SSHConnectionConfig | null>) {
     clearResults();
     const request = revision;
-    const device = currentDeviceScopeKey();
-    const current = () => request === revision && device === currentDeviceScopeKey();
+    const device = sshDeviceId();
+    const current = () => request === revision && device === sshDeviceId();
     loading.set(true);
     try {
       const target = await config;
       if (!target || !current()) return;
-      const list = await invokeRawCommand<DockerContainerInfo[]>("ssh_list_docker_containers", { config: target });
+      if (target.container?.local) localPath.set(target.container.dockerPath || "docker");
+      const list = await invokeRawCommand<DockerContainerInfo[]>("ssh_list_docker_containers", { config: target }, deviceRoute(device));
       if (!current()) return;
       const rows = Array.isArray(list) ? list : [];
       containers.set(rows);
@@ -1307,26 +1376,39 @@ function createDockerScan() {
     }
   }
   return {
-    containers, hint, loading, authRejected, credentials, editCredentials, hostConfig,
+    containers, localPath, hint, loading, authRejected, credentials, editCredentials, hostConfig,
     offerPasswordOnAuthError, clearResults, reset, scan,
   };
 }
 
-function loadLocalDockerContainers() {
+export function loadLocalDockerContainers() {
   return connectionDockerScan.scan(buildLocalDockerDiscoveryConfig(sshForm().dockerPath.trim() || "docker"));
+}
+
+/** Profiles remain editable if Docker or WSL is absent. A discovery on the
+ * default CLI says nothing about a profile configured for a different CLI. */
+export function savedEnvironmentUnavailable(conn: SavedConnection): boolean {
+  if (conn.wsl) {
+    const info = wslDistributions();
+    return !info?.supported || !info.distributions.includes(conn.wsl.distribution);
+  }
+  const target = conn.container;
+  if (!target?.local || connectionDockerScan.localPath() !== (target.dockerPath || "docker")) return false;
+  const live = connectionDockerScan.containers().find(c => c.name === target.name || c.id === target.name);
+  return !live || dockerContainerUnavailable(live);
 }
 
 export function discoverDockerContainers(config?: SSHConnectionConfig) {
   return connectionDockerScan.scan(config ?? buildSshConnectionConfig(false, false));
 }
 
-export async function refreshSshServerInfo(connectionId: string): Promise<ServerInfo | null> {
+export async function refreshSshServerInfo(connectionId: string, deviceId = sshDeviceId()): Promise<ServerInfo | null> {
   try {
     const info = await invokeRawCommand<ServerInfo | null>("ssh_get_server_info", {
       connectionId,
-    });
+    }, deviceRoute(deviceId));
     if (info) {
-      serverInfos.update(prev => ({ ...prev, [connectionId]: info }));
+      serverInfos.update(prev => ({ ...prev, [connectionKey(deviceId, connectionId)]: info }));
     }
     return info;
   } catch {
@@ -1335,11 +1417,12 @@ export async function refreshSshServerInfo(connectionId: string): Promise<Server
 }
 
 export async function checkSshConnected(connectionId: string): Promise<boolean> {
+  const deviceId = sshDeviceId();
   try {
-    const connected = await invokeRawCommand<boolean>("ssh_is_connected", { connectionId });
+    const connected = await invokeRawCommand<boolean>("ssh_is_connected", { connectionId }, deviceRoute(deviceId));
     connectionStatuses.update(prev => ({
       ...prev,
-      [connectionId]: connected ? "connected" : "disconnected",
+      [connectionKey(deviceId, connectionId)]: connected ? "connected" : "disconnected",
     }));
     return Boolean(connected);
   } catch {
@@ -1388,6 +1471,14 @@ function buildAuthMethodFromForm(form: SshFormState): SSHAuthMethod {
   }
 }
 
+function referencedConnectionIds(): string[] {
+  const deviceId = sshDeviceId();
+  if (deviceId && deviceId !== deviceContext()) {
+    return fleetDeviceById(deviceId)?.workspaces.flatMap(ws => ws.connectionId ? [ws.connectionId] : []) ?? [];
+  }
+  return workspaces().flatMap(ws => ws.workspaceKind === "remote" && ws.connectionId ? [ws.connectionId] : []);
+}
+
 function remoteDockerProfileId(parent: SavedConnection, username: string, name: string): string {
   const saved = savedConnections();
   if (saved.some(profile => profile.id === parent.id)) return `${parent.id}-container-${name}`;
@@ -1396,7 +1487,7 @@ function remoteDockerProfileId(parent: SavedConnection, username: string, name: 
     { host: parent.host, port: parent.port, username, suffix: `-container-${name}` },
     saved,
     conn => !conn.container?.local && conn.container?.access !== "sshd" && conn.container?.name === name,
-    workspaces().flatMap(ws => ws.workspaceKind === "remote" && ws.connectionId ? [ws.connectionId] : []),
+    referencedConnectionIds(),
   );
 }
 
@@ -1404,6 +1495,7 @@ export async function buildSshConnectionConfig(
   requireContainer: boolean,
   persistsProfile = true,
 ): Promise<SSHConnectionConfig | null> {
+  const revision = sshModalRevision;
   const target = sshTargetType();
   const form = sshForm();
   const editing = sshEditingProfile();
@@ -1538,7 +1630,7 @@ export async function buildSshConnectionConfig(
     try {
       const lookup = await invokeRawCommand<SSHConfigLookupResult>("ssh_get_config", {
         host: hostInput,
-      });
+      }, deviceRoute(sshDeviceId()));
       if (lookup?.found && lookup.config?.host?.trim()) {
         matchedConfigAlias = lookup.config.host.trim();
       }
@@ -1551,6 +1643,7 @@ export async function buildSshConnectionConfig(
     } catch {
       // Keep manual host settings if ~/.ssh/config lookup fails.
     }
+    if (revision !== sshModalRevision) return null;
   }
 
   const username = isLocalDocker ? form.username.trim() || "docker" : form.username.trim();
@@ -1565,14 +1658,11 @@ export async function buildSshConnectionConfig(
         ? !conn.container?.local && conn.container?.name === containerName
         : !conn.container);
     const saved = savedConnections();
-    const referencedIds = workspaces()
-      .filter(ws => ws.workspaceKind === "remote" && ws.connectionId)
-      .map(ws => ws.connectionId as string);
     id = resolveConnectionIdForEndpoint(
       { host: connectHost, port, username, suffix: usesContainer ? `-container-${containerName}` : "" },
       saved,
       isSameTarget,
-      referencedIds,
+      referencedConnectionIds(),
     );
   }
 
@@ -1615,59 +1705,66 @@ export async function buildSshConnectionConfig(
 // ============================================================================
 
 export async function testSshConnection(): Promise<ConnectionTestReport | null> {
+  const revision = sshModalRevision;
+  const route = deviceRoute(sshDeviceId());
   sshTesting.set(true);
   connectionTestReport.set(null);
   sshError.set("");
   try {
     const config = await buildSshConnectionConfig(true, false);
     if (!config) return null;
-    const report = await invokeRawCommand<ConnectionTestReport>("ssh_test_connection", { config });
+    const report = await invokeRawCommand<ConnectionTestReport>("ssh_test_connection", { config }, route);
+    if (revision !== sshModalRevision) return null;
     connectionTestReport.set(report);
     if (!report.success && sshTargetType() === "remoteDocker") {
       connectionDockerScan.offerPasswordOnAuthError(report.error);
     }
     return report;
   } catch (error) {
+    if (revision !== sshModalRevision) return null;
     if (sshTargetType() === "remoteDocker") connectionDockerScan.offerPasswordOnAuthError(error);
     sshError.set(errorMessage(error));
     return null;
   } finally {
-    sshTesting.set(false);
+    if (revision === sshModalRevision) sshTesting.set(false);
   }
 }
 
 export async function connectWithConfig(
   config: SSHConnectionConfig,
-  options: { browseAfterConnect?: boolean } = {},
+  options: { browseAfterConnect?: boolean; deviceId?: string } = {},
 ): Promise<SSHConnectionResult | null> {
+  const deviceId = options.deviceId ?? sshDeviceId();
+  const key = connectionKey(deviceId, config.id);
   sshConnecting.set(true);
   sshConnectingId.set(config.id);
   sshError.set("");
   sshNotice.set("");
-  connectionStatuses.update(prev => ({ ...prev, [config.id]: "connecting" }));
+  connectionStatuses.update(prev => ({ ...prev, [key]: "connecting" }));
 
   try {
-    const result = await invokeRawCommand<SSHConnectionResult>("ssh_connect", { config });
+    const result = await invokeRawCommand<SSHConnectionResult>("ssh_connect", { config }, deviceRoute(deviceId));
     if (!result?.success) {
       const msg = result?.error || "SSH connection failed";
       throw new Error(msg);
     }
 
     const resolvedId = result.connectionId || config.id;
+    const resolvedKey = connectionKey(deviceId, resolvedId);
     activeConnectionId.set(resolvedId);
-    activeConnectionConfig.set({ name: config.name, host: config.host });
-    connectionStatuses.update(prev => ({ ...prev, [resolvedId]: "connected" }));
+    activeConnectionConfig.set({ deviceId, name: config.name, host: config.host });
+    connectionStatuses.update(prev => ({ ...prev, [resolvedKey]: "connected" }));
 
     let homeDir = result.serverInfo?.homeDir?.trim() || "";
     if (result.serverInfo) {
-      serverInfos.update(prev => ({ ...prev, [resolvedId]: result.serverInfo! }));
+      serverInfos.update(prev => ({ ...prev, [resolvedKey]: result.serverInfo! }));
     }
     if (!homeDir) {
-      const probed = await refreshSshServerInfo(resolvedId);
+      const probed = await refreshSshServerInfo(resolvedId, deviceId);
       if (probed?.homeDir?.trim()) homeDir = probed.homeDir.trim();
     }
 
-    void loadSavedConnections();
+    if (deviceId === sshDeviceId()) void loadSavedConnections();
     if (fleetActive()) void refreshFleetNavigator();
     const shouldBrowse =
       options.browseAfterConnect ??
@@ -1687,6 +1784,7 @@ export async function connectWithConfig(
     if (shouldBrowse) {
       const initial = homeDir ? normalizeRemotePath(homeDir) : "/tmp";
       await openRemoteFileBrowser(resolvedId, initial, {
+        deviceId,
         homePath: initial,
         selectDirectoriesOnly: true,
         connectionName: config.name,
@@ -1695,7 +1793,7 @@ export async function connectWithConfig(
     }
     return result;
   } catch (error) {
-    connectionStatuses.update(prev => ({ ...prev, [config.id]: "error" }));
+    connectionStatuses.update(prev => ({ ...prev, [key]: "error" }));
     throw error;
   } finally {
     sshConnecting.set(false);
@@ -1704,11 +1802,12 @@ export async function connectWithConfig(
 }
 
 export async function submitSshConnectionForm(): Promise<void> {
+  const deviceId = sshDeviceId();
   sshError.set("");
   try {
     const config = await buildSshConnectionConfig(true, true);
     if (!config) return;
-    await connectWithConfig(config);
+    await connectWithConfig(config, { deviceId });
   } catch (error) {
     if (sshTargetType() === "remoteDocker") connectionDockerScan.offerPasswordOnAuthError(error);
     sshError.set(errorMessage(error));
@@ -1716,15 +1815,16 @@ export async function submitSshConnectionForm(): Promise<void> {
 }
 
 export async function saveSshConnectionForm(): Promise<boolean> {
+  const route = deviceRoute(sshDeviceId());
   sshConnecting.set(true);
   sshError.set("");
   try {
     const config = await buildSshConnectionConfig(true, true);
     if (!config) return false;
-    await invokeRawCommand<void>("ssh_save_connection", { config });
+    await invokeRawCommand<void>("ssh_save_connection", { config }, route);
     await loadSavedConnections();
-    void loadWorkspaces();
     if (fleetActive()) void refreshFleetNavigator();
+    else void loadWorkspaces();
     if (sshEditOnly()) {
       sshConnectionModalOpen.set(false);
     } else {
@@ -1743,15 +1843,17 @@ export async function saveSshConnectionForm(): Promise<boolean> {
 }
 
 export async function deleteSavedSshConnection(connectionId: string): Promise<boolean> {
+  const revision = sshModalRevision;
   try {
-    await invokeRawCommand<void>("ssh_delete_connection", { connectionId });
+    await invokeRawCommand<void>("ssh_delete_connection", { connectionId }, deviceRoute(sshDeviceId()));
+    if (revision !== sshModalRevision) return true;
     if (sshSelectedConnectionId() === connectionId) {
       sshSelectedConnectionId.set(null);
     }
     await loadSavedConnections();
     return true;
   } catch (error) {
-    sshError.set(errorMessage(error));
+    if (revision === sshModalRevision) sshError.set(errorMessage(error));
     return false;
   }
 }
@@ -1777,7 +1879,13 @@ export async function quickConnectSavedConnection(
   }
 }
 
-export function openAuthPrompt(conn: SavedConnection): void {
+export function openAuthPrompt(
+  conn: SavedConnection,
+  deviceId = sshDeviceId(),
+  reconnect: ReconnectTarget | null = null,
+): void {
+  authPromptDevice.set(deviceId);
+  pendingAuthReconnect = reconnect;
   authPromptTarget.set(conn);
   authPromptDescription.set(
     conn.name || `${conn.username}@${conn.host}:${conn.port}`,
@@ -1807,6 +1915,7 @@ export function openAuthPrompt(conn: SavedConnection): void {
 }
 
 export function closeAuthPrompt(): void {
+  pendingAuthReconnect = null;
   const dismissed = authPromptDismissCallback;
   authPromptDismissCallback = null;
   authPromptOpen.set(false);
@@ -1875,11 +1984,13 @@ export async function submitAuthPrompt(): Promise<void> {
       wsl: conn.wsl,
       options: conn.options,
     };
-    const reconnect = pendingAuthReconnect?.connectionId === conn.id ? pendingAuthReconnect : null;
-    const result = await connectWithConfig(config, reconnect ? { browseAfterConnect: false } : {});
+    const reconnect = pendingAuthReconnect;
+    const result = await connectWithConfig(config, {
+      deviceId: authPromptDevice(),
+      browseAfterConnect: reconnect ? false : undefined,
+    });
     closeAuthPrompt();
     if (reconnect && result) {
-      pendingAuthReconnect = null;
       await activateReconnectedWorkspace(reconnect, result.connectionId || conn.id);
     }
   } catch (error) {
@@ -1887,21 +1998,18 @@ export async function submitAuthPrompt(): Promise<void> {
   }
 }
 
-export async function disconnectSsh(connectionId: string): Promise<void> {
-  try {
-    await invokeRawCommand<void>("ssh_disconnect", { connectionId });
-  } finally {
-    connectionStatuses.update(prev => ({ ...prev, [connectionId]: "disconnected" }));
-    if (activeConnectionId() === connectionId) {
-      activeConnectionId.set(null);
-      activeConnectionConfig.set(null);
-    }
-    if (remoteFileBrowserOpen() && browserConnectionId() === connectionId) {
-      closeRemoteFileBrowser();
-    }
-    if (portForwardModalOpen() && portForwardConnectionId() === connectionId) {
-      closePortForwardModal();
-    }
+export async function disconnectSsh(connectionId: string, deviceId = sshDeviceId()): Promise<void> {
+  await invokeRawCommand<void>("ssh_disconnect", { connectionId }, deviceRoute(deviceId));
+  connectionStatuses.update(prev => ({ ...prev, [connectionKey(deviceId, connectionId)]: "disconnected" }));
+  if (activeConfigOn(deviceId, connectionId)) {
+    activeConnectionId.set(null);
+    activeConnectionConfig.set(null);
+  }
+  if (remoteFileBrowserOpen() && browserTargetDeviceId() === deviceId && browserConnectionId() === connectionId) {
+    closeRemoteFileBrowser();
+  }
+  if (portForwardModalOpen() && portForwardDevice === deviceId && portForwardConnectionId() === connectionId) {
+    closePortForwardModal();
   }
 }
 
@@ -1909,9 +2017,8 @@ export async function disconnectSsh(connectionId: string): Promise<void> {
 // Remote File Browser & Remote Workspace Open/Close
 // ============================================================================
 
-function browserHostRoute(): { target: string } | undefined {
-  const target = browserTargetDeviceId();
-  return fleetActive() && target ? { target } : undefined;
+function browserHostRoute() {
+  return deviceRoute(browserTargetDeviceId() ?? "");
 }
 
 function normalizeHostDirectoryEntries(raw: unknown): RemoteFileEntry[] {
@@ -1960,7 +2067,7 @@ export async function loadRemoteDirectory(path: string): Promise<boolean> {
       const entries = await invokeRawCommand<RemoteFileEntry[]>("remote_read_dir", {
         connectionId: connectionId!,
         path: normalized,
-      });
+      }, browserHostRoute());
       if (ticket !== directoryRequestTicket) return false;
       sorted = [...(Array.isArray(entries) ? entries : [])].sort((a, b) => {
         if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
@@ -1983,12 +2090,12 @@ export async function loadRemoteDirectory(path: string): Promise<boolean> {
   }
 }
 
-export async function checkRemoteExists(connectionId: string, path: string): Promise<boolean> {
+export async function checkRemoteExists(connectionId: string, path: string, deviceId = deviceContext()): Promise<boolean> {
   return Boolean(
     await invokeRawCommand<boolean>("remote_exists", {
       connectionId,
       path: normalizeRemotePath(path),
-    }),
+    }, deviceRoute(deviceId)),
   );
 }
 
@@ -2027,6 +2134,7 @@ export async function createRemoteDirectory(
 
   const connectionId = browserConnectionId();
   if (!connectionId) return false;
+  const deviceId = browserTargetDeviceId() ?? deviceContext();
   const targetPath = trimmed.startsWith("/")
     ? normalizeRemotePath(trimmed)
     : joinRemotePath(browserCurrentPath(), trimmed);
@@ -2034,13 +2142,13 @@ export async function createRemoteDirectory(
   browserBusy.set(true);
   browserError.set("");
   try {
-    const alreadyExists = await checkRemoteExists(connectionId, targetPath).catch(() => false);
+    const alreadyExists = await checkRemoteExists(connectionId, targetPath, deviceId).catch(() => false);
     if (!alreadyExists) {
       await invokeRawCommand<void>("remote_create_dir", {
         connectionId,
         path: targetPath,
         recursive: true,
-      });
+      }, deviceRoute(deviceId));
     }
     browserNewDirOpen.set(false);
     browserNewDirName.set("");
@@ -2091,7 +2199,7 @@ export async function submitRemoteRename(): Promise<boolean> {
         connectionId: connectionId!,
         oldPath: entry.path,
         newPath,
-      });
+      }, browserHostRoute());
     }
     browserRenamingEntry.set(null);
     browserRenameValue.set("");
@@ -2135,7 +2243,7 @@ export async function confirmRemoteDelete(): Promise<boolean> {
         connectionId: connectionId!,
         path: entry.path,
         recursive: entry.isDir,
-      });
+      }, browserHostRoute());
     }
     browserConfirmDeleteEntry.set(null);
     await loadRemoteDirectory(browserCurrentPath());
@@ -2156,22 +2264,26 @@ export async function openRemoteWorkspace(
   connectionId: string,
   remotePath: string,
   options: {
+    deviceId?: string;
     connectionName?: string;
     sshHost?: string;
     rebindConnection?: boolean;
   } = {},
 ): Promise<boolean> {
   const normalizedPath = normalizeRemotePath(remotePath);
-  const saved = savedConnections().find(conn => conn.id === connectionId);
+  const deviceId = options.deviceId ?? deviceContext();
+  const route = deviceRoute(deviceId);
+  const saved = savedOn(deviceId).find(conn => conn.id === connectionId);
+  const active = activeConfigOn(deviceId, connectionId);
   const connectionName =
     options.connectionName?.trim() ||
     saved?.name ||
-    activeConnectionConfig()?.name ||
+    active?.name ||
     "Remote";
   const sshHost =
     options.sshHost?.trim() ||
     saved?.host ||
-    activeConnectionConfig()?.host ||
+    active?.host ||
     undefined;
 
   browserBusy.set(true);
@@ -2185,13 +2297,14 @@ export async function openRemoteWorkspace(
         connectionName,
         ...(sshHost ? { sshHost } : {}),
         ...(options.rebindConnection ? { rebindConnection: true } : {}),
-      });
+      }, route);
     } catch (error) {
       if (isRemoteWorkspaceConnectionConflictError(error)) {
         const ownerId = remoteWorkspaceConnectionConflictOwner(error) || "";
         const ownerName =
-          savedConnections().find(c => c.id === ownerId)?.name || ownerId || "another connection";
+          savedOn(deviceId).find(c => c.id === ownerId)?.name || ownerId || "another connection";
         browserPendingRebind.set({
+          deviceId,
           connectionId,
           connectionName,
           remotePath: normalizedPath,
@@ -2209,7 +2322,7 @@ export async function openRemoteWorkspace(
       await invokeRawCommand<void>("remote_open_workspace", {
         connectionId,
         remotePath: normalizedPath,
-      });
+      }, route);
     } catch (remoteErr) {
       // A CLI peer implements `open_remote_workspace` (`HANDLED`) without
       // `remote_open_workspace` (`CLI_NOT_IMPLEMENTED`); only fall through when
@@ -2220,7 +2333,18 @@ export async function openRemoteWorkspace(
     }
 
     await loadWorkspaces();
+    if (deviceId && !fleetDeviceById(deviceId)) throw new Error(tr("error.peerOffline"));
     if (fleetActive()) {
+      // Only opening a folder changes the selected workspace. Never insert a
+      // peer record into the previous device's list, even for matching ids.
+      if (deviceId && deviceId !== deviceContext()) {
+        const id = openedRecord?.id ?? fleetDeviceById(deviceId)?.workspaces.find(ws =>
+          ws.connectionId === connectionId && normalizeRemotePath(ws.rootPath) === normalizedPath,
+        )?.workspaceId;
+        if (!id) throw new Error(tr("workspace.directoryUnavailable"));
+        selectWorkspace(id, { deviceId });
+        if (deviceContext() !== deviceId) throw new Error(tr("workspace.directoryUnavailable"));
+      }
       void refreshFleetNavigator();
     }
 
@@ -2234,8 +2358,7 @@ export async function openRemoteWorkspace(
           ws.workspaceKind === "remote" &&
           ws.connectionId === connectionId &&
           normalizeRemotePath(ws.rootPath) === normalizedPath,
-      ) ??
-      workspaces().find(ws => normalizeRemotePath(ws.rootPath) === normalizedPath);
+      );
 
     if (matched) {
       selectWorkspace(matched.id);
@@ -2248,14 +2371,17 @@ export async function openRemoteWorkspace(
       remotePath: normalizedPath,
       sshHost,
     });
-    connectionStatuses.update(prev => ({ ...prev, [connectionId]: "connected" }));
+    connectionStatuses.update(prev => ({ ...prev, [connectionKey(deviceId, connectionId)]: "connected" }));
     browserPendingRebind.set(null);
     remoteFileBrowserOpen.set(false);
     sshConnectionModalOpen.set(false);
     newWorkspaceModalOpen.set(false);
     return true;
   } catch (error) {
-    browserError.set(errorMessage(error));
+    // New Workspace can open a picked or newly created folder after the
+    // browser has closed. Surface the failure in the dialog still on screen.
+    const destination = newWorkspaceModalOpen() && !remoteFileBrowserOpen() ? newWorkspaceError : browserError;
+    destination.set(errorMessage(error));
     return false;
   } finally {
     browserBusy.set(false);
@@ -2264,12 +2390,21 @@ export async function openRemoteWorkspace(
 
 export async function confirmRemoteWorkspaceRebind(): Promise<boolean> {
   const pending = browserPendingRebind();
-  if (!pending) return false;
-  return openRemoteWorkspace(pending.connectionId, pending.remotePath, {
-    connectionName: pending.connectionName,
-    sshHost: pending.sshHost,
-    rebindConnection: true,
-  });
+  if (!pending || browserBusy()) return false;
+  const fromWorkspace = newWorkspaceModalOpen() && !remoteFileBrowserOpen();
+  if (fromWorkspace) newWorkspaceBusy.set(true);
+  try {
+    const opened = await openRemoteWorkspace(pending.connectionId, pending.remotePath, {
+      deviceId: pending.deviceId,
+      connectionName: pending.connectionName,
+      sshHost: pending.sshHost,
+      rebindConnection: true,
+    });
+    if (opened && fromWorkspace) navigateScene("sessions");
+    return opened;
+  } finally {
+    if (fromWorkspace) newWorkspaceBusy.set(false);
+  }
 }
 
 export function cancelRemoteWorkspaceRebind(): void {
@@ -2299,10 +2434,7 @@ export async function confirmBrowserSelection(): Promise<void> {
     browserBusy.set(true);
     browserError.set("");
     try {
-      if (fleetActive() && target && target !== deviceContext()) {
-        await selectDeviceContext(target);
-      }
-      await openPathWorkspace(chosen);
+      await openPathWorkspace(chosen, target ?? deviceContext());
       remoteFileBrowserOpen.set(false);
       newWorkspaceModalOpen.set(false);
       navigateScene("sessions");
@@ -2329,14 +2461,19 @@ export async function confirmBrowserSelection(): Promise<void> {
   }
 
   await openRemoteWorkspace(connectionId, chosen, {
+    deviceId: browserTargetDeviceId() ?? deviceContext(),
     connectionName: browserConnectionName(),
     sshHost: browserSshHost(),
   });
 }
 
-export async function closeWorkspaceRecord(workspaceId: string): Promise<void> {
+export async function closeWorkspaceRecord(workspaceId: string, deviceId = deviceContext()): Promise<void> {
   const target = workspaces().find(ws => ws.id === workspaceId);
-  await closeWorkspace(workspaceId);
+  await closeWorkspace(workspaceId, deviceId);
+  // Fleet hosts already reconcile their active context in close_workspace.
+  // remote_close_workspace clears it unconditionally, including a newly
+  // activated workspace, so keep this extra call on the legacy path only.
+  if (deviceId) return;
   if (target?.workspaceKind === "remote") {
     const currentRemote = activeRemoteWorkspace();
     if (!currentRemote || currentRemote.workspaceId === workspaceId) {
@@ -2344,11 +2481,7 @@ export async function closeWorkspaceRecord(workspaceId: string): Promise<void> {
       activeRemoteWorkspace.set(null);
     }
   }
-  if (fleetActive()) {
-    await refreshFleetNavigator();
-  } else {
-    await loadWorkspaces();
-  }
+  await loadWorkspaces();
 }
 
 export async function closeCurrentRemoteWorkspace(): Promise<void> {
@@ -2390,7 +2523,7 @@ export async function loadPortForwards(connectionId: string): Promise<PortForwar
   try {
     const list = await invokeRawCommand<PortForward[]>("ssh_list_port_forwards", {
       connectionId,
-    });
+    }, deviceRoute(portForwardDevice));
     const normalized = Array.isArray(list) ? list : [];
     if (request !== forwardListRequest) return [];
     portForwards.set(normalized);
@@ -2414,6 +2547,7 @@ export async function detectRemoteListeningPorts(
     const ports = await invokeRawCommand<RemoteListeningPort[]>(
       "ssh_list_remote_listening_ports",
       { connectionId },
+      deviceRoute(portForwardDevice),
     );
     const normalized = Array.isArray(ports) ? ports : [];
     if (request !== listeningPortsRequest) return [];
@@ -2429,6 +2563,7 @@ export async function detectRemoteListeningPorts(
 }
 
 export async function startPortForward(request: PortForwardRequest): Promise<PortForward | null> {
+  const revision = portForwardRevision;
   portForwardError.set("");
   const labelText = (request.label ?? request.description ?? "").trim() || undefined;
   const payload: Record<string, unknown> = {
@@ -2440,11 +2575,12 @@ export async function startPortForward(request: PortForwardRequest): Promise<Por
     ...(labelText ? { label: labelText, description: labelText } : {}),
   };
   try {
-    const forward = await invokeCommand<PortForward>("ssh_start_port_forward", payload);
+    const forward = await invokeCommand<PortForward>("ssh_start_port_forward", payload, deviceRoute(portForwardDevice));
+    if (revision !== portForwardRevision) return null;
     await loadPortForwards(request.connectionId);
-    return forward;
+    return revision === portForwardRevision ? forward : null;
   } catch (error) {
-    portForwardError.set(errorMessage(error));
+    if (revision === portForwardRevision) portForwardError.set(errorMessage(error));
     return null;
   }
 }
@@ -2474,6 +2610,7 @@ export async function submitPortForwardForm(): Promise<boolean> {
     localPort = parsedLocal;
   }
 
+  const revision = portForwardRevision;
   portForwardSubmitting.set(true);
   try {
     const created = await startPortForward({
@@ -2485,7 +2622,7 @@ export async function submitPortForwardForm(): Promise<boolean> {
       description: portForwardDescription().trim() || undefined,
       label: portForwardDescription().trim() || undefined,
     });
-    if (created) {
+    if (created && revision === portForwardRevision) {
       portForwardRemotePort.set("");
       portForwardLocalPort.set("");
       portForwardDescription.set("");
@@ -2493,13 +2630,14 @@ export async function submitPortForwardForm(): Promise<boolean> {
     }
     return false;
   } finally {
-    portForwardSubmitting.set(false);
+    if (revision === portForwardRevision) portForwardSubmitting.set(false);
   }
 }
 
 export async function forwardDetectedPort(port: RemoteListeningPort): Promise<void> {
   const connectionId = portForwardConnectionId();
   if (!connectionId || portForwardBusyPort() !== null) return;
+  const revision = portForwardRevision;
   portForwardBusyPort.set(port.port);
   try {
     await startPortForward({
@@ -2511,18 +2649,19 @@ export async function forwardDetectedPort(port: RemoteListeningPort): Promise<vo
       description: port.process ?? undefined,
     });
   } finally {
-    portForwardBusyPort.set(null);
+    if (revision === portForwardRevision) portForwardBusyPort.set(null);
   }
 }
 
 export async function stopPortForward(forwardId: string): Promise<void> {
+  const revision = portForwardRevision;
   const connectionId = portForwardConnectionId();
   portForwardError.set("");
   try {
-    await invokeRawCommand<void>("ssh_stop_port_forward", { forwardId });
-    if (connectionId) await loadPortForwards(connectionId);
+    await invokeRawCommand<void>("ssh_stop_port_forward", { forwardId }, deviceRoute(portForwardDevice));
+    if (revision === portForwardRevision && connectionId) await loadPortForwards(connectionId);
   } catch (error) {
-    portForwardError.set(errorMessage(error));
+    if (revision === portForwardRevision) portForwardError.set(errorMessage(error));
   }
 }
 
@@ -2569,6 +2708,12 @@ export function selectNewWorkspaceHostOption(optionId: string | null): void {
 }
 
 export function loadNewWorkspaceEnvironmentContainers(target: "localDocker" | "remoteDocker") {
+  // An explicit rescan can replace or remove the selected environment.
+  if (newWorkspaceSelectedEnvId()) {
+    newWorkspaceSelectedEnvId.set(null);
+    newWorkspaceConnectedRemote.set(null);
+    newWorkspaceFolders.set([]);
+  }
   if (target === "localDocker") return workspaceDockerScan.scan(buildLocalDockerDiscoveryConfig());
   const host = newWorkspaceDockerHost();
   if (!host) return;
@@ -2627,16 +2772,20 @@ export const newWorkspaceDockerHost = computed<SavedConnection | undefined>(() =
       ? { type: "PrivateKey", keyPath: entry.identityFile, certificatePath: entry.certificateFile }
       : entry.agent ? { type: "Agent" } : { type: "Password" },
     proxyJump: entry.proxyJump,
+    proxyCommand: entry.proxyCommand,
   };
 });
 
 export const newWorkspaceEnvOptions = computed<WorkspaceSourceOption[]>(() => {
   const source = newWorkspaceSource();
   if (source === "host" || source === "ssh") return [];
-  const saved = savedConnections().filter(conn =>
-    sameWorkspaceSource(savedConnectionTarget(conn), source),
-  );
+  // A saved profile supplies an alias and options, never proof that this
+  // device (or the selected SSH host) actually has that environment.
+  const profiles = savedConnections().filter(conn => savedConnectionTarget(conn) === source);
   if (source === "wsl") {
+    const dists = wslDistributions();
+    if (!dists?.supported) return [];
+    const saved = profiles.filter(conn => conn.wsl && dists.distributions.includes(conn.wsl.distribution));
     const out: WorkspaceSourceOption[] = saved.map(conn => ({
       id: conn.id,
       label: conn.name,
@@ -2646,28 +2795,25 @@ export const newWorkspaceEnvOptions = computed<WorkspaceSourceOption[]>(() => {
       savedConnectionId: conn.id,
       sourceKind: "saved",
     }));
-    const dists = wslDistributions();
-    if (dists?.supported) {
-      for (const dist of dists.distributions) {
-        if (saved.some(c => c.wsl?.distribution === dist && !c.wsl?.user)) continue;
-        const id = `wsl-${encodeURIComponent(dist)}@`;
-        out.push({
+    for (const dist of dists.distributions) {
+      if (saved.some(c => c.wsl?.distribution === dist && !c.wsl?.user)) continue;
+      const id = `wsl-${encodeURIComponent(dist)}@`;
+      out.push({
+        id,
+        label: dist,
+        description: "WSL distribution",
+        target: "wsl",
+        connection: {
           id,
-          label: dist,
-          description: "WSL distribution",
-          target: "wsl",
-          connection: {
-            id,
-            name: `WSL · ${dist}`,
-            host: "wsl.invalid",
-            port: 0,
-            username: "",
-            authType: { type: "PrivateKey", keyPath: "" },
-            wsl: { distribution: dist },
-          },
-          sourceKind: "discovered",
-        });
-      }
+          name: `WSL · ${dist}`,
+          host: "wsl.invalid",
+          port: 0,
+          username: "",
+          authType: { type: "PrivateKey", keyPath: "" },
+          wsl: { distribution: dist },
+        },
+        sourceKind: "discovered",
+      });
     }
     return out;
   }
@@ -2675,22 +2821,29 @@ export const newWorkspaceEnvOptions = computed<WorkspaceSourceOption[]>(() => {
   const hostConn = source === "remoteDocker" ? newWorkspaceDockerHost() : undefined;
   if (source === "remoteDocker" && !hostConn) return [];
   const username = hostConn ? workspaceDockerScan.credentials(hostConn).username.trim() : "docker";
-  const filteredSaved = hostConn
-    ? saved.filter(conn => conn.host === hostConn.host && conn.port === hostConn.port && conn.username === username)
-    : saved;
-
-  const out: WorkspaceSourceOption[] = filteredSaved.map(conn => ({
-    id: conn.id,
-    label: conn.name,
-    description: conn.container?.name || "",
-    target: source,
-    connection: conn,
-    savedConnectionId: conn.id,
-    sourceKind: "saved",
-  }));
-
-  for (const container of workspaceDockerScan.containers()) {
-    if (filteredSaved.some(c => c.container?.name === container.name)) continue;
+  const containers = workspaceDockerScan.containers();
+  const byName = new Map(containers.map(container => [container.name, container]));
+  const savedNames = new Set<string>();
+  const out: WorkspaceSourceOption[] = [];
+  for (const conn of profiles) {
+    const container = conn.container && byName.get(conn.container.name);
+    if (!container) continue;
+    if (hostConn && (conn.host !== hostConn.host || conn.port !== hostConn.port || conn.username !== username ||
+        conn.proxyJump !== hostConn.proxyJump || conn.proxyCommand !== hostConn.proxyCommand)) continue;
+    savedNames.add(container.name);
+    out.push({
+      id: conn.id,
+      label: conn.name,
+      description: [container.name, container.state].filter(Boolean).join(" · "),
+      disabled: dockerContainerUnavailable(container),
+      target: source,
+      connection: conn,
+      savedConnectionId: conn.id,
+      sourceKind: "saved",
+    });
+  }
+  for (const container of containers) {
+    if (savedNames.has(container.name)) continue;
     const id = hostConn
       ? remoteDockerProfileId(hostConn, username, container.name)
       : `docker-local-${container.name}`;
@@ -2698,6 +2851,7 @@ export const newWorkspaceEnvOptions = computed<WorkspaceSourceOption[]>(() => {
       id,
       label: container.name,
       description: `${container.image} · ${container.state}`,
+      disabled: dockerContainerUnavailable(container),
       target: source,
       connection: {
         ...(hostConn || {
@@ -2726,6 +2880,7 @@ export const newWorkspaceEnvOptions = computed<WorkspaceSourceOption[]>(() => {
 async function connectSourceOptionForNewWorkspace(
   source: WorkspaceConnectionTarget,
 ): Promise<NonNullable<ProjectFolder["remote"]> | null> {
+  const deviceId = newWorkspaceDeviceId();
   const existingRemote = newWorkspaceConnectedRemote();
   if (existingRemote) return existingRemote;
 
@@ -2734,6 +2889,7 @@ async function connectSourceOptionForNewWorkspace(
       ? newWorkspaceHostOptions().find(o => o.id === newWorkspaceSelectedHostId())
       : newWorkspaceEnvOptions().find(o => o.id === newWorkspaceSelectedEnvId());
 
+  if (option?.disabled) return null;
   if (option?.connection && (option.connection.username !== "" || option.connection.wsl || option.connection.container?.local)) {
     try {
       const config = savedConnectionConfig(option.connection);
@@ -2747,14 +2903,15 @@ async function connectSourceOptionForNewWorkspace(
       }
       const res = await invokeRawCommand<SSHConnectionResult>("ssh_connect", {
         config,
-      });
+      }, deviceRoute(deviceId));
       if (res?.success) {
         const cid = res.connectionId || option.connection.id;
+        const key = connectionKey(deviceId, cid);
         activeConnectionId.set(cid);
-        activeConnectionConfig.set({ name: config.name, host: config.host });
-        connectionStatuses.update(prev => ({ ...prev, [cid]: "connected" }));
+        activeConnectionConfig.set({ deviceId, name: config.name, host: config.host });
+        connectionStatuses.update(prev => ({ ...prev, [key]: "connected" }));
         if (res.serverInfo) {
-          serverInfos.update(prev => ({ ...prev, [cid]: res.serverInfo! }));
+          serverInfos.update(prev => ({ ...prev, [key]: res.serverInfo! }));
         }
         const remote = {
           connectionId: cid,
@@ -2784,7 +2941,7 @@ async function connectSourceOptionForNewWorkspace(
           resolve(remote);
         };
         pendingConnectBrowseOverride = false;
-        openAuthPrompt(conn);
+        openAuthPrompt(conn, deviceId);
         authPromptDismissCallback = () => resolve(null);
       });
     }
@@ -2792,6 +2949,7 @@ async function connectSourceOptionForNewWorkspace(
 
   return new Promise<NonNullable<ProjectFolder["remote"]> | null>(resolve => {
     void openSshConnectionModal(option?.connection?.id, {
+      deviceId,
       targetType: source,
       fixedSource: true,
       browseAfterConnect: false,
@@ -2859,7 +3017,9 @@ export async function pickDirectoryForDevice(options: {
 /** Picks a folder on the target device (native picker locally; host browser on peers/web/phone). */
 export async function pickLocalFolderForNewWorkspace(title: string): Promise<void> {
   try {
+    if (newWorkspaceDeviceId() && !fleetActive()) throw new Error(tr("error.peerOffline"));
     await pickDirectoryForDevice({
+      deviceId: newWorkspaceDeviceId(),
       title,
       initialPath: newWorkspaceLocalPathInput().trim() || undefined,
       onSelect: picked => {
@@ -2881,6 +3041,7 @@ export function removeNewWorkspaceFolder(folder: ProjectFolder): void {
 }
 
 export async function browseFolderForNewWorkspace(): Promise<void> {
+  const deviceId = newWorkspaceDeviceId();
   const source = newWorkspaceSource();
   newWorkspaceError.set("");
   if (source === "host") {
@@ -2895,12 +3056,13 @@ export async function browseFolderForNewWorkspace(): Promise<void> {
     if (!remote) return;
 
     const probedInfo =
-      serverInfos()[remote.connectionId] ?? (await refreshSshServerInfo(remote.connectionId));
+      serverInfos()[connectionKey(deviceId, remote.connectionId)] ?? (await refreshSshServerInfo(remote.connectionId, deviceId));
     const initialPath =
       newWorkspaceFolders().at(-1)?.path ||
       (probedInfo?.homeDir?.trim() ? normalizeRemotePath(probedInfo.homeDir) : "/tmp");
 
     await openRemoteFileBrowser(remote.connectionId, initialPath, {
+      deviceId,
       homePath: initialPath,
       selectDirectoriesOnly: true,
       connectionName: remote.connectionName,
@@ -2920,19 +3082,14 @@ export async function browseFolderForNewWorkspace(): Promise<void> {
 
 export async function createAssistantFromNewWorkspace(): Promise<boolean> {
   if (newWorkspaceBusy()) return false;
+  const deviceId = newWorkspaceDeviceId();
   newWorkspaceBusy.set(true);
   newWorkspaceError.set("");
   try {
-    const created = await invokeCommand<WorkspaceRecord>("create_assistant_workspace", {});
-    await loadWorkspaces();
+    const created = await invokeCommand<WorkspaceRecord>("create_assistant_workspace", {}, deviceRoute(deviceId));
+    await selectOpenedWorkspace(created, deviceId);
     if (fleetActive()) {
       void refreshFleetNavigator();
-    }
-    if (created?.id) {
-      if (!workspaces().some(w => w.id === created.id)) {
-        workspaces.update(current => insertWorkspaceRecord(current, created));
-      }
-      selectWorkspace(created.id);
     }
     navigateScene("assistants");
     newWorkspaceModalOpen.set(false);
@@ -2947,6 +3104,8 @@ export async function createAssistantFromNewWorkspace(): Promise<boolean> {
 
 export async function confirmNewWorkspace(): Promise<boolean> {
   if (newWorkspaceBusy()) return false;
+  const deviceId = newWorkspaceDeviceId();
+  const route = deviceRoute(deviceId);
   const source = newWorkspaceSource();
   const folders = newWorkspaceFolders();
   const name = newWorkspaceName().trim();
@@ -2967,6 +3126,7 @@ export async function confirmNewWorkspace(): Promise<boolean> {
     const primary = folders[0];
     if (primary?.remote) {
       const opened = await openRemoteWorkspace(primary.remote.connectionId, primary.path, {
+        deviceId,
         connectionName: primary.remote.connectionName,
         sshHost: primary.remote.sshHost,
       });
@@ -2977,7 +3137,7 @@ export async function confirmNewWorkspace(): Promise<boolean> {
     }
 
     if (primary) {
-      await openPathWorkspace(primary.path);
+      await openPathWorkspace(primary.path, deviceId);
       newWorkspaceModalOpen.set(false);
       navigateScene("sessions");
       return true;
@@ -2987,7 +3147,7 @@ export async function confirmNewWorkspace(): Promise<boolean> {
       const remote = await connectSourceOptionForNewWorkspace(source);
       if (!remote) return false;
       const info =
-        serverInfos()[remote.connectionId] ?? (await refreshSshServerInfo(remote.connectionId));
+        serverInfos()[connectionKey(deviceId, remote.connectionId)] ?? (await refreshSshServerInfo(remote.connectionId, deviceId));
       const home = info?.homeDir?.trim();
       if (!home || !home.startsWith("/")) {
         throw new Error("The remote host did not provide an absolute home directory.");
@@ -3000,8 +3160,9 @@ export async function confirmNewWorkspace(): Promise<boolean> {
         connectionId: remote.connectionId,
         path: projectPath,
         recursive: true,
-      });
+      }, route);
       const opened = await openRemoteWorkspace(remote.connectionId, projectPath, {
+        deviceId,
         connectionName: remote.connectionName,
         sshHost: remote.sshHost,
       });
@@ -3014,7 +3175,7 @@ export async function confirmNewWorkspace(): Promise<boolean> {
     // Local host empty workspace creation
     const pendingInput = newWorkspaceLocalPathInput().trim();
     if (pendingInput) {
-      await openPathWorkspace(pendingInput);
+      await openPathWorkspace(pendingInput, deviceId);
       newWorkspaceModalOpen.set(false);
       navigateScene("sessions");
       return true;
@@ -3023,14 +3184,15 @@ export async function confirmNewWorkspace(): Promise<boolean> {
     const sysInfo = await invokeCommand<{ home_dir?: string; homeDir?: string }>(
       "get_system_info",
       {},
-    ).catch(() => ({} as { home_dir?: string; homeDir?: string }));
+      route,
+    );
     const home = (sysInfo?.homeDir ?? sysInfo?.home_dir ?? "").replace(/\\/g, "/").trim();
     if (!home) {
       throw new Error("Enter a workspace folder path or provide a host home directory.");
     }
     const projectPath = `${home.replace(/\/+$/, "")}/${DEFAULT_PROJECT_SUBDIRECTORY}/${name}`;
-    await invokeCommand<unknown>("create_directory", { path: projectPath });
-    await openPathWorkspace(projectPath);
+    await invokeCommand<unknown>("create_directory", { path: projectPath, remoteConnectionId: "" }, route);
+    await openPathWorkspace(projectPath, deviceId);
     newWorkspaceModalOpen.set(false);
     return true;
   } catch (error) {
@@ -3047,6 +3209,7 @@ export async function confirmNewWorkspace(): Promise<boolean> {
 
 export async function openNewWorkspaceModal(options: OpenNewWorkspaceOptions = {}): Promise<void> {
   // The project form is the entry; the assistant is a secondary action on its footer.
+  newWorkspaceDeviceId.set(options.deviceId ?? deviceContext());
   newWorkspaceStep.set(options.step ?? "project");
   newWorkspaceShowAssistantChoice.set(options.showAssistantChoice ?? true);
   newWorkspaceSource.set("host");
@@ -3063,23 +3226,11 @@ export async function openNewWorkspaceModal(options: OpenNewWorkspaceOptions = {
   void loadSavedConnections();
   void loadSshConfigHosts();
   void loadWslDistributions();
-  try {
-    const recent = await getRecentWorkspaces();
-    const localOnly = (Array.isArray(recent) ? recent : []).filter(
-      ws =>
-        (ws.workspaceKind ?? "local").toLowerCase() !== "remote" &&
-        !ws.connectionId &&
-        (!ws.sshHost || ws.sshHost === "localhost") &&
-        ws.rootPath,
-    );
-    newWorkspaceRecentLocal.set(localOnly.slice(0, 5));
-  } catch {
-    newWorkspaceRecentLocal.set([]);
-  }
 }
 
 export function closeNewWorkspaceModal(): void {
   if (newWorkspaceBusy()) return;
+  cancelRemoteWorkspaceRebind();
   newWorkspaceModalOpen.set(false);
   workspaceDockerScan.reset();
   newWorkspaceError.set("");
@@ -3090,6 +3241,8 @@ export async function openSshConnectionModal(
   options: OpenSshConnectionOptions = {},
 ): Promise<void> {
   const revision = ++sshModalRevision;
+  sshModalDevice.set(options.deviceId ?? sshDeviceId());
+  sshTesting.set(false);
   const abandoned = sshDismissCallback;
   sshDismissCallback = null;
   abandoned?.();
@@ -3102,22 +3255,11 @@ export async function openSshConnectionModal(
   sshEditOnly.set(Boolean(options.edit));
   sshBrowseAfterConnect.set(options.browseAfterConnect ?? true);
   sshConfirmLabel.set(options.confirmLabel ?? "");
-  sshEditingProfile.set(null);
+  resetSshDraft();
   sshSelectedConnectionId.set(presetConnectionId ?? null);
   sshContainerHost.set(options.containerHost ?? null);
   sshConnectingId.set(null);
-  sshMatchedConfigHost.set("");
-  sshAliasCustomized.set(false);
   sshSavedSearch.set("");
-  sshConfigSearch.set("");
-  sshShowAdvanced.set(false);
-  sshShowPassword.set(false);
-  sshShowPassphrase.set(false);
-  sshError.set("");
-  sshNotice.set("");
-  connectionTestReport.set(null);
-  connectionDockerScan.reset();
-  sshForm.set(createEmptySshForm());
 
   const initialTarget = options.targetType ?? "ssh";
   if (options.containerHost && initialTarget === "remoteDocker") {
@@ -3132,10 +3274,6 @@ export async function openSshConnectionModal(
   void loadSshConfigHosts();
   const list = await loadSavedConnections();
   if (revision !== sshModalRevision || sshTargetType() !== initialTarget || !sshConnectionModalOpen()) return;
-  if (initialTarget === "wsl") {
-    void loadWslDistributions();
-  }
-
   if (options.sshConfigEntry) {
     sshConnectionView.set("new");
     fillFormFromSshConfig(options.sshConfigEntry);
@@ -3153,17 +3291,13 @@ export async function openSshConnectionModal(
     if (match) {
       populateFormFromSavedConnection(match);
       sshConnectionView.set(options.edit || options.startWithForm ? "new" : "saved");
-      if (match.authType.type === "Password") {
-        void checkHasStoredPassword(match.id);
-      }
       return;
     }
   }
 
   if (initialTarget === "localDocker") void loadLocalDockerContainers();
-  const matchingSaved = list.filter(conn =>
-    sameWorkspaceSource(savedConnectionTarget(conn), initialTarget),
-  );
+  if (initialTarget === "wsl") void loadWslDistributions();
+  const matchingSaved = list.filter(conn => savedConnectionTarget(conn) === initialTarget);
   sshConnectionView.set(
     matchingSaved.length > 0 && !options.edit && !options.startWithForm ? "saved" : "new",
   );
@@ -3171,6 +3305,7 @@ export async function openSshConnectionModal(
 
 export function closeSshConnectionModal(): void {
   if (sshConnecting()) return;
+  clearConfigLookupTimer();
   sshModalRevision++;
   connectionDockerScan.reset();
   sshConnectionModalOpen.set(false);
@@ -3188,20 +3323,24 @@ export async function openRemoteFileBrowser(
   initialPath?: string,
   options: OpenRemoteFileBrowserOptions = {},
 ): Promise<void> {
+  const deviceId = options.deviceId ?? sshDeviceId();
+  const openTicket = ++directoryRequestTicket;
+  const revision = sshModalRevision;
   browserMode.set("ssh");
-  browserTargetDeviceId.set(null);
+  browserTargetDeviceId.set(deviceId);
   browserTitle.set("");
   browserConfirmLabel.set("");
   browserReadOnly.set(false);
   browserSelectCallback = options.onSelect ?? null;
   browserPickerMode.set(Boolean(options.onSelect));
   browserConnectionId.set(connectionId);
-  const saved = savedConnections().find(conn => conn.id === connectionId);
+  const saved = savedOn(deviceId).find(conn => conn.id === connectionId);
+  const active = activeConfigOn(deviceId, connectionId);
   browserConnectionName.set(
-    options.connectionName || saved?.name || activeConnectionConfig()?.name || connectionId,
+    options.connectionName || saved?.name || active?.name || connectionId,
   );
   browserSshHost.set(
-    options.sshHost || saved?.host || activeConnectionConfig()?.host || "",
+    options.sshHost || saved?.host || active?.host || "",
   );
   browserSelectDirectoriesOnly.set(options.selectDirectoriesOnly ?? true);
   browserFilter.set("");
@@ -3216,7 +3355,8 @@ export async function openRemoteFileBrowser(
 
   let startPath = initialPath ? normalizeRemotePath(initialPath) : "";
   if (!startPath) {
-    const info = serverInfos()[connectionId] ?? (await refreshSshServerInfo(connectionId));
+    const info = serverInfos()[connectionKey(deviceId, connectionId)] ?? (await refreshSshServerInfo(connectionId, deviceId));
+    if (openTicket !== directoryRequestTicket || revision !== sshModalRevision) return;
     startPath = info?.homeDir?.trim() ? normalizeRemotePath(info.homeDir) : "/tmp";
   }
   const home = options.homePath ? normalizeRemotePath(options.homePath) : startPath;
@@ -3268,7 +3408,7 @@ export async function openHostFileBrowser(
   remoteFileBrowserOpen.set(true);
 
   const openTicket = ++directoryRequestTicket;
-  const route = fleetActive() && target ? { target } : undefined;
+  const route = deviceRoute(target ?? "");
   const resolveHome = async (): Promise<string> => {
     try {
       const sysInfo = await invokeCommand<{ home_dir?: string; homeDir?: string }>(
@@ -3318,12 +3458,17 @@ export function closeRemoteFileBrowser(): void {
 export async function openPortForwardModal(
   connectionId: string,
   connectionName?: string,
+  deviceId = sshDeviceId(),
 ): Promise<void> {
   stopPortForwardPolling();
-  const saved = savedConnections().find(conn => conn.id === connectionId);
+  portForwardRevision++;
+  portForwardSubmitting.set(false);
+  portForwardBusyPort.set(null);
+  portForwardDevice = deviceId;
+  const saved = savedOn(deviceId).find(conn => conn.id === connectionId);
   portForwardConnectionId.set(connectionId);
   portForwardConnectionName.set(
-    connectionName || saved?.name || activeConnectionConfig()?.name || connectionId,
+    connectionName || saved?.name || activeConfigOn(deviceId, connectionId)?.name || connectionId,
   );
   portForwardError.set("");
   portForwardListError.set("");
@@ -3345,6 +3490,7 @@ export async function openPortForwardModal(
 
 export function closePortForwardModal(): void {
   stopPortForwardPolling();
+  portForwardRevision++;
   forwardListRequest++;
   listeningPortsRequest++;
   portForwardModalOpen.set(false);
@@ -3389,7 +3535,7 @@ interface EnsureConnectedAnswer {
   activated?: boolean;
 }
 
-/** Liveness per connection id. */
+/** Liveness per device and connection id. */
 export const remoteLinkStates = signal<Record<string, RemoteLinkState>>({});
 /** Why a connection is offline, as the host said it. */
 export const remoteLinkErrors = signal<Record<string, string>>({});
@@ -3397,6 +3543,7 @@ export const remoteLinkErrors = signal<Record<string, string>>({});
 export const remoteLinkAttempts = signal<Record<string, number>>({});
 
 interface ReconnectTarget {
+  deviceId: string;
   workspaceId: string;
   connectionId: string;
   remotePath: string;
@@ -3415,7 +3562,8 @@ export function resolvedConnectionIdOf(ws: WorkspaceRecord | null): string | nul
 }
 
 function linkStateKeyOf(ws: WorkspaceRecord | null): string | null {
-  return resolvedConnectionIdOf(ws);
+  const id = resolvedConnectionIdOf(ws);
+  return id ? connectionKey(ws?.deviceId ?? deviceContext(), id) : null;
 }
 
 function clearLinkKey(key: string): void {
@@ -3482,21 +3630,19 @@ export function remoteLinkErrorOf(ws: WorkspaceRecord | null): string {
   return remoteLinkErrors()[key] ?? "";
 }
 
-function findSavedConnection(connectionId: string): SavedConnection | undefined {
-  const canonical = canonicalSshConnectionId(connectionId);
-  return savedConnections().find(
-    conn => conn.id === connectionId || canonicalSshConnectionId(conn.id) === canonical,
-  );
-}
-
 function targetFor(ws: WorkspaceRecord, connectionId: string): ReconnectTarget {
-  return { workspaceId: ws.id, connectionId, remotePath: normalizeRemotePath(ws.rootPath) };
+  return {
+    deviceId: ws.deviceId ?? deviceContext(),
+    workspaceId: ws.id,
+    connectionId,
+    remotePath: normalizeRemotePath(ws.rootPath),
+  };
 }
 
 /** Renders one host link state; stale revisions (an older event after a newer answer) are ignored. */
-function applyHostLink(link: HostRemoteLink | undefined, target: ReconnectTarget | null = null): void {
+function applyHostLink(deviceId: string, link: HostRemoteLink | undefined, target?: ReconnectTarget): void {
   if (!link?.connectionId) return;
-  const id = link.connectionId;
+  const id = connectionKey(deviceId, link.connectionId);
   if (typeof link.revision === "number") {
     const seen = linkRevisions.get(id) ?? 0;
     if (link.revision < seen) return;
@@ -3523,9 +3669,9 @@ function applyHostLink(link: HostRemoteLink | undefined, target: ReconnectTarget
         const activeWs = activeWorkspace();
         const reconnect =
           target
-            ? { ...target, connectionId: id }
-            : resolvedConnectionIdOf(activeWs) === id && activeWs
-              ? targetFor(activeWs, id)
+            ? { ...target, connectionId: link.connectionId }
+            : linkStateKeyOf(activeWs) === id && activeWs
+              ? targetFor(activeWs, link.connectionId)
               : null;
         if (reconnect) void promptForLinkCredentials(reconnect);
         return;
@@ -3536,39 +3682,48 @@ function applyHostLink(link: HostRemoteLink | undefined, target: ReconnectTarget
 }
 
 async function promptForLinkCredentials(target: ReconnectTarget): Promise<void> {
-  if (pendingAuthReconnect?.connectionId === target.connectionId && authPromptOpen()) return;
-  if (savedConnections().length === 0) await loadSavedConnections();
-  const conn = findSavedConnection(target.connectionId);
-  if (!conn) return;
-  pendingAuthReconnect = target;
-  openAuthPrompt(conn);
+  const { deviceId, connectionId } = target;
+  const busy = () => authPromptOpen() || (sshConnectionModalOpen() && sshDeviceId() !== deviceId);
+  if (busy()) return;
+  // A split pane can need credentials for a different device. Its read must
+  // not replace the connection list being edited in the foreground.
+  let profiles = savedOn(deviceId);
+  if (!profiles.length) {
+    profiles = await readSavedConnections(deviceId).catch(() => []);
+  }
+  if (busy() || remoteLinkStates()[connectionKey(deviceId, connectionId)] !== "auth-required") return;
+  const canonical = canonicalSshConnectionId(connectionId);
+  const conn = profiles.find(row => row.id === connectionId || canonicalSshConnectionId(row.id) === canonical);
+  if (conn) openAuthPrompt(conn, deviceId, target);
 }
 
 function bindLinkEvents(): void {
   if (linkEventsBound) return;
   linkEventsBound = true;
-  listenEvent<HostRemoteLink>("remote://link-state", payload => {
-    applyHostLink(payload);
+  listenEvent<HostRemoteLink>("remote://link-state", (payload, meta) => {
+    applyHostLink(meta.origin, payload);
   });
   // Missed events (a slow client, a restarted backend): read the host's current links again.
   listenEvent("backend://events-dropped", (_payload, meta) => {
-    if (meta.origin && meta.origin !== currentDeviceScopeKey()) return;
-    void rehydrateLinkStates();
+    if (meta.origin && meta.origin !== deviceContext()) return;
+    void rehydrateLinkStates(deviceContext());
   });
 }
 
-async function rehydrateLinkStates(): Promise<void> {
+async function rehydrateLinkStates(deviceId: string): Promise<void> {
   let links: HostRemoteLink[];
   try {
-    links = await invokeCommand<HostRemoteLink[]>("remote_workspace_link_states", {});
+    links = await invokeCommand<HostRemoteLink[]>("remote_workspace_link_states", {}, deviceRoute(deviceId));
   } catch {
     // The next ensure (activation or Reconnect) answers with the state anyway.
     return;
   }
   if (!Array.isArray(links)) return;
   // A restarted backend numbers its states from 1 again.
-  linkRevisions.clear();
-  for (const link of links) applyHostLink(link);
+  for (const key of linkRevisions.keys()) {
+    if (!deviceId || key.startsWith(`${deviceId}/`)) linkRevisions.delete(key);
+  }
+  for (const link of links) applyHostLink(deviceId, link);
 }
 
 async function requestEnsureConnected(
@@ -3576,7 +3731,7 @@ async function requestEnsureConnected(
   activate: boolean,
 ): Promise<boolean> {
   bindLinkEvents();
-  const stateKey = target.connectionId;
+  const stateKey = connectionKey(target.deviceId, target.connectionId);
   if (remoteLinkStates()[stateKey] !== "connected") setLinkState(stateKey, "checking");
   let answer: EnsureConnectedAnswer;
   try {
@@ -3585,7 +3740,7 @@ async function requestEnsureConnected(
       connectionId: target.connectionId,
       remotePath: target.remotePath,
       activate,
-    });
+    }, deviceRoute(target.deviceId));
   } catch (error) {
     const detail = errorMessage(error);
     if (/remote_workspace_not_remote/i.test(detail)) {
@@ -3596,9 +3751,9 @@ async function requestEnsureConnected(
     setLinkState(stateKey, "offline", detail);
     return false;
   }
-  applyHostLink(answer?.link, target);
-  const resolvedId = answer?.link?.connectionId || stateKey;
-  return answer?.link?.state === "connected" && remoteLinkStates()[resolvedId] === "connected";
+  applyHostLink(target.deviceId, answer?.link, target);
+  const resolvedKey = connectionKey(target.deviceId, answer?.link?.connectionId || target.connectionId);
+  return answer?.link?.state === "connected" && remoteLinkStates()[resolvedKey] === "connected";
 }
 
 /**
@@ -3612,20 +3767,22 @@ export function ensureRemoteConnected(
   if (!ws || !isRemoteWorkspace(ws)) return Promise.resolve(true);
   const connectionId = resolvedConnectionIdOf(ws);
   if (!connectionId) return Promise.resolve(true);
-  const running = ensureInFlight.get(connectionId);
+  const target = targetFor(ws, connectionId);
+  const key = connectionKey(target.deviceId, connectionId);
+  const running = ensureInFlight.get(key);
   if (running) return running;
-  const flight = requestEnsureConnected(targetFor(ws, connectionId), options.activate !== false).finally(() => {
-    ensureInFlight.delete(connectionId);
+  const flight = requestEnsureConnected(target, options.activate !== false).finally(() => {
+    ensureInFlight.delete(key);
   });
-  ensureInFlight.set(connectionId, flight);
+  ensureInFlight.set(key, flight);
   return flight;
 }
 
 /** After the credential prompt connected: the host activates the workspace it was restoring. */
 async function activateReconnectedWorkspace(target: ReconnectTarget, connectionId: string): Promise<void> {
   await requestEnsureConnected({ ...target, connectionId }, true);
-  if (connectionId !== target.connectionId && remoteLinkStates()[connectionId] === "connected") {
-    if (target.connectionId) setLinkState(target.connectionId, "connected");
+  if (connectionId !== target.connectionId && remoteLinkStates()[connectionKey(target.deviceId, connectionId)] === "connected") {
+    setLinkState(connectionKey(target.deviceId, target.connectionId), "connected");
   }
 }
 
@@ -3633,7 +3790,7 @@ async function activateReconnectedWorkspace(target: ReconnectTarget, connectionI
 export async function retryRemoteWorkspace(ws: WorkspaceRecord | null = activeWorkspace()): Promise<boolean> {
   if (!ws || !isRemoteWorkspace(ws)) return true;
   const connectionId = resolvedConnectionIdOf(ws);
-  if (connectionId && remoteLinkStates()[connectionId] === "auth-required") {
+  if (connectionId && remoteLinkStateOf(ws) === "auth-required") {
     await promptForLinkCredentials(targetFor(ws, connectionId));
     return false;
   }

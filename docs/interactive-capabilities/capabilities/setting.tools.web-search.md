@@ -11,9 +11,9 @@ title_en: "Web Search"
 
 > 设置 / Setting
 
-为智能体的 WebSearch 工具选择运行时搜索服务（开箱即用的“Exa MCP（免费）”、Exa Search API、Tavily Search API、DeepSeek Search API、Keenable Search API 或自定义 HTTP 服务），并在当前执行主机加密管理搜索凭据。
+为智能体的 WebSearch 工具选择运行时搜索服务（开箱即用的“Exa MCP（免费）”、Exa Search API、Tavily Search API、Parallel Search API、Octen Web Search、DeepSeek Search API、Keenable Search API 或自定义 HTTP 服务），并在当前执行主机加密管理搜索凭据。
 
-Choose the runtime search provider backing the agent WebSearch tool—from zero-setup Exa MCP (free) to Exa Search API, Tavily Search API, DeepSeek Search API, Keenable Search API, or Custom HTTP service—with host-encrypted credential storage.
+Choose the runtime search provider backing the agent WebSearch tool—from zero-setup Exa MCP (free) to Exa Search API, Tavily Search API, Parallel Search API, Octen Web Search, DeepSeek Search API, Keenable Search API, or Custom HTTP service—with host-encrypted credential storage.
 
 ## 适用场景 / When to use it
 
@@ -26,8 +26,8 @@ Choose the runtime search provider backing the agent WebSearch tool—from zero-
 
 ## 完整功能清单 / Everything included
 
-- **智能体可直接控制 / Direct Agent control** · 在 Exa MCP（免费）、Exa Search API、Tavily、DeepSeek、Keenable 与自定义 HTTP 服务间选择搜索服务
-  - Choose Exa MCP (free), Exa Search API, Tavily, DeepSeek, Keenable, or Custom HTTP service
+- **智能体可直接控制 / Direct Agent control** · 在 Exa MCP（免费）、Exa Search API、Tavily、Parallel、Octen、DeepSeek、Keenable 与自定义 HTTP 服务间选择搜索服务
+  - Choose Exa MCP (free), Exa Search API, Tavily, Parallel, Octen, DeepSeek, Keenable, or Custom HTTP service
   - 说明：当智能体判断本地仓库信息不足、需要核实最新外部文档或网页事实时会自动调用所选服务；切换后记得点击页面上的“保存更改”。
   - Why & how: Powers the `WebSearch` tool whenever an agent needs fresh documentation, release notes, or online facts; remember to click Save changes after switching.
 - **智能体可定位入口，需交互完成 / Agent opens; interaction required** · 查看当前执行主机的搜索凭据状态，并加密保存、替换或清除 API Key / Secret
@@ -80,8 +80,8 @@ Choose the runtime search provider backing the agent WebSearch tool—from zero-
 
 - 切换服务商或修改自建端点参数后，别忘了点击页面上的“保存更改”按钮；未保存前智能体的 `WebSearch` 仍会沿用上一次已保存的配置。
   - Remember to click Save changes after switching providers or editing endpoint settings so active `WebSearch` calls pick up the new configuration.
-- `Keenable Search API` 在未填写 API Key 时也能正常使用基础配额，需要更高请求频率时再填入密钥即可；而 `Exa Search API`、`Tavily Search API` 与 `DeepSeek Search API` 则必须先配置有效 API Key。
-  - `Keenable Search API` works without an API key at baseline limits (add a key anytime for higher throughput), whereas `Exa Search API`, `Tavily Search API`, and `DeepSeek Search API` require a configured key.
+- `Keenable Search API` 在未填写 API Key 时也能正常使用基础配额，需要更高请求频率时再填入密钥即可；而 `Exa Search API`、`Tavily Search API`、`Parallel Search API`、`Octen Web Search` 与 `DeepSeek Search API` 则必须先配置有效 API Key。
+  - `Keenable Search API` works without an API key at baseline limits (add a key anytime for higher throughput), whereas `Exa Search API`, `Tavily Search API`, `Parallel Search API`, `Octen Web Search`, and `DeepSeek Search API` require a configured key.
 - 在 Peer Device 对端设备模式下，搜索凭据保存在实际执行任务的对端主机上，不会把你本机控制端的密钥暗中拷贝过去。
   - In Peer Device Mode, search credentials belong to the peer execution host vault rather than silently reusing keys from your local controller.
 

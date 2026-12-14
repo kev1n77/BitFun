@@ -58,6 +58,8 @@ export interface TooltipBubbleProps {
   align?: Align;
   offset?: number;
   delay?: number;
+  /** `"pill"` renders a borderless single-line capsule; `"soft"` renders a borderless soft rounded bubble for multi-line hints. */
+  shape?: "default" | "pill" | "soft";
   children?: JSX.Element;
 }
 
@@ -102,12 +104,20 @@ export function TooltipBubble(props: TooltipBubbleProps) {
           flexDirection: "row",
           alignItems: "center",
           gap: space(1),
-          paddingHorizontal: space(2),
-          paddingVertical: space(1),
-          borderRadius: sizeToken("radius.sm", theme()),
+          paddingHorizontal: props.shape === "pill" || props.shape === "soft" ? space(3) : space(2),
+          paddingVertical: props.shape === "soft" ? space(2) : props.shape === "pill" ? space(1) + 1 : space(1),
+          borderRadius:
+            props.shape === "pill"
+              ? sizeToken("radius.pill", theme())
+              : props.shape === "soft"
+                ? sizeToken("radius.lg", theme())
+                : sizeToken("radius.sm", theme()),
           borderCurve: "continuous",
-          borderWidth: 1,
-          borderColor: props.appearance?.border ?? color("color.border.default"),
+          borderWidth: props.shape === "pill" || props.shape === "soft" ? 0 : 1,
+          borderColor:
+            props.shape === "pill" || props.shape === "soft"
+              ? "transparent"
+              : props.appearance?.border ?? color("color.border.default"),
           backgroundColor: props.appearance?.popoverBg ?? color("color.surface.raised"),
           boxShadow: props.appearance?.shadowTooltip ?? color("shadow.overlay"),
           maxWidth: 260,

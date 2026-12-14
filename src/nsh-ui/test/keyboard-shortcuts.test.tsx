@@ -143,12 +143,16 @@ test("Slash popover does not hijack arrow keys after focus moves to Global Searc
   await app.waitFor("global-search-dialog", { state: "gone" });
   expect(composerValue(app)).toBe("/");
 
-  // Inline @ mention completes via Tab on desktop.
+  // Tab cycles categories. Enter attaches the selected file to the composer.
   await app.clear("composer");
   await app.type("composer", "@README");
   await app.waitFor("README.md");
-  await app.keyboard.press("tab");
-  await app.waitFor("MD");
+  await app.keyboard.press("enter");
+  await app.waitFor("file-attachment-README.md");
+  await app.rightClick("text:README");
+  await app.chooseMenuItem("Reveal in file manager");
+  await app.waitUntil(() => backend.reveals.length === 1);
+  expect(backend.reveals).toEqual(["/repo/README.md"]);
 
   // Insert an inline skill token to activate PromptReferenceEditor (<RichEditor>),
   // then verify Mod+K still opens Global Search instead of being swallowed by RichEditor.

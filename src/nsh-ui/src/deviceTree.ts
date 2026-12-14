@@ -68,6 +68,7 @@ export interface DeviceTreeSession {
 /** A workspace of the device tree, with the sessions it lists. */
 export interface DeviceTreeWorkspace {
   workspaceId: string;
+  deviceId?: string;
   name: string;
   rootPath: string;
   kind?: string;
@@ -120,6 +121,7 @@ export function isSidebarFleetDevice(device: FleetDevice): boolean {
  * connection alias over the raw `sshHost`, nothing for assistant or local ones.
  */
 export function remoteWorkspaceHost(workspace: {
+  deviceId?: string;
   kind?: string;
   workspaceKind?: string;
   sshHost?: string;
@@ -353,6 +355,7 @@ function buildDeviceTree(): DeviceTreeNode[] {
             }));
             return {
               workspaceId: workspace.workspaceId,
+              deviceId: device.deviceId,
               name: workspaceLabel(workspace),
               rootPath: workspace.rootPath,
               kind: workspace.kind,

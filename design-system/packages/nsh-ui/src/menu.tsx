@@ -80,10 +80,11 @@ export function MenuSeparator(props: { style?: StyleProp<ViewStyle> } = {}) {
 
 export function MenuConfirmItem(props: { label?: string; cancelLabel: string; confirmLabel: string;
   cancelAccessibilityLabel?: string; confirmAccessibilityLabel?: string; confirmTestID?: string;
-  onCancel: () => void; onConfirm: () => void; compact?: boolean }) {
+  onCancel: () => void; onConfirm: () => void; compact?: boolean; minHeight?: number }) {
+  const rowHeight = () => props.minHeight ?? (props.compact ? space(12) : menuSize("itemHeight"));
   const buttonHeight = () => props.compact ? space(8) : space(6);
   return <View accessibilityLabel={props.label} style={{ flexDirection: "row", alignItems: "center", minWidth: 0,
-    minHeight: props.compact ? space(12) : menuSize("itemHeight"), paddingHorizontal: space(1), paddingVertical: 3,
+    minHeight: rowHeight(), paddingHorizontal: space(1), paddingVertical: 3,
     gap: space(1), borderRadius: menuSize("itemRadius"), borderCurve: "continuous",
     backgroundColor: token("color.status.danger.surface") }}>
     <Button label={props.cancelLabel} accessibilityLabel={props.cancelAccessibilityLabel} buttonRef={node => node?.focus()}

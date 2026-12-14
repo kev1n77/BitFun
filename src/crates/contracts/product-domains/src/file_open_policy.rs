@@ -1,6 +1,6 @@
 //! Centralized, platform-agnostic policy deciding how a clicked file path
-//! should be opened (inline side-pane preview vs. OS default external app vs.
-//! explicit unsupported state).
+//! should be opened (side-pane preview, system file manager, default application
+//! or an explicit unsupported state).
 //!
 //! All format classifications, size thresholds, user preference overrides,
 //! safety caps, and remote/locality checks live here so Desktop, CLI peer
@@ -18,14 +18,13 @@ use serde::{Deserialize, Serialize};
 /// [`FileOpenBehaviorPreference::Auto`].
 ///
 /// Matches the NSH editor's 1 MiB syntax-highlighting threshold (`LARGE_FILE_BYTES`)
-/// so large logs, generated bundles, or data dumps open in an external app
+/// so large logs, generated bundles, or data dumps appear in the file manager
 /// instead of stalling the single-threaded JS runtime.
 pub const SESSION_LINK_INLINE_TEXT_MAX_BYTES: u64 = 1024 * 1024;
 
 /// Maximum byte size of an image file to preview inline when clicked from a
 /// session link under [`FileOpenBehaviorPreference::Auto`]. Images travel over
-/// IPC/OBP as base64 (~33% overhead), so larger images are handed off to the
-/// system viewer.
+/// IPC/OBP as base64 (~33% overhead), so larger images appear in the file manager.
 pub const SESSION_LINK_INLINE_IMAGE_MAX_BYTES: u64 = 4 * 1024 * 1024;
 
 /// Maximum byte size of a PDF file to preview inline when clicked from a
@@ -36,7 +35,7 @@ pub const SESSION_LINK_INLINE_IMAGE_MAX_BYTES: u64 = 4 * 1024 * 1024;
 /// in `mediaFormats.ts` is `MEDIA_PREVIEW_LIMIT_BYTES = 32 MiB`). Capping
 /// automatic inline preview at 5 MiB keeps papers, design specs, invoices, and
 /// slide exports quick in the side pane while routing large scanned or
-/// image-heavy PDFs to the system viewer.
+/// image-heavy PDFs to the file manager.
 pub const SESSION_LINK_INLINE_PDF_MAX_BYTES: u64 = 5 * 1024 * 1024;
 
 /// Maximum byte size of an unrecognized-extension file to preview inline from a
@@ -87,8 +86,7 @@ pub const PREVIEWABLE_OFFICE_DOCUMENT_EXTENSIONS: &[&str] = &[
     "pot", "odp", "xls", "xlsx", "xlsm", "xlsb", "ods",
 ];
 
-/// Office / rich document extensions that default to opening in the system's
-/// native application when clicked from a session link under `Auto`.
+/// Office / rich document extensions, including formats without an inline viewer.
 pub const OFFICE_DOCUMENT_EXTENSIONS: &[&str] = &[
     // Word / rich text / ebooks
     "doc", "docx", "docm", "odt", "rtf", "epub", "pages", "wps", // Spreadsheets
@@ -110,7 +108,7 @@ pub const ARCHIVE_EXTENSIONS: &[&str] = &[
 /// Compound archive suffixes checked before single-extension lookup.
 const COMPOUND_ARCHIVE_SUFFIXES: &[&str] = &[".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst"];
 
-/// Audio and video extensions that default to the system media player under `Auto`.
+/// Audio and video extensions, including formats without an inline player.
 pub const MEDIA_EXTENSIONS: &[&str] = &[
     // Video (note: `.ts` is TypeScript, never video)
     "mp4", "m4v", "mov", "webm", "ogv", "mpg", "mpeg", "3gp", "avi", "mkv", "flv", "wmv", "m2ts",
@@ -119,8 +117,12 @@ pub const MEDIA_EXTENSIONS: &[&str] = &[
     "midi",
 ];
 
+/// These formats have no media MIME mapping in the Files viewer. Treating them
+/// as previewable would send their bytes to the text editor.
+const NON_PREVIEWABLE_MEDIA_EXTENSIONS: &[&str] = &["flv", "wmv", "m2ts", "wma", "mid", "midi"];
+
 /// Binary, executable, database, font, and design-tool extensions that cannot
-/// be rendered inline and always require external opening.
+/// be rendered inline. Known text lockfiles are classified by name first.
 pub const BINARY_EXTENSIONS: &[&str] = &[
     "dmg",
     "iso",
@@ -182,6 +184,7 @@ pub const BINARY_EXTENSIONS: &[&str] = &[
     "pyo",
     "rlib",
     "rmeta",
+    "lock",
     "lockb",
     "dat",
     "pcap",
@@ -246,7 +249,6 @@ pub const TEXT_OR_CODE_EXTENSIONS: &[&str] = &[
     "nvmrc",
     "diff",
     "patch",
-    "lock",
     "tex",
     "bib",
     "rst",
@@ -333,8 +335,18 @@ pub const TEXT_OR_CODE_EXTENSIONS: &[&str] = &[
     "metal",
 ];
 
-/// Extensionless well-known text/config filenames eligible for inline preview.
+/// Well-known text/config filenames eligible for inline preview.
 const WELL_KNOWN_TEXT_FILENAMES: &[&str] = &[
+    "cargo.lock",
+    "poetry.lock",
+    "pdm.lock",
+    "uv.lock",
+    "composer.lock",
+    "pipfile.lock",
+    "yarn.lock",
+    "bun.lock",
+    "gemfile.lock",
+    "podfile.lock",
     "makefile",
     "dockerfile",
     "containerfile",
@@ -370,9 +382,8 @@ pub enum FileOpenBehaviorPreference {
     /// application (or return explicit `Unsupported` in remote/non-desktop
     /// topologies).
     ExternalApp,
-    /// Smart default: preview small text/code/Markdown, small images, and small
-    /// PDFs inline; route Office documents, archives, media, binaries, and large
-    /// files to the system default app.
+    /// Preview small files inline, use the default app for Office documents,
+    /// archives and media, and reveal oversized or binary files.
     #[default]
     #[serde(other)]
     Auto,
@@ -421,8 +432,9 @@ pub enum FileOpenCategory {
 pub enum FileOpenAction {
     /// Safe and responsive to open in the embedded AuxPane Files preview.
     InlinePreview,
-    /// Open using the local operating system's default application (with
-    /// explicit file-manager fallback if default-app launch fails).
+    /// Reveal in the file manager for `ExceedsInlineSizeLimit`,
+    /// `ExceedsInlineSafetyLimit` or `FormatNotPreviewableInline`.
+    /// Other reasons request the default application.
     OpenExternal,
     /// Not safe for inline preview and cannot be opened in a local application
     /// in the current remote/client topology. UI must surface an explicit
@@ -437,11 +449,9 @@ pub enum FileOpenReason {
     InlineSupported,
     FormatPrefersExternal,
     ExceedsInlineSizeLimit,
-    /// Even under `InlinePreview` preference, the file exceeded the hard
-    /// anti-freeze safety ceiling so it degraded to external open.
+    /// The file exceeds the hard ceiling for its inline viewer.
     ExceedsInlineSafetyLimit,
-    /// Even under `InlinePreview` preference, the file format has no inline
-    /// renderer (e.g. binaries or unsupported archive/Office containers).
+    /// The file format has no inline renderer.
     FormatNotPreviewableInline,
     /// The file format (e.g. small PDF) would preview inline, but the calling
     /// client reported that its inline viewer is unavailable.
@@ -559,6 +569,9 @@ pub fn classify_file_open_path(path: &str, is_dir: bool) -> FileOpenCategory {
 
     let name = basename_platform_neutral(path);
     let lower_name = name.to_ascii_lowercase();
+    if WELL_KNOWN_TEXT_FILENAMES.contains(&lower_name.as_str()) {
+        return FileOpenCategory::TextOrCode;
+    }
     if COMPOUND_ARCHIVE_SUFFIXES
         .iter()
         .any(|suffix| lower_name.ends_with(suffix))
@@ -594,7 +607,7 @@ pub fn classify_file_open_path(path: &str, is_dir: bool) -> FileOpenCategory {
         return FileOpenCategory::Unknown;
     }
 
-    if lower_name.starts_with('.') || contains_ascii_ci(WELL_KNOWN_TEXT_FILENAMES, &lower_name) {
+    if lower_name.starts_with('.') {
         return FileOpenCategory::TextOrCode;
     }
 
@@ -620,10 +633,9 @@ pub const fn session_link_inline_limit_bytes(category: FileOpenCategory) -> Opti
     }
 }
 
-/// Hard anti-freeze inline safety limit for `path` / `category` when the user
-/// explicitly selects [`FileOpenBehaviorPreference::InlinePreview`], or `None`
-/// when the format has no inline preview renderer at all.
-pub fn inline_preview_safety_limit_bytes(path: &str, category: FileOpenCategory) -> Option<u64> {
+/// Auto applies the same size ceilings to formats normally opened in other
+/// apps, including those without an inline renderer.
+fn category_safety_limit_bytes(path: &str, category: FileOpenCategory) -> Option<u64> {
     match category {
         FileOpenCategory::Markdown | FileOpenCategory::TextOrCode => {
             Some(INLINE_TEXT_HARD_LIMIT_BYTES)
@@ -631,115 +643,93 @@ pub fn inline_preview_safety_limit_bytes(path: &str, category: FileOpenCategory)
         FileOpenCategory::Image | FileOpenCategory::Pdf | FileOpenCategory::Media => {
             Some(INLINE_MEDIA_HARD_LIMIT_BYTES)
         }
-        FileOpenCategory::OfficeDocument => {
-            is_previewable_office_path(path).then(|| document_preview_max_input_bytes(path))
-        }
-        FileOpenCategory::Archive => {
-            is_previewable_archive_path(path).then_some(DOCUMENT_PREVIEW_GENERAL_MAX_BYTES)
+        FileOpenCategory::OfficeDocument | FileOpenCategory::Archive => {
+            Some(document_preview_max_input_bytes(path))
         }
         FileOpenCategory::Unknown => Some(INLINE_UNKNOWN_HARD_LIMIT_BYTES),
         FileOpenCategory::Binary | FileOpenCategory::Directory => None,
     }
 }
 
-/// Evaluates how a clicked session file link should be handled.
-///
-/// Rules:
-/// 1. Under [`FileOpenBehaviorPreference::ExternalApp`]: every file/directory
-///    skips inline preview and requests external opening (`UserPrefersExternal`
-///    or `DirectoryOpensExternally`), yielding `Unsupported` when local external
-///    opening is unavailable.
-/// 2. Under [`FileOpenBehaviorPreference::Auto`] (default):
-///    - `Markdown`, `TextOrCode` (`<= 1 MiB`), `Image` (`<= 4 MiB`), `Pdf`
-///      (`<= 5 MiB` when `client_supports_pdf_preview` is true), and `Unknown`
-///      (`<= 256 KiB`) open inline.
-///    - `OfficeDocument`, `Archive`, `Media`, `Binary`, `Directory`, PDFs when
-///      the client lacks PDF preview support, and files exceeding their inline
-///      thresholds route externally (or `Unsupported` remotely).
-/// 3. Under [`FileOpenBehaviorPreference::InlinePreview`]:
-///    - Any format supported by the inline viewer opens inline **up to its hard
-///      anti-freeze safety ceiling** (e.g. 2 MiB spreadsheets, 10 MiB Word/PPT/
-///      archives/text, 32 MiB images/PDF/media, 1 MiB unknown).
-///    - Exceeding the safety ceiling (`ExceedsInlineSafetyLimit`), lacking a
-///      client PDF viewer (`InlinePreviewUnavailable`), or hitting a
-///      non-previewable format (`FormatNotPreviewableInline` /
-///      `DirectoryOpensExternally`) degrades cleanly to `OpenExternal` locally
-///      or `Unsupported` remotely so this preference can never freeze the UI.
-/// 4. External opening is permitted ONLY when `!is_remote_workspace`,
-///    `host_supports_local_open`, and `client_locality == LocalDesktop`.
-pub fn decide_file_open(input: &FileOpenDecisionInput<'_>) -> FileOpenDecision {
-    let category = classify_file_open_path(input.path, input.is_dir);
+/// Hard inline safety limit for `path` / `category`, or `None` when the format
+/// has no inline preview renderer at all.
+pub fn inline_preview_safety_limit_bytes(path: &str, category: FileOpenCategory) -> Option<u64> {
+    let supported = match category {
+        FileOpenCategory::OfficeDocument => is_previewable_office_path(path),
+        FileOpenCategory::Archive => is_previewable_archive_path(path),
+        FileOpenCategory::Media => extension_platform_neutral(path)
+            .is_some_and(|ext| !contains_ascii_ci(NON_PREVIEWABLE_MEDIA_EXTENSIONS, ext)),
+        _ => true,
+    };
+    if !supported {
+        return None;
+    }
+    category_safety_limit_bytes(path, category)
+}
 
-    let (inline_limit_bytes, external_trigger) = match input.preference {
-        FileOpenBehaviorPreference::ExternalApp => (
-            None,
-            Some(if category == FileOpenCategory::Directory {
-                FileOpenReason::DirectoryOpensExternally
-            } else {
-                FileOpenReason::UserPrefersExternal
-            }),
-        ),
-        FileOpenBehaviorPreference::Auto => {
-            if category == FileOpenCategory::Pdf && !input.client_supports_pdf_preview {
-                (
-                    Some(SESSION_LINK_INLINE_PDF_MAX_BYTES),
-                    Some(FileOpenReason::InlinePreviewUnavailable),
-                )
-            } else {
-                let limit = session_link_inline_limit_bytes(category);
-                let trigger = match limit {
-                    Some(max_bytes) => match input.size_bytes {
-                        Some(size) if size > max_bytes => {
-                            Some(FileOpenReason::ExceedsInlineSizeLimit)
-                        }
-                        _ => None,
-                    },
-                    None => Some(if category == FileOpenCategory::Directory {
-                        FileOpenReason::DirectoryOpensExternally
-                    } else {
-                        FileOpenReason::FormatPrefersExternal
-                    }),
-                };
-                (limit, trigger)
-            }
+/// Size checks take precedence over format preferences and missing PDF viewers.
+/// A limit or an unsupported format asks the client to reveal the file without
+/// launching it. Explicit requests for the default app keep their own behavior.
+fn preview_limit_and_reason(
+    input: &FileOpenDecisionInput<'_>,
+    category: FileOpenCategory,
+) -> (Option<u64>, FileOpenReason) {
+    if input.is_dir {
+        return (None, FileOpenReason::DirectoryOpensExternally);
+    }
+    let hard_limit = match input.preference {
+        FileOpenBehaviorPreference::ExternalApp => {
+            return (None, FileOpenReason::UserPrefersExternal);
         }
+        FileOpenBehaviorPreference::Auto => category_safety_limit_bytes(input.path, category),
         FileOpenBehaviorPreference::InlinePreview => {
-            if category == FileOpenCategory::Pdf && !input.client_supports_pdf_preview {
-                (
-                    Some(INLINE_MEDIA_HARD_LIMIT_BYTES),
-                    Some(FileOpenReason::InlinePreviewUnavailable),
-                )
-            } else {
-                let safety_limit = inline_preview_safety_limit_bytes(input.path, category);
-                let trigger = match safety_limit {
-                    Some(max_bytes) => match input.size_bytes {
-                        Some(size) if size > max_bytes => {
-                            Some(FileOpenReason::ExceedsInlineSafetyLimit)
-                        }
-                        _ => None,
-                    },
-                    None => Some(if category == FileOpenCategory::Directory {
-                        FileOpenReason::DirectoryOpensExternally
-                    } else {
-                        FileOpenReason::FormatNotPreviewableInline
-                    }),
-                };
-                (safety_limit, trigger)
-            }
+            inline_preview_safety_limit_bytes(input.path, category)
         }
     };
+    let Some(hard_limit) = hard_limit else {
+        return (None, FileOpenReason::FormatNotPreviewableInline);
+    };
+    if input.size_bytes.is_some_and(|size| size > hard_limit) {
+        return (Some(hard_limit), FileOpenReason::ExceedsInlineSafetyLimit);
+    }
 
-    let Some(external_reason) = external_trigger else {
+    let limit = if input.preference.is_auto() {
+        let Some(limit) = session_link_inline_limit_bytes(category) else {
+            return (None, FileOpenReason::FormatPrefersExternal);
+        };
+        if input.size_bytes.is_some_and(|size| size > limit) {
+            return (Some(limit), FileOpenReason::ExceedsInlineSizeLimit);
+        }
+        limit
+    } else {
+        hard_limit
+    };
+
+    let reason = if category == FileOpenCategory::Pdf && !input.client_supports_pdf_preview {
+        FileOpenReason::InlinePreviewUnavailable
+    } else {
+        FileOpenReason::InlineSupported
+    };
+    (Some(limit), reason)
+}
+
+/// Evaluate the viewer policy on the workspace owner. Only a local desktop
+/// with a local workspace may act on an external-open decision.
+pub fn decide_file_open(input: &FileOpenDecisionInput<'_>) -> FileOpenDecision {
+    let category = classify_file_open_path(input.path, input.is_dir);
+    let (inline_limit_bytes, reason) = preview_limit_and_reason(input, category);
+
+    if reason == FileOpenReason::InlineSupported {
         return FileOpenDecision {
             action: FileOpenAction::InlinePreview,
             category,
-            reason: FileOpenReason::InlineSupported,
+            reason,
             size_bytes: input.size_bytes,
             inline_limit_bytes,
             is_remote_workspace: input.is_remote_workspace,
             can_download: !input.is_dir,
         };
-    };
+    }
 
     let can_open_locally = !input.is_remote_workspace
         && input.host_supports_local_open
@@ -749,7 +739,7 @@ pub fn decide_file_open(input: &FileOpenDecisionInput<'_>) -> FileOpenDecision {
         return FileOpenDecision {
             action: FileOpenAction::OpenExternal,
             category,
-            reason: external_reason,
+            reason,
             size_bytes: input.size_bytes,
             inline_limit_bytes,
             is_remote_workspace: false,
@@ -809,6 +799,8 @@ mod tests {
             ),
             ("/repo/README.md", 8_192, FileOpenCategory::Markdown),
             ("/repo/Makefile", 512, FileOpenCategory::TextOrCode),
+            ("/repo/Cargo.lock", 128, FileOpenCategory::TextOrCode),
+            ("/repo/yarn.lock", 128, FileOpenCategory::TextOrCode),
             ("/repo/.gitignore", 128, FileOpenCategory::TextOrCode),
             ("/repo/data.csv", 100_000, FileOpenCategory::TextOrCode),
             ("/repo/diagram.png", 512 * 1024, FileOpenCategory::Image),
@@ -847,6 +839,14 @@ mod tests {
         ));
         assert_eq!(over_pdf.action, FileOpenAction::OpenExternal);
         assert_eq!(over_pdf.reason, FileOpenReason::ExceedsInlineSizeLimit);
+        let over_pdf_no_viewer = decide_file_open(&FileOpenDecisionInput {
+            client_supports_pdf_preview: false,
+            ..local_input(
+                "/repo/scan.pdf",
+                Some(SESSION_LINK_INLINE_PDF_MAX_BYTES + 1),
+            )
+        });
+        assert_eq!(over_pdf_no_viewer, over_pdf);
 
         let remote_over_pdf = decide_file_open(&FileOpenDecisionInput {
             path: "/srv/docs/scan.pdf",
@@ -908,7 +908,7 @@ mod tests {
     }
 
     #[test]
-    fn office_archive_media_and_binary_default_to_external_in_auto_mode() {
+    fn office_archive_and_media_default_to_external_in_auto_mode() {
         for (path, expected_category) in [
             ("/repo/report.xlsx", FileOpenCategory::OfficeDocument),
             ("/repo/budget.XLS", FileOpenCategory::OfficeDocument),
@@ -923,10 +923,6 @@ mod tests {
             ("/repo/archive.7z", FileOpenCategory::Archive),
             ("/repo/demo.mp4", FileOpenCategory::Media),
             ("/repo/voice.mp3", FileOpenCategory::Media),
-            ("/repo/installer.dmg", FileOpenCategory::Binary),
-            ("/repo/app.exe", FileOpenCategory::Binary),
-            ("/repo/store.sqlite3", FileOpenCategory::Binary),
-            ("/repo/table.parquet", FileOpenCategory::Binary),
         ] {
             let decision = decide_file_open(&local_input(path, Some(16 * 1024)));
             assert_eq!(decision.action, FileOpenAction::OpenExternal, "{path}");
@@ -934,6 +930,98 @@ mod tests {
             assert_eq!(
                 decision.reason,
                 FileOpenReason::FormatPrefersExternal,
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn unsupported_formats_never_open_inline_and_binaries_do_not_auto_launch() {
+        for (path, category) in [
+            ("installer.dmg", FileOpenCategory::Binary),
+            ("app.exe", FileOpenCategory::Binary),
+            ("blob.bin", FileOpenCategory::Binary),
+            ("store.sqlite3", FileOpenCategory::Binary),
+            ("table.parquet", FileOpenCategory::Binary),
+            ("worker.lock", FileOpenCategory::Binary),
+            ("archive.7z", FileOpenCategory::Archive),
+            ("report.pages", FileOpenCategory::OfficeDocument),
+            ("clip.WMV", FileOpenCategory::Media),
+            ("music.mid", FileOpenCategory::Media),
+        ] {
+            let input = local_input(path, Some(4096));
+            let auto = decide_file_open(&input);
+            assert_eq!(auto.category, category, "{path}");
+            assert_eq!(auto.action, FileOpenAction::OpenExternal, "{path}");
+            let auto_reason = if category == FileOpenCategory::Binary {
+                FileOpenReason::FormatNotPreviewableInline
+            } else {
+                FileOpenReason::FormatPrefersExternal
+            };
+            assert_eq!(auto.reason, auto_reason, "{path}");
+            let inline = decide_file_open(&FileOpenDecisionInput {
+                preference: FileOpenBehaviorPreference::InlinePreview,
+                ..input
+            });
+            assert_eq!(inline.action, FileOpenAction::OpenExternal, "{path}");
+            assert_eq!(
+                inline.reason,
+                FileOpenReason::FormatNotPreviewableInline,
+                "{path}"
+            );
+            let explicit = decide_file_open(&FileOpenDecisionInput {
+                preference: FileOpenBehaviorPreference::ExternalApp,
+                ..input
+            });
+            assert_eq!(
+                explicit.reason,
+                FileOpenReason::UserPrefersExternal,
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn hard_caps_take_precedence_over_auto_format_preferences_and_pdf_viewer_availability() {
+        for (path, limit) in [
+            ("sheet.xlsx", DOCUMENT_PREVIEW_SPREADSHEET_MAX_BYTES),
+            ("report.docx", DOCUMENT_PREVIEW_GENERAL_MAX_BYTES),
+            ("backup.tar.gz", DOCUMENT_PREVIEW_GENERAL_MAX_BYTES),
+            ("archive.7z", DOCUMENT_PREVIEW_GENERAL_MAX_BYTES),
+            ("movie.mp4", INLINE_MEDIA_HARD_LIMIT_BYTES),
+            ("clip.wmv", INLINE_MEDIA_HARD_LIMIT_BYTES),
+            ("scan.pdf", INLINE_MEDIA_HARD_LIMIT_BYTES),
+            ("server.log", INLINE_TEXT_HARD_LIMIT_BYTES),
+        ] {
+            let input = FileOpenDecisionInput {
+                client_supports_pdf_preview: false,
+                ..local_input(path, Some(limit + 1))
+            };
+            let auto = decide_file_open(&input);
+            assert_eq!(auto.action, FileOpenAction::OpenExternal, "{path}");
+            assert_eq!(
+                auto.reason,
+                FileOpenReason::ExceedsInlineSafetyLimit,
+                "{path}"
+            );
+            assert_eq!(auto.inline_limit_bytes, Some(limit), "{path}");
+            let explicit = decide_file_open(&FileOpenDecisionInput {
+                preference: FileOpenBehaviorPreference::ExternalApp,
+                ..input
+            });
+            assert_eq!(
+                explicit.reason,
+                FileOpenReason::UserPrefersExternal,
+                "{path}"
+            );
+            let remote = decide_file_open(&FileOpenDecisionInput {
+                is_remote_workspace: true,
+                ..input
+            });
+            assert_eq!(remote.action, FileOpenAction::Unsupported, "{path}");
+            assert_eq!(
+                remote.reason,
+                FileOpenReason::RemoteWorkspaceExternalUnavailable,
                 "{path}"
             );
         }

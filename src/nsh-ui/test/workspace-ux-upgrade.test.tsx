@@ -801,26 +801,26 @@ test("split pane focus switches on clicking anywhere in either pane, and bottom-
   await openSession(app, "NSH skeleton");
   await app.waitFor("Port the session list.");
 
-  // Open split view: Pane 1 starts focused with its active indicator dot.
+  // Open split view: Pane 1 starts focused.
   await app.press("id:session-split-toggle");
   await app.waitFor("id:secondary-session-pane");
-  await app.waitFor("id:secondary-pane-active-indicator");
-  expect(app.shows("id:primary-pane-active-indicator")).toBe(false);
+  await app.waitUntil(() => app.accessibility("secondary-pane-focus")?.selected === true);
+  expect(app.accessibility("primary-pane-focus")?.selected).toBe(false);
 
-  // Clicking Pane 0's header switches the active indicator immediately.
+  // Clicking Pane 0's header focuses it.
   await app.press("primary-pane-focus");
-  await app.waitFor("id:primary-pane-active-indicator");
-  expect(app.shows("id:secondary-pane-active-indicator")).toBe(false);
+  await app.waitUntil(() => app.accessibility("primary-pane-focus")?.selected === true);
+  expect(app.accessibility("secondary-pane-focus")?.selected).toBe(false);
 
-  // Clicking Pane 1's transcript content switches the active indicator back to Pane 1.
-  await app.press("Port the terminal.");
-  await app.waitFor("id:secondary-pane-active-indicator");
-  expect(app.shows("id:primary-pane-active-indicator")).toBe(false);
+  // Clicking Pane 1's transcript focuses Pane 1.
+  await app.touch([{ id: 1, actions: [{ type: "down", target: "text:Port the terminal." }, { type: "up" }] }]);
+  await app.waitUntil(() => app.accessibility("secondary-pane-focus")?.selected === true);
+  expect(app.accessibility("primary-pane-focus")?.selected).toBe(false);
 
-  // Clicking Pane 0's transcript content switches the active indicator back to Pane 0.
-  await app.press("Port the session list.");
-  await app.waitFor("id:primary-pane-active-indicator");
-  expect(app.shows("id:secondary-pane-active-indicator")).toBe(false);
+  // Clicking Pane 0's transcript focuses Pane 0.
+  await app.touch([{ id: 1, actions: [{ type: "down", target: "text:Port the session list." }, { type: "up" }] }]);
+  await app.waitUntil(() => app.accessibility("primary-pane-focus")?.selected === true);
+  expect(app.accessibility("secondary-pane-focus")?.selected).toBe(false);
 
   // Close split pane, open Files in right AuxPane -> narrow stacked mode (< 600px), then dock to bottom -> wide side-by-side.
   await app.press("session-pane-close-1");
@@ -1051,11 +1051,7 @@ test("split + right sidebar keeps 44px 2-line headers aligned, pins the inspecto
   expect(t0.y).toBe(t1.y);
   expect(m0.y).toBe(m1.y);
 
-  // Active focus bar spans the full pane header width and aligns flush with the neighboring header's bottom hairline.
-  const focusBar = app.layout("id:secondary-pane-active-indicator")!;
-  expect(Math.abs(focusBar.width - h1.width)).toBeLessThanOrEqual(2);
-  expect(focusBar.y + focusBar.height).toBe(h1.y + h1.height);
-  expect(focusBar.y + focusBar.height).toBe(h0.y + h0.height);
+  expect(h1.y + h1.height).toBe(h0.y + h0.height);
 
   // Constrained 1240px laptop viewport with docked sidebar + split -> AuxPane degrades to sheet so panes stay wide!
   await app.setViewport(1240, 800);
@@ -1193,7 +1189,7 @@ test("AuxPane decouples from Pane 0 in split view: binds to focused pane, routes
   await app.waitFor("id:secondary-session-header");
   await app.press("id:sidebar-session-s-b1");
   await app.waitFor("id:secondary-session-header >> text:Remote build");
-  await app.waitFor("id:secondary-pane-active-indicator");
+  await app.waitUntil(() => app.accessibility("secondary-pane-focus")?.selected === true);
 
   // Open AuxPane while Pane 1 is focused -> binds to Pane 1 (UBUNTU / RemoteRepo) and fetches its files!
   await app.press("id:session-tools-toggle");
@@ -1206,7 +1202,7 @@ test("AuxPane decouples from Pane 0 in split view: binds to focused pane, routes
 
   // Casually focusing Pane 0 does NOT disrupt the pinned AuxPane files!
   await app.press("primary-pane-focus");
-  await app.waitFor("id:primary-pane-active-indicator");
+  await app.waitUntil(() => app.accessibility("primary-pane-focus")?.selected === true);
   expect(app.shows("explorer-row-ubuntu-only.rs")).toBe(true);
   expect(app.shows("id:aux-scope-switcher >> text:UBUNTU · RemoteRepo")).toBe(true);
 
@@ -1240,17 +1236,17 @@ test("AuxPane decouples from Pane 0 in split view: binds to focused pane, routes
   // close AuxPane, then reopen via top-right toggle on Pane 1 -> Pane 0 stays focused (no focus hijack!)
   // and AuxPane opens directly on the focused Pane 0 (UBUNTU · RemoteRepo)!
   await app.press("primary-pane-focus");
-  await app.waitFor("id:primary-pane-active-indicator");
+  await app.waitUntil(() => app.accessibility("primary-pane-focus")?.selected === true);
   await app.press("id:aux-scope-switcher");
   await app.waitFor("aux-scope-pane-1");
   await app.press("aux-scope-pane-1");
   await app.waitFor("text:mac-main");
   await app.press("id:session-tools-toggle");
   await app.waitFor("id:aux-pane-header", { state: "gone" });
-  expect(app.shows("id:primary-pane-active-indicator")).toBe(true);
+  expect(app.accessibility("primary-pane-focus")?.selected).toBe(true);
   await app.press("id:session-tools-toggle");
   await app.waitFor("id:aux-scope-switcher >> text:UBUNTU · RemoteRepo");
-  expect(app.shows("id:primary-pane-active-indicator")).toBe(true);
+  expect(app.accessibility("primary-pane-focus")?.selected).toBe(true);
   await app.waitFor("text:ubuntu-main");
 });
 
@@ -1339,4 +1335,119 @@ test("opening split view starts both sessions at equal widths even after a prior
   const reopened0 = app.layout("id:primary-session-pane")!;
   const reopened1 = app.layout("id:secondary-session-pane")!;
   expect(Math.abs(reopened0.width - reopened1.width)).toBeLessThanOrEqual(2);
+});
+
+test("narrow right AuxPane keeps collapse and header controls inside bounds across widths, tabs, locales, and font scales", async () => {
+  const assertControlsInsideHeader = (app: Awaited<ReturnType<typeof open>>) => {
+    const header = app.layout("id:aux-pane-header")!;
+    const dock = app.layout("aux-dock-toggle")!;
+    const expand = app.layout("aux-expand")!;
+    const close = app.layout("aux-close")!;
+    expect(header).toBeTruthy();
+    expect(dock).toBeTruthy();
+    expect(expand).toBeTruthy();
+    expect(close).toBeTruthy();
+    expect(dock.x).toBeGreaterThanOrEqual(header.x);
+    expect(dock.x + dock.width).toBeLessThanOrEqual(expand.x);
+    expect(expand.x + expand.width).toBeLessThanOrEqual(close.x);
+    expect(close.x + close.width).toBeLessThanOrEqual(header.x + header.width);
+    if (app.shows("id:aux-tab-picker")) {
+      const picker = app.layout("id:aux-tab-picker")!;
+      expect(picker.x).toBeGreaterThanOrEqual(header.x);
+      expect(picker.x + picker.width).toBeLessThanOrEqual(dock.x);
+    } else if (app.shows("aux-tab-space")) {
+      const lastTab = app.layout("aux-tab-space")!;
+      expect(lastTab.x + lastTab.width).toBeLessThanOrEqual(dock.x);
+    }
+    if (app.shows("id:aux-scope-switcher")) {
+      const scope = app.layout("id:aux-scope-switcher")!;
+      expect(scope.x + scope.width).toBeLessThanOrEqual(dock.x);
+    }
+  };
+
+  // 1. Minimum docked width (300 px) in zh-CN: controls stay inside the header and aux-close works.
+  const zhBackend = createBackend({ configs: { app: { language: "zh-CN" } } });
+  const zhApp = await open("../App.tsx", {
+    ...DESKTOP,
+    storage: {
+      "openbitfun.nsh.locale.v1": "zh-CN",
+      "openbitfun.nsh.shell-layout.v1": JSON.stringify({ auxPaneWidth: 300 }),
+    },
+    host: { handlers: zhBackend.handlers },
+  });
+  await openSession(zhApp, "NSH skeleton");
+  await zhApp.press("id:session-tools-toggle");
+  await zhApp.waitFor("id:aux-pane-header");
+  await zhApp.waitFor("id:aux-tab-picker");
+  assertControlsInsideHeader(zhApp);
+  await zhApp.press("aux-close");
+  await zhApp.waitFor("id:aux-pane-header", { state: "gone" });
+
+  // 2. English longest active tab ("Whiteboard") across narrow (300 px), medium (400 px),
+  //    near-full-tab boundary (590 px), and wide (680 px) widths + drag back to minimum.
+  const enBackend = createBackend();
+  const enApp = await open("../App.tsx", {
+    ...DESKTOP,
+    storage: {
+      "openbitfun.nsh.shell-layout.v1": JSON.stringify({ auxPaneWidth: 300 }),
+    },
+    host: { handlers: enBackend.handlers },
+  });
+  await openSession(enApp, "NSH skeleton");
+  await enApp.press("id:session-tools-toggle");
+  await enApp.waitFor("id:aux-tab-picker");
+  await enApp.press("id:aux-tab-picker");
+  await enApp.press("role:listbox >> label:Whiteboard");
+  await enApp.waitFor("id:aux-tab-picker >> text:Whiteboard");
+  assertControlsInsideHeader(enApp);
+
+  // Widen just past the Tier 2 threshold (~390 px) -> compact pill tabs fit without clipping or pushing controls out.
+  await enApp.drag("aux-split-handle-right", { x: -90 });
+  await enApp.waitFor("aux-tab-whiteboard");
+  assertControlsInsideHeader(enApp);
+
+  // Widen to ~590 px (former overflow dead zone) -> controls stay inside bounds.
+  await enApp.drag("aux-split-handle-right", { x: -200 });
+  await enApp.waitFor("aux-tab-whiteboard");
+  assertControlsInsideHeader(enApp);
+
+  // Widen past Tier 1 threshold (~670 px) -> full pill tabs fit without pushing controls out.
+  await enApp.drag("aux-split-handle-right", { x: -80 });
+  await enApp.waitFor("label:aux-tab-git >> text:Changes");
+  assertControlsInsideHeader(enApp);
+
+  // Drag back down to minimum 300 px -> switches cleanly to picker and keeps aux-close clickable.
+  await enApp.drag("aux-split-handle-right", { x: 420 });
+  await enApp.waitFor("id:aux-tab-picker");
+  assertControlsInsideHeader(enApp);
+
+  // Narrow viewport degrades right AuxPane to a 300 px sheet -> controls stay inside bounds.
+  await enApp.setViewport(960, 800);
+  await enApp.waitFor("aux-pane-sheet");
+  await enApp.waitFor("id:aux-tab-picker");
+  assertControlsInsideHeader(enApp);
+  await enApp.press("aux-close");
+  await enApp.waitFor("id:aux-pane-header", { state: "gone" });
+
+  // 3. Narrow right AuxPane with split-view scope switcher AND small/large font scale keeps controls inside bounds.
+  for (const fontPreference of [{ uiSize: { level: "custom", customPx: 12 } }, { uiSize: { level: "custom", customPx: 20 } }]) {
+    const scaledBackend = createBackend({ fontPreference });
+    const scaledApp = await open("../App.tsx", {
+      ...DESKTOP,
+      storage: {
+        "openbitfun.nsh.shell-layout.v1": JSON.stringify({ auxPaneWidth: 300 }),
+      },
+      host: { handlers: scaledBackend.handlers },
+    });
+    await openSession(scaledApp, "NSH skeleton");
+    await scaledApp.press("id:session-split-toggle");
+    await scaledApp.waitFor("id:secondary-session-header");
+    await scaledApp.press("id:session-tools-toggle");
+    await scaledApp.waitFor("id:aux-pane-header");
+    await openSessionToolTab(scaledApp, "whiteboard");
+    await scaledApp.waitFor("id:aux-scope-switcher");
+    assertControlsInsideHeader(scaledApp);
+    await scaledApp.press("aux-close");
+    await scaledApp.waitFor("id:aux-pane-header", { state: "gone" });
+  }
 });

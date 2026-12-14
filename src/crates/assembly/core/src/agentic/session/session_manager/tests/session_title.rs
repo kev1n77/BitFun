@@ -272,3 +272,254 @@ fn fallback_session_title_uses_default_for_blank_input() {
 
     assert_eq!(title, "New Session");
 }
+
+#[test]
+fn fallback_session_title_ignores_leading_paper_urls() {
+    for (url, question) in [
+        (
+            "https://proceedings.mlr.press/v119/guu20a.html",
+            "帮我去调研近几个月这个方向的科研工作，并且把相关的工作做成图谱",
+        ),
+        (
+            "https://arxiv.org/abs/2506.00054",
+            "调研这个方向的文章，并形成一个文献架构图，画在白板上",
+        ),
+    ] {
+        assert_eq!(
+            SessionManager::fallback_session_title(&format!("{url}\n{question}"), 20),
+            SessionManager::fallback_session_title(question, 20),
+        );
+    }
+}
+
+#[test]
+fn fallback_session_title_does_not_use_an_url_without_a_question() {
+    for input in [
+        "https://arxiv.org/abs/2506.00054",
+        "<https://proceedings.mlr.press/v119/guu20a.html>",
+        "www.example.org/paper",
+    ] {
+        assert_eq!(
+            SessionManager::fallback_session_title(input, 20),
+            "New Session"
+        );
+    }
+}
+
+#[test]
+fn fallback_session_title_preserves_markdown_link_labels() {
+    assert_eq!(
+        SessionManager::fallback_session_title(
+            "[REALM 论文](https://proceedings.mlr.press/v119/guu20a.html) 的研究进展",
+            40
+        ),
+        "REALM 论文 的研究进展",
+    );
+}
+
+#[tokio::test]
+async fn title_model_failover_uses_the_session_binding_and_does_not_repeat_models() {
+    use crate::agentic::session::TEST_MODEL_RESOLUTION_AI_CONFIG;
+    use crate::infrastructure::{ai::AIClientFactory, PathManager};
+    use crate::service::config::{
+        global::TEST_CONFIG_SERVICE, types::model_runtime_binding_fingerprint, AIConfig,
+        AIModelConfig, ConfigManagerSettings, ConfigService, TaskModelSelection,
+    };
+    use serde_json::{json, Value};
+    use std::{sync::Mutex, time::Duration};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    for case in [
+        "aux_error",
+        "aux_empty",
+        "aux_success",
+        "aux_missing",
+        "same_model",
+        "inherit",
+        "both_error",
+        "admitted",
+        "stale_binding",
+    ] {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!(
+            "http://{}/v1/chat/completions",
+            listener.local_addr().unwrap()
+        );
+        let requests = Arc::new(Mutex::new(Vec::<String>::new()));
+        let captured = requests.clone();
+        let server = tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let mut raw = Vec::new();
+                let mut buf = [0; 4096];
+                let request: Value = loop {
+                    let count = stream.read(&mut buf).await.unwrap();
+                    if count == 0 {
+                        return;
+                    }
+                    raw.extend_from_slice(&buf[..count]);
+                    if let Some(end) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                        let header = String::from_utf8_lossy(&raw[..end]);
+                        let length: usize = header
+                            .lines()
+                            .find_map(|s| {
+                                s.to_ascii_lowercase()
+                                    .strip_prefix("content-length:")
+                                    .map(|n| n.trim().parse().unwrap())
+                            })
+                            .unwrap();
+                        if raw.len() >= end + 4 + length {
+                            break serde_json::from_slice(&raw[end + 4..end + 4 + length]).unwrap();
+                        }
+                    }
+                };
+                let model = request["model"].as_str().unwrap();
+                captured.lock().unwrap().push(model.to_string());
+                let fails = if model == "aux" {
+                    case != "aux_success" && case != "aux_empty"
+                } else {
+                    matches!(case, "same_model" | "inherit" | "both_error")
+                };
+                let (status, content_type, body) = if fails {
+                    (
+                        "502 Bad Gateway",
+                        "application/json",
+                        r#"{"error":{"message":"fixture unavailable"}}"#.to_string(),
+                    )
+                } else {
+                    let text = if case == "aux_empty" && model == "aux" {
+                        ""
+                    } else {
+                        "研究进展与论文图谱"
+                    };
+                    let chunk = json!({"id":"title","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":text},"finish_reason":null}]});
+                    let done = json!({"id":"title","object":"chat.completion.chunk","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]});
+                    (
+                        "200 OK",
+                        "text/event-stream",
+                        format!("data: {chunk}\n\ndata: {done}\n\ndata: [DONE]\n\n"),
+                    )
+                };
+                let response = format!("HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                stream.write_all(response.as_bytes()).await.unwrap();
+            }
+        });
+        let workspace = TestWorkspace::new();
+        let persistence = Arc::new(PersistenceManager::new(workspace.path_manager()).unwrap());
+        let manager = test_manager(persistence);
+        let service = Arc::new(
+            ConfigService::with_settings(ConfigManagerSettings {
+                path_manager: Some(Arc::new(PathManager::with_user_root_for_tests(
+                    workspace.path().join("title-config"),
+                ))),
+                auto_save: false,
+                backup_count: 0,
+            })
+            .await
+            .unwrap(),
+        );
+        let mut ai = AIConfig::default();
+        ai.models = ["aux", "selected", "admitted", "global-primary"]
+            .into_iter()
+            .map(|id| AIModelConfig {
+                id: id.into(),
+                name: id.into(),
+                model_name: id.into(),
+                provider: "openai".into(),
+                base_url: endpoint.clone(),
+                request_url: Some(endpoint.clone()),
+                api_key: "fixture-key".into(),
+                enabled: true,
+                ..Default::default()
+            })
+            .collect();
+        ai.default_models.primary = Some("global-primary".into());
+        ai.task_models.session_title = TaskModelSelection::Fixed {
+            model_id: "aux".into(),
+        };
+        service.set_config("ai", ai.clone()).await.unwrap();
+        ai = service.get_effective_ai_config().await.unwrap();
+        ai.task_models.session_title = match case {
+            "same_model" => TaskModelSelection::Fixed {
+                model_id: "selected".into(),
+            },
+            "inherit" => TaskModelSelection::Inherit,
+            "aux_missing" => TaskModelSelection::Fixed {
+                model_id: "missing".into(),
+            },
+            _ => ai.task_models.session_title.clone(),
+        };
+        let fingerprint = if case == "stale_binding" {
+            "stale".to_string()
+        } else {
+            model_runtime_binding_fingerprint(
+                ai.models.iter().find(|m| m.id == "admitted").unwrap(),
+            )
+        };
+        let admitted = matches!(case, "admitted" | "stale_binding")
+            .then_some(("admitted", fingerprint.as_str()));
+        let factory = AIClientFactory::new_for_test(service.clone());
+        TEST_CONFIG_SERVICE
+            .scope(
+                service,
+                TEST_MODEL_RESOLUTION_AI_CONFIG.scope(ai, async {
+                    let session = manager
+                        .create_session(
+                            "Original".into(),
+                            "Standard".into(),
+                            SessionConfig {
+                                workspace_path: Some(
+                                    workspace.path().to_string_lossy().into_owned(),
+                                ),
+                                model_id: Some("selected".into()),
+                                ..Default::default()
+                            },
+                        )
+                        .await
+                        .unwrap();
+                    let before = serde_json::to_value(&session.config).unwrap();
+                    let result = tokio::time::timeout(
+                        Duration::from_secs(5),
+                        manager.try_generate_session_title_with_factory(
+                            &session.session_id,
+                            "调研论文并绘制图谱",
+                            20,
+                            admitted,
+                            &factory,
+                        ),
+                    )
+                    .await
+                    .expect("one failing auxiliary attempt must promptly try the session model");
+                    let expected: &[&str] = match case {
+                        "aux_success" => &["aux"],
+                        "aux_missing" | "same_model" | "inherit" => &["selected"],
+                        "admitted" => &["aux", "admitted"],
+                        "stale_binding" => &["aux"],
+                        _ => &["aux", "selected"],
+                    };
+                    assert_eq!(*requests.lock().unwrap(), expected, "{case}");
+                    if matches!(
+                        case,
+                        "same_model" | "inherit" | "both_error" | "stale_binding"
+                    ) {
+                        assert!(result.is_err(), "{case}");
+                    } else {
+                        assert_eq!(
+                            result.unwrap().as_deref(),
+                            Some("研究进展与论文图谱"),
+                            "{case}"
+                        );
+                    }
+                    assert_eq!(
+                        serde_json::to_value(
+                            &manager.get_session(&session.session_id).unwrap().config
+                        )
+                        .unwrap(),
+                        before,
+                        "{case}"
+                    );
+                }),
+            )
+            .await;
+        server.abort();
+    }
+}

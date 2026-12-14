@@ -1,8 +1,6 @@
 name: Desktop Package
 
 on:
-  push:
-    tags: ["v2.0.0-beta.*"]
   release:
     types:
       - published
@@ -64,7 +62,7 @@ permissions:
   packages: write
 
 concurrency:
-  group: desktop-package-${{ (github.event_name == 'push' || github.event.release.prerelease || inputs.release_channel == 'beta') && 'beta' || github.event.release.tag_name || inputs.tag_name || github.sha }}${{ (inputs.target_platform && inputs.target_platform != 'all') && format('-{0}', inputs.target_platform) || '' }}
+  group: desktop-package-${{ (github.event.release.prerelease || inputs.release_channel == 'beta') && 'beta' || github.event.release.tag_name || inputs.tag_name || github.sha }}${{ (inputs.target_platform && inputs.target_platform != 'all') && format('-{0}', inputs.target_platform) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -103,14 +101,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
-            TAG="${GITHUB_REF_NAME}"
-            VERSION="${TAG#v}"
-            CHECKOUT_REF="${TAG}"
-            CHANNEL="beta"
-            UPLOAD="true"
-            [[ "${TAG}" =~ ^v2\.0\.0-beta\.[1-9][0-9]*$ ]]
-          elif [[ "${GITHUB_EVENT_NAME}" == "release" ]]; then
+          if [[ "${GITHUB_EVENT_NAME}" == "release" ]]; then
             TAG="${RELEASE_TAG_NAME}"
             VERSION="${TAG#v}"
             UPLOAD="true"
@@ -159,10 +150,6 @@ jobs:
             git fetch origin --tags --force
           fi
           CHECKOUT_SHA="$(git rev-parse "${CHECKOUT_REF}^{commit}")"
-          if [[ "${GITHUB_EVENT_NAME}" == "push" && "${CHECKOUT_SHA}" != "$(git rev-parse "${GITHUB_SHA}^{commit}")" ]]; then
-            echo "Tag ${TAG} moved after this workflow was triggered." >&2
-            exit 1
-          fi
           # The official repository ID survives an owner or name change.
           if [[ "${GITHUB_REPOSITORY_ID}" == "1147866277" ]] && \
              ! git merge-base --is-ancestor "${CHECKOUT_SHA}" "origin/${BRANCH}"; then
@@ -187,6 +174,27 @@ jobs:
           echo "release_channel=$CHANNEL"  >> "$GITHUB_OUTPUT"
           echo "beta_tag=$BETA_TAG"         >> "$GITHUB_OUTPUT"
           echo "relay_image_only=${INPUT_RELAY_IMAGE_ONLY:-false}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify stable release notes
+        if: >-
+          steps.meta.outputs.release_channel == 'stable' &&
+          steps.meta.outputs.upload_to_release == 'true' &&
+          steps.meta.outputs.relay_image_only != 'true' &&
+          (inputs.target_platform || 'all') == 'all' &&
+          !inputs.artifact_run_ids &&
+          !inputs.verification_recovery_run_id
+        shell: bash
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          CHECKOUT_REF: ${{ steps.meta.outputs.checkout_ref }}
+        run: |
+          set -euo pipefail
+          NOTES_PATH="scripts/release-notes/${VERSION}.md"
+          if ! NOTES_CONTENT="$(git show "${CHECKOUT_REF}:${NOTES_PATH}" 2>/dev/null)" || \
+             ! printf '%s' "${NOTES_CONTENT}" | grep -q '[^[:space:]]'; then
+            echo "Stable release ${VERSION} requires non-empty release notes at ${NOTES_PATH} on ${CHECKOUT_REF}." >&2
+            exit 1
+          fi
 
       - name: Select Desktop package platforms
         id: platforms
@@ -715,7 +723,7 @@ jobs:
         env:
           RUSTFLAGS: ${{ runner.os == 'Linux' && '-C link-arg=-fuse-ld=lld' || '' }}
           OPENBITFUN_PARALLEL_CARGO: ${{ runner.os != 'macOS' && '1' || '0' }}
-        run: ${{ matrix.platform.build_command }}${{ runner.os == 'Windows' && ' --no-installer' || '' }}${{ runner.os == 'Windows' && steps.windows-signing.outputs.enabled == 'true' && ' --no-archive' || '' }}
+        run: ${{ matrix.platform.build_command }}${{ runner.os == 'Windows' && ' --no-installer' || '' }}
 
       - name: Save Cargo registry cache
         if: >-
@@ -815,37 +823,42 @@ jobs:
           certum-key-id: ${{ env.WINDOWS_CERTIFICATE_THUMBPRINT }}
           capture-diagnostics: 'false'
 
-      # Authenticode covers the executables and the backend library of the
-      # package; the release archive is rebuilt around the signed files. The
-      # archive itself gets its minisign signature in the release job.
-      - name: Sign and archive Windows package
-        if: runner.os == 'Windows'
+      # The installer embeds Authenticode-signed binaries in release builds.
+      - name: Sign Windows application binaries
+        if: runner.os == 'Windows' && steps.windows-signing.outputs.enabled == 'true'
         timeout-minutes: 20
         shell: pwsh
-        env:
-          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
           $app = 'target/desktop-nsh/windows/OpenBitFun'
-          $archive = "target/desktop-nsh/OpenBitFun-nsh_${env:RELEASE_VERSION}_x64-windows.zip"
           if (-not (Test-Path "$app/openbitfun-desktop.exe")) { throw 'The native Windows package was not produced.' }
-          if ($env:WINDOWS_CERTIFICATE_THUMBPRINT) {
-            foreach ($file in @('openbitfun-desktop.exe', 'openbitfun_desktop_lib.dll', 'flashgrep/flashgrep-x86_64-pc-windows-msvc.exe')) {
-              $path = Join-Path $app $file
-              if (Test-Path $path) { & ./scripts/ci/sign-windows.ps1 -Path (Resolve-Path $path).Path }
-            }
-            Remove-Item -Force -ErrorAction SilentlyContinue $archive
-            Compress-Archive -Path $app -DestinationPath $archive
+          foreach ($file in @('openbitfun-desktop.exe', 'openbitfun_desktop_lib.dll', 'flashgrep/flashgrep-x86_64-pc-windows-msvc.exe')) {
+            $path = Join-Path $app $file
+            if (Test-Path $path) { & ./scripts/ci/sign-windows.ps1 -Path (Resolve-Path $path).Path }
           }
-          if (-not (Test-Path $archive)) { throw "Missing Windows package archive $archive" }
 
-      - name: Build and sign Windows installer
-        if: runner.os == 'Windows' && steps.windows-signing.outputs.enabled == 'true'
+      - name: Archive Windows portable update for 2.0 Beta
+        if: runner.os == 'Windows' && needs.prepare.outputs.beta_tag == 'channel-v2-beta'
         shell: pwsh
         env:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
+          $archive = "target/desktop-nsh/OpenBitFun-nsh_${env:RELEASE_VERSION}_x64-windows.zip"
+          Compress-Archive -Path 'target/desktop-nsh/windows/OpenBitFun' -DestinationPath $archive -Force
+
+      - name: Build and sign Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node --input-type=module -e "import { findIscc } from './scripts/windows-installer.mjs'; process.exit(findIscc() ? 0 : 1)"
+          if ($LASTEXITCODE -ne 0) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup 6 could not be installed.' }
+          }
           @'
           import { buildWindowsInstaller } from './scripts/windows-installer.mjs';
           import { run } from './scripts/desktop-nsh-package-common.mjs';
@@ -862,7 +875,9 @@ jobs:
           '@ | node --input-type=module -
           if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed to build the Windows installer.' }
           $installer = "target/desktop-nsh/OpenBitFun-nsh_${env:RELEASE_VERSION}_x64-windows-installer.exe"
-          & ./scripts/ci/sign-windows.ps1 -Path (Resolve-Path -LiteralPath $installer)
+          if ($env:WINDOWS_CERTIFICATE_THUMBPRINT) {
+            & ./scripts/ci/sign-windows.ps1 -Path (Resolve-Path -LiteralPath $installer)
+          }
 
       - name: Smoke-test the signed Windows installer
         if: runner.os == 'Windows' && steps.windows-signing.outputs.enabled == 'true'
@@ -950,8 +965,8 @@ jobs:
           if-no-files-found: error
           path: |
             target/*/release/bundle
-            target/desktop-nsh/OpenBitFun-nsh_*-windows.zip
             target/desktop-nsh/OpenBitFun-nsh_*-windows-installer.exe
+            target/desktop-nsh/OpenBitFun-nsh_*-windows.zip
             target/desktop-nsh/OpenBitFun-nsh_*-linux.tar.gz
 
   sign-windows-installer:
@@ -1310,11 +1325,11 @@ jobs:
     env:
       # The desktop ships as the native app. `darwin-<arch>-nsh` is its in-app
       # update package; `darwin-<arch>` carries the same signed archive for
-      # installed Tauri builds (the upgrade bridge). Windows and Linux updater
-      # keys use the native suffix and are only enabled for 2.0 Beta.
-      REQUIRED_UPDATER_PLATFORMS: darwin-aarch64-nsh,darwin-x86_64-nsh,darwin-aarch64,darwin-x86_64${{ needs.prepare.outputs.beta_tag == 'channel-v2-beta' && ',windows-x86_64-nsh,linux-x86_64-nsh,linux-aarch64-nsh' || '' }}
+      # installed Tauri builds (the upgrade bridge). Windows Installer updates
+      # use the native-only key. Linux in-app updates are enabled for 2.0 Beta.
+      REQUIRED_UPDATER_PLATFORMS: darwin-aarch64-nsh,darwin-x86_64-nsh,darwin-aarch64,darwin-x86_64,windows-x86_64-nsh${{ needs.prepare.outputs.beta_tag == 'channel-v2-beta' && ',linux-x86_64-nsh,linux-aarch64-nsh' || '' }}
       BRIDGE_UPDATER_PLATFORMS: darwin-aarch64,darwin-x86_64
-      FORBIDDEN_UPDATER_PLATFORM_PREFIXES: ${{ needs.prepare.outputs.beta_tag != 'channel-v2-beta' && 'windows-,linux-' || '' }}
+      FORBIDDEN_UPDATER_PLATFORM_PREFIXES: ${{ needs.prepare.outputs.beta_tag != 'channel-v2-beta' && 'linux-' || '' }}
       REQUIRED_MANUAL_PLATFORMS: darwin-aarch64,darwin-x86_64,windows-x86_64,linux-x86_64,linux-aarch64
 
     steps:
@@ -1399,8 +1414,8 @@ jobs:
           set -euo pipefail
           mapfile -t assets < <(
             find release-assets -type f -not -path '*.app/*' \
-              \( -name '*.dmg' -o -name 'OpenBitFun-nsh_*-windows.zip' \
-                 -o -name 'OpenBitFun-nsh_*-windows-installer.exe' \
+              \( -name '*.dmg' \
+                 -o -name 'OpenBitFun-nsh_*-windows-installer.exe' -o -name 'OpenBitFun-nsh_*-windows.zip' \
                  -o -name 'OpenBitFun-nsh_*-linux.tar.gz' \) | sort
           )
           if [[ "${#assets[@]}" -eq 0 ]]; then
@@ -1476,10 +1491,10 @@ jobs:
             release-updater-assets/* \
             release-assets/**/*.dmg \
             release-assets/**/*.dmg.sig \
-            release-assets/**/OpenBitFun-nsh_*-windows.zip \
-            release-assets/**/OpenBitFun-nsh_*-windows.zip.sig \
             release-assets/**/OpenBitFun-nsh_*-windows-installer.exe \
             release-assets/**/OpenBitFun-nsh_*-windows-installer.exe.sig \
+            release-assets/**/OpenBitFun-nsh_*-windows.zip \
+            release-assets/**/OpenBitFun-nsh_*-windows.zip.sig \
             release-assets/**/OpenBitFun-nsh_*-linux.tar.gz \
             release-assets/**/OpenBitFun-nsh_*-linux.tar.gz.sig \
             release-assets/minisign.pub \

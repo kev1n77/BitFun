@@ -13,6 +13,7 @@
 //    `dialog-turn-started` -> out-of-order chunks -> session switch/park ->
 //    running-turn journal hydration -> live steering -> atomic settlement).
 
+import { dismissSteeringBubble, steeringBubblesFor } from "./steeringBubbles";
 import {
   batch,
   computed,
@@ -23,7 +24,8 @@ import {
   type Accessor,
   type Signal,
 } from "nsh";
-import { admitRuntimeEvent } from "./runtimeEventReplay";
+import { admitRuntimeEvent, runtimeEventCursor } from "./runtimeEventReplay";
+import { isAcpAgentType } from "./shared/acpIdentity";
 import { applyToolEvent, replayStepStartTime, type StepStartTime, type LiveRoundMeta, type LiveToolItem } from "./liveToolEvents";
 export { liveToolToCallView, type LiveToolItem } from "./liveToolEvents";
 import {
@@ -79,6 +81,7 @@ import {
   activeSessionId,
   activeSessionKey,
   activeWorkspaceId,
+  bindAcpTurnAgent,
   bindPendingTurnId,
   clearPendingTurn,
   deviceContext,
@@ -125,6 +128,7 @@ export interface LiveSteeredMessage {
 
 export interface LiveTurnState {
   sessionId: string;
+  agentType?: string;
   /** The device the session runs on (`""` without the fleet layer). */
   deviceId?: string;
   turnId: string | null;
@@ -171,6 +175,7 @@ interface ParkedRound {
 
 interface ParkedTurn {
   sessionId: string;
+  agentType?: string;
   turnId: string | null;
   userText: string;
   images?: ImageAttachment[];
@@ -198,6 +203,7 @@ interface LivePaneSlot {
     turnId?: string,
     images?: ImageAttachment[],
     referenceDraft?: SessionReferenceDraft,
+    agentType?: string,
   ): void;
   bindPendingTurnId(
     sessionId: string,
@@ -268,8 +274,7 @@ const primarySlot = createSlot({
   getWorkspaceId: () => activeWorkspaceId(),
   getTurns: () => untracked(sessionTurns),
   getPendingTurn: () => untracked(pendingTurnState),
-  setPendingTurn: (sessionId, userText, turnId, images, refDraft) =>
-    setPendingTurn(sessionId, userText, turnId, images, refDraft),
+  setPendingTurn: (...args) => setPendingTurn(...args),
   bindPendingTurnId: (sessionId, turnId, userText, images) =>
     bindPendingTurnId(sessionId, turnId, userText, images),
   clearPendingTurn: (sessionId, key, expectedTurnId) =>
@@ -294,8 +299,7 @@ const secondarySlot = createSlot({
   getWorkspaceId: () => secondaryWorkspaceId(),
   getTurns: () => getSecondaryPaneBridge()?.getTurns() ?? [],
   getPendingTurn: () => getSecondaryPaneBridge()?.getPendingTurn() ?? null,
-  setPendingTurn: (sessionId, userText, turnId, images, refDraft) =>
-    getSecondaryPaneBridge()?.setPendingTurn(sessionId, userText, turnId, images, refDraft),
+  setPendingTurn: (...args) => getSecondaryPaneBridge()?.setPendingTurn(...args),
   bindPendingTurnId: (sessionId, turnId, userText, images) =>
     getSecondaryPaneBridge()?.bindPendingTurnId(sessionId, turnId, userText, images),
   clearPendingTurn: (sessionId, key, expectedTurnId) =>
@@ -855,6 +859,8 @@ interface TextChunkPayload {
 interface TurnEventPayload {
   sessionId?: string;
   session_id?: string;
+  agentType?: string;
+  userMessageMetadata?: { acpRuntimeOwnsHistory?: boolean; acpClientId?: string };
   turnId?: string;
   turn_id?: string;
   userInput?: string;
@@ -1085,6 +1091,7 @@ function parkSlotTurn(slot: LivePaneSlot, sessionId: string | null, key: string 
     flushSlotStreams(slot);
     parkedTurns.set(key, {
       sessionId,
+      agentType: (liveMatches ? live?.agentType : undefined) ?? (pendingMatches ? pending?.agentType : undefined),
       turnId: (liveMatches ? live!.turnId : null) ?? (pendingMatches ? pending!.turnId ?? null : null),
       userText: (liveMatches ? live!.userText : "") || (pendingMatches ? pending!.userText : ""),
       ...(pendingMatches && pending!.images?.length ? { images: [...pending!.images] } : {}),
@@ -1135,6 +1142,7 @@ function restoreSlotTurn(slot: LivePaneSlot, sessionId: string | null, key: stri
       slot.liveTurn.set({
         sessionId,
         deviceId: deviceIdOfKey(key),
+        agentType: parked.agentType,
         turnId: parked.turnId,
         userText: parked.userText,
         ...(parked.steeredMessages?.length ? { steeredMessages: parked.steeredMessages } : {}),
@@ -1151,6 +1159,7 @@ function restoreSlotTurn(slot: LivePaneSlot, sessionId: string | null, key: stri
         parked.turnId ?? undefined,
         parked.images,
         parked.referenceDraft,
+        parked.agentType,
       );
     }
   });
@@ -1502,6 +1511,18 @@ const replayFloors = new Map<string, { streamId: string; cursor: number }>();
 const followedTurns = new Set<string>();
 let snapshotStepStart: StepStartTime | undefined;
 
+function followedTurnKey(sessionKey: string, turnId: string): string {
+  return JSON.stringify([sessionKey, turnId]);
+}
+
+function rememberFollowedTurn(key: string, turnId: string): void {
+  if (followedTurns.size >= 256) {
+    const oldest = followedTurns.values().next().value;
+    if (oldest !== undefined) followedTurns.delete(oldest);
+  }
+  followedTurns.add(followedTurnKey(key, turnId));
+}
+
 function admitLiveEvent(event: string, payload: unknown): unknown {
   const session = payload && typeof payload === "object" ? sessionOf(payload as { sessionId?: string }) : "";
   return admitRuntimeEvent(event, payload, replayFloors.get(keyOf(session)));
@@ -1538,7 +1559,7 @@ function hydrateSlotSnapshot(
   if (!turnId || !slot.stillViewing(sessionId, device)) return;
   const live = slot.liveTurn();
   if (
-    followedTurns.has(turnId) &&
+    followedTurns.has(followedTurnKey(keyOf(sessionId, device), turnId)) &&
     live?.sessionId === sessionId &&
     (live.deviceId ?? "") === device &&
     live.turnId === turnId
@@ -1590,7 +1611,7 @@ function hydrateSlotSnapshot(
     eventOrigin = previousOrigin;
   }
   setReplayFloor(keyOf(sessionId, device), { streamId: snapshot.streamId, cursor: snapshot.cursor });
-  followedTurns.add(turnId);
+  rememberFollowedTurn(keyOf(sessionId, device), turnId);
 }
 
 export function hydrateRunningTurn(sessionId: string, snapshot: RunningTurnSnapshot): void {
@@ -1864,6 +1885,7 @@ function applyTurnStartedToSlot(
   running: string | null,
   userInput: string | undefined,
   dequeuedImages: ImageAttachment[],
+  agentType?: string,
 ): void {
   settlingTurns.delete(keyOf(targetSession));
   batch(() => {
@@ -1886,6 +1908,7 @@ function applyTurnStartedToSlot(
       // preserve rounds and stream buffers while attaching userText.
       slot.liveTurn.set({
         ...existing,
+        agentType: agentType ?? existing.agentType,
         userText: resolvedUserText || existing.userText,
         settling: false,
       });
@@ -1895,6 +1918,7 @@ function applyTurnStartedToSlot(
         sessionId: targetSession,
         deviceId: eventOrigin,
         turnId: running,
+        agentType,
         userText: resolvedUserText,
         rounds: [],
         settling: false,
@@ -2058,6 +2082,24 @@ export function subscribeAgentEvents(): void {
   onAgentEvent<TurnEventPayload>("agentic://dialog-turn-started", payload => {
     const running = turnOf(payload);
     const sessionId = sessionOf(payload);
+    const key = keyOf(sessionId);
+    const slot = sessionId ? slotForSession(sessionId) : primarySlot;
+    // Journal events carry the runtime-owned client id. The handoff request
+    // itself is only a draft and cannot establish the agent that ran.
+    const meta = payload?.userMessageMetadata;
+    const agentType = payload?.agentType ?? (meta?.acpRuntimeOwnsHistory && meta.acpClientId
+      ? `acp:${meta.acpClientId}` : undefined);
+    if (sessionId && running && agentType && isAcpAgentType(agentType)) {
+      if (!snapshotStepStart) {
+        if (followedTurns.has(followedTurnKey(key, running))
+          || slot?.getTurns().some(turn => turn.turnId === running && turn.settled)) return;
+        // An older start can arrive for the first time after a newer client
+        // took over. The host journal orders these even outside the loaded page.
+        const cursor = runtimeEventCursor(payload);
+        if (cursor) setReplayFloor(key, cursor);
+      }
+      bindAcpTurnAgent(sessionId, eventOrigin, agentType);
+    }
     if (sessionId && running) recordPlanBuildTurn(keyOf(sessionId), running, "building");
     if (sessionId) clearPromptSuggestion(sessionId, eventOrigin);
 
@@ -2069,15 +2111,8 @@ export function subscribeAgentEvents(): void {
       if (hadQueued) void loadQueueForSession(queueSession, true);
     }
 
-    if (running && !snapshotStepStart) {
-      if (followedTurns.size >= 256) {
-        const oldest = followedTurns.values().next().value;
-        if (oldest !== undefined) followedTurns.delete(oldest);
-      }
-      followedTurns.add(running);
-    }
+    if (running && !snapshotStepStart) rememberFollowedTurn(key, running);
 
-    const key = keyOf(sessionId);
     if (sessionId) {
       turnStarts.set(key, Date.now());
       clearReviewQueue(key);
@@ -2100,11 +2135,21 @@ export function subscribeAgentEvents(): void {
             ? payload.user_input
             : undefined;
 
-    const slot = sessionId ? slotForSession(sessionId) : primarySlot;
+    const preview = running ? steeringBubblesFor(key).find(bubble => bubble.turnId === running) : undefined;
     if (slot) {
       const targetSession = sessionId || slot.getSessionId() || "";
-      applyTurnStartedToSlot(slot, targetSession, running, userInput, dequeuedImages);
+      batch(() => {
+        if (preview) {
+          slot.setPendingTurn(targetSession, preview.text, preview.turnId, preview.images);
+          dismissSteeringBubble(key, preview.turnId);
+        }
+        applyTurnStartedToSlot(slot, targetSession, running, userInput, dequeuedImages, agentType);
+      });
       return;
+    }
+    if (preview) {
+      dequeuedImages = preview.images;
+      dismissSteeringBubble(key, preview.turnId);
     }
 
     if (sessionId) {
@@ -2112,7 +2157,8 @@ export function subscribeAgentEvents(): void {
       parkedTurns.set(key, {
         sessionId,
         turnId: running,
-        userText: userInput ?? existingParked?.userText ?? "",
+        agentType,
+        userText: preview?.text ?? userInput ?? existingParked?.userText ?? "",
         ...(dequeuedImages.length
           ? { images: dequeuedImages }
           : existingParked?.images
@@ -2368,6 +2414,7 @@ export function subscribeAgentEvents(): void {
     forgetSubagentSession(key);
     clearPromptSuggestion(sessionId, eventOrigin);
     forgetComposerDraft(sessionKey(sessionId, eventOrigin));
+    dismissSteeringBubble(key);
     forgetQueueForSession(sessionId);
     clearReviewQueue(key);
     removeSessionFromEvent(sessionId, eventOrigin);

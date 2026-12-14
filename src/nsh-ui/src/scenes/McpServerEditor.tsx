@@ -7,6 +7,7 @@ import {
   switchMcpDraftEditor, updateMcpDraft, updateMcpDraftJson,
 } from "../mcpStore";
 import { space, textStyle } from "../theme";
+import { SmoothDisclosure } from "../ui/motion";
 import { FloatingNotice, ModalDialog, SelectDropdown } from "../ui/overlays";
 import { Button, ConfigRow, IconButton, InputBox, SegmentedTabs, ToggleSwitch } from "../ui/primitives";
 
@@ -141,11 +142,7 @@ export function McpServerEditor(props: { onClose: () => void; onReload: () => vo
           </View>
           <McpValues kind="env" rows={draft().env} readonly={busy()} />
         </If>
-        <View style={{ alignItems: "flex-start" }}>
-          <Button label={tr("settings.mcp.formAdvanced")} variant="ghost" size="sm" leadingIcon={advanced() ? "chevron-down" : "chevron-right"}
-            accessibilityLabel="mcp-draft-advanced" disabled={busy()} onPress={() => advanced.update(open => !open)} />
-        </View>
-        <If when={advanced()}>
+        <SmoothDisclosure open={advanced} contentGap={space.md} contentStyle={{ gap: space.md }} content={() => <>
           {serverId()}
           <If when={draft().transport === "stdio"}><InputBox label={tr("settings.mcp.cwd")} monospace value={draft().workingDirectory} readonly={busy()}
             accessibilityLabel="mcp-draft-cwd" onChange={workingDirectory => updateMcpDraft({ workingDirectory })} /></If>
@@ -158,7 +155,12 @@ export function McpServerEditor(props: { onClose: () => void; onReload: () => vo
           <If when={id() !== undefined}><ConfigRow label={tr("common.enabled")} divider={false}>
             <ToggleSwitch value={draft().enabled} disabled={busy()} accessibilityLabel="mcp-draft-enabled" onChange={enabled => updateMcpDraft({ enabled })} />
           </ConfigRow></If>
-        </If>
+        </>}>
+          <View style={{ alignItems: "flex-start" }}>
+            <Button label={tr("settings.mcp.formAdvanced")} variant="ghost" size="sm" leadingIcon={advanced() ? "chevron-down" : "chevron-right"}
+              accessibilityLabel="mcp-draft-advanced" expanded={advanced()} disabled={busy()} onPress={() => advanced.update(open => !open)} />
+          </View>
+        </SmoothDisclosure>
       </>}>
         {serverId()}
         <InputBox label={tr("settings.mcp.formEditJson")} multiline monospace minHeight={280} value={mcpDraftJson() ?? ""} readonly={busy()}

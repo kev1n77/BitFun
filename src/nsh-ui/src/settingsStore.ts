@@ -294,8 +294,8 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
         selectPresentation: "dropdown",
         defaultValue: "auto",
         options: [
-          { value: "auto", label: "Auto (preview small files, open large or Office externally)", labelKey: "settings.opt.fileLinkAuto" },
-          { value: "inline_preview", label: "Prefer inline preview (with safety size limits)", labelKey: "settings.opt.fileLinkInline" },
+          { value: "auto", label: "Automatic", labelKey: "settings.opt.fileLinkAuto" },
+          { value: "inline_preview", label: "Prefer inline preview", labelKey: "settings.opt.fileLinkInline" },
           { value: "external_app", label: "Always open in default app", labelKey: "settings.opt.fileLinkExternal" },
         ],
         optional: true,
@@ -1846,12 +1846,14 @@ export async function resetMemorySettings(): Promise<boolean> {
 export const browserChoices = signal<Array<{ value: string; label: string; installed: boolean }> | null>(null);
 let browserChoicesLoadingFor: string | null = null;
 let browserChoicesLoadedFor: string | null = null;
+let browserChoicesRead = 0;
 
 export async function loadBrowserChoices(force = false): Promise<void> {
   const deviceKey = currentDeviceScopeKey();
   if (!force && (browserChoicesLoadingFor === deviceKey || (browserChoicesLoadedFor === deviceKey && browserChoices() !== null))) {
     return;
   }
+  const read = ++browserChoicesRead;
   browserChoicesLoadingFor = deviceKey;
   if (browserChoicesLoadedFor !== deviceKey) {
     browserChoices.set(null);
@@ -1859,9 +1861,9 @@ export async function loadBrowserChoices(force = false): Promise<void> {
   try {
     const result = await invokeRawCommand<{ options?: Array<{ value?: string; label?: string; installed?: boolean }> }>(
       "browser_control_list_browsers",
-      {},
+      {}, { target: fleetDeviceContext() },
     );
-    if (currentDeviceScopeKey() !== deviceKey) return;
+    if (read !== browserChoicesRead || currentDeviceScopeKey() !== deviceKey) return;
     const options = Array.isArray(result?.options) ? result.options : [];
     browserChoices.set(
       options
@@ -1874,12 +1876,12 @@ export async function loadBrowserChoices(force = false): Promise<void> {
     );
     browserChoicesLoadedFor = deviceKey;
   } catch {
-    if (currentDeviceScopeKey() !== deviceKey) return;
+    if (read !== browserChoicesRead || currentDeviceScopeKey() !== deviceKey) return;
     // A host without browser control offers the system default only.
     browserChoices.set([]);
     browserChoicesLoadedFor = deviceKey;
   } finally {
-    if (browserChoicesLoadingFor === deviceKey) {
+    if (read === browserChoicesRead) {
       browserChoicesLoadingFor = null;
     }
   }
@@ -1890,7 +1892,9 @@ function browserOptions(): FieldOption[] {
   const listed = browserChoices() ?? [];
   const rows: FieldOption[] = listed.map(option => ({
     value: option.value,
-    label: option.installed ? option.label : tr("settings.field.browserNotInstalled", { name: option.label }),
+    label: option.label,
+    labelKey: option.value === "default" ? "settings.field.browserDefault" : undefined,
+    disabledReason: option.installed ? undefined : "settings.field.browserUnavailable",
   }));
   if (!rows.some(row => row.value === "default")) {
     rows.unshift({ value: "default", label: tr("settings.field.browserDefault") });

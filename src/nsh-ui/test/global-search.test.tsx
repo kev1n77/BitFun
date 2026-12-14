@@ -1,5 +1,6 @@
 import { expect, open, test } from "nsh/test";
 import { createBackend } from "./support";
+import { clearClosedSearch, closeGlobalSearch, openGlobalSearch, searchItems, searchQuery } from "../src/globalSearchStore";
 
 test("search shortcuts navigate from the focused input without opening the first action", async () => {
   const app = await open("./fixtures/searchApp.tsx", { width: 900, height: 580 });
@@ -25,6 +26,32 @@ test("the search overview keeps the compact results grid and keyboard hints", as
   expect(files.x).toBeGreaterThan(create.x);
   expect(app.shows("global-search-close")).toBe(true);
   expect(app.shows("Esc")).toBe(true);
+});
+
+test("show all includes later workspaces without crowding assistants out of the overview", async () => {
+  const app = await open("./fixtures/searchApp.tsx", { width: 1080, height: 760 });
+  await app.press("Search many workspaces");
+  await app.waitFor("global-search-show-all-workspace");
+  expect(app.shows("id:global-search-item-assistant:guide")).toBe(true);
+  expect(app.shows("id:global-search-item-workspace:project-11")).toBe(false);
+  await app.press("global-search-show-all-workspace");
+  await app.waitFor("id:global-search-item-workspace:project-11");
+  await app.keyboard.press("end");
+  await app.keyboard.press("enter");
+  await app.waitFor("Selected project-11");
+});
+
+test("compact search group controls have full touch targets and return to the overview", async () => {
+  const app = await open("./fixtures/searchApp.tsx", { width: 320, height: 650 });
+  await app.press("Search many workspaces");
+  await app.waitFor("global-search-show-all-workspace");
+  expect(app.layout("global-search-show-all-workspace")!.height).toBeGreaterThanOrEqual(44);
+  expect(app.layout("global-search-close")!.width).toBeGreaterThanOrEqual(44);
+  await app.press("global-search-show-all-workspace");
+  await app.waitFor("global-search-group-back");
+  expect(app.layout("global-search-group-back")!.width).toBeGreaterThanOrEqual(44);
+  await app.press("global-search-group-back");
+  await app.waitFor("global-search-show-all-workspace");
 });
 
 test("the query can be cleared while a previous content search is still outstanding", async () => {
@@ -88,4 +115,19 @@ test("search omits retired voice controls and still opens supported input settin
   await app.press(input);
   await app.waitFor("nav-settings-page-input");
   await app.waitFor("global-search-dialog", { state: "gone" });
+});
+
+test("a closing search retains its results until disposal and cannot clear a new query", () => {
+  openGlobalSearch(">files", { trigger: "pointer" });
+  searchItems.set([{ id: "files", label: "Files", kind: "command", target: "files", detail: "" }]);
+  closeGlobalSearch();
+  expect(searchQuery()).toBe(">files");
+  expect(searchItems()).toHaveLength(1);
+  openGlobalSearch(">settings");
+  clearClosedSearch();
+  expect(searchQuery()).toBe(">settings");
+  closeGlobalSearch();
+  clearClosedSearch();
+  expect(searchQuery()).toBe("");
+  expect(searchItems()).toHaveLength(0);
 });

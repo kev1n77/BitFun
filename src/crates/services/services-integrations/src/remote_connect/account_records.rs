@@ -144,6 +144,12 @@ pub trait LocalCollection: Send + Sync {
     /// Every item this device has (complete: an item missing here counts as
     /// deleted here).
     async fn list(&self, device: &DeviceContext) -> Result<Vec<LocalItem>>;
+    /// A previously synced item can leave the collection because its owner
+    /// now keeps it device-local. Forget that binding without publishing a
+    /// tombstone to devices still running the old version.
+    async fn propagate_deletion(&self, _id: &str, _previous: &Value) -> Result<bool> {
+        Ok(true)
+    }
     /// Stores an account item through the owner's typed mutation.
     async fn apply(&self, item: &RemoteItem, context: &ApplyContext) -> Result<()>;
     /// The account deleted the item.
@@ -923,7 +929,17 @@ impl Round<'_> {
                 record.stamp == known.stamp
                     || known.stamp.is_empty() && writer_of(&record.stamp) == self.device.device_id
             });
-            if unchanged && current.is_some_and(|record| record.value.is_some()) {
+            if let Some(previous) = current.filter(|_| unchanged).and_then(|r| r.value.as_ref()) {
+                if !binding.propagate_deletion(&id, &previous["v"]).await? {
+                    state.items.insert(
+                        id,
+                        ItemState {
+                            stamp: known.stamp,
+                            digest: String::new(),
+                        },
+                    );
+                    continue;
+                }
                 match self.port.delete(name, &id) {
                     Ok(stamp) => {
                         let stamp = stamp.unwrap_or_else(|| {

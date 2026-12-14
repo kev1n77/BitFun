@@ -28,7 +28,7 @@ export interface WindowChromeSink {
   setMaximized(maximized: boolean): void;
   /** Widths the system's window controls take at each end of the bar; `null` when unknown. */
   setTitleBarInsets(insets: { left: number; right: number } | null): void;
-  /** The system draws minimize / maximize / close itself. */
+  /** The shell provides or hides the controls, so the page should omit its own. */
   setSystemWindowControls(system: boolean): void;
 }
 
@@ -94,7 +94,6 @@ export interface WindowShell {
   close(): void;
   toggleFullscreen(): Promise<void>;
   isFocused(): Promise<boolean>;
-  updateForeground?(): boolean;
   /** The local folder picker; rejects where none exists, resolves `null` on cancel. */
   pickDirectory(options: { title: string; defaultPath?: string }): Promise<string | null>;
   /** Native OS file open/save dialog returning local filesystem path(s), or `null` on cancel. */

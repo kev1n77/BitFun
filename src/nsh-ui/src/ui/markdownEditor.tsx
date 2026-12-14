@@ -46,6 +46,7 @@ import {
   type TextViewCustomNode,
   type TextViewImage,
   type TextViewLinkPressEvent,
+  type TextViewProps,
 } from "nsh/base";
 import {
   askInlineAi,
@@ -90,6 +91,7 @@ import {
 import {
   MARKDOWN_MEDIA_EXTENSION,
   MarkdownImageView,
+  type MarkdownImageViewProps,
   MarkdownMediaEmbed,
   openMarkdownImageInLightbox,
   transformEmbeddedMediaMarkdown,
@@ -974,6 +976,9 @@ export interface MarkdownPreviewProps {
   /** Optional custom image renderer; defaults to the shared workspace-aware image renderer. */
   renderImage?: (image: TextViewImage) => JSX.Element;
   imageWorkspace?: MarkdownImageWorkspace;
+  mediaOwner?: MarkdownImageViewProps["owner"];
+  contextMenu?: TextViewProps["contextMenu"];
+  onContextMenuSelect?: TextViewProps["onContextMenuSelect"];
   onLinkPress?: (event: TextViewLinkPressEvent) => void;
   onImagePress?: (event: { image: TextViewImage }) => void;
   /** Called when an embedded local media fallback asks to open a workspace path. */
@@ -1061,6 +1066,7 @@ export function MarkdownPreview(props: MarkdownPreviewProps) {
         ) : (
           <MarkdownImageView
             image={image}
+            owner={props.mediaOwner}
             documentPath={props.documentPath}
             workspaceRoot={props.workspaceRoot}
             containerWidth={() => columnWidth()}
@@ -1073,10 +1079,14 @@ export function MarkdownPreview(props: MarkdownPreviewProps) {
           return;
         }
         void openMarkdownImageInLightbox(event.image, {
+          owner: props.mediaOwner,
+          onOpenWorkspacePath: props.onOpenWorkspacePath,
           documentPath: props.documentPath,
           workspaceRoot: props.workspaceRoot,
         });
       }}
+      contextMenu={props.contextMenu}
+      onContextMenuSelect={props.onContextMenuSelect}
       onLinkPress={props.onLinkPress ?? defaultPreviewLinkPress}
       renderCustom={node => {
         if (node.name === "mermaid") {
@@ -1087,6 +1097,7 @@ export function MarkdownPreview(props: MarkdownPreviewProps) {
           return (
             <MarkdownMediaEmbed
               rawJson={node.text ?? ""}
+              owner={props.mediaOwner}
               documentPath={props.documentPath}
               workspaceRoot={props.workspaceRoot}
               containerWidth={() => columnWidth()}

@@ -404,9 +404,7 @@ function ObservedEventRow(props: { row: DispatchRow }) {
         </View>
       </If>
       <If when={props.row.kind === "error"}>
-        <View style={{ borderLeftWidth: 2, borderColor: stateColor("failed"), paddingLeft: space.md }}>
-          <Text style={textStyle("label", { color: palette().text })}>{localizeHostError(props.row.text)}</Text>
-        </View>
+        <Text style={textStyle("label", { color: palette().text })}>{localizeHostError(props.row.text)}</Text>
       </If>
       <If when={props.row.kind === "user"}>
         <View

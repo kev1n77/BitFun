@@ -132,6 +132,20 @@ pub fn recover_persisted_config(config: &mut GlobalConfig) -> Vec<ConfigDiagnost
         config.appearance.selection = defaults.appearance.selection;
         repaired("appearance.selection");
     }
+    if let Some(items) = config.appearance.sidebar_pinned_items.as_mut() {
+        let mut seen = HashSet::new();
+        let mut cleaned = Vec::with_capacity(items.len());
+        for raw in items.iter() {
+            let trimmed = raw.trim();
+            if !trimmed.is_empty() && seen.insert(trimmed.to_string()) {
+                cleaned.push(trimmed.to_string());
+            }
+        }
+        if cleaned != *items {
+            *items = cleaned;
+            repaired("appearance.sidebar_pinned_items");
+        }
+    }
     if !matches!(
         config.app.logging.level.to_lowercase().as_str(),
         "trace" | "debug" | "info" | "warn" | "error" | "off"
@@ -833,5 +847,38 @@ mod tests {
         let kept = reconcile_model_references(&mut config);
         assert!(!kept.agent_model_defaults_changed);
         assert_eq!(config.app.flow_chat.last_model_selection, Some(fleet_pref));
+    }
+
+    #[test]
+    fn sidebar_pinned_items_recovery_trims_deduplicates_and_preserves_unknown_or_empty() {
+        let mut config = GlobalConfig::default();
+        config.appearance.sidebar_pinned_items = Some(vec![
+            " builtin.overview ".to_string(),
+            "".to_string(),
+            "   ".to_string(),
+            "builtin.future-scene".to_string(),
+            "builtin.overview".to_string(),
+        ]);
+
+        let diagnostics = recover_persisted_config(&mut config);
+        assert_eq!(
+            config.appearance.sidebar_pinned_items,
+            Some(vec![
+                "builtin.overview".to_string(),
+                "builtin.future-scene".to_string(),
+            ])
+        );
+        assert!(diagnostics
+            .iter()
+            .any(|d| d.path == "appearance.sidebar_pinned_items"));
+
+        // Explicit empty list is valid and produces no recovery diagnostic.
+        let mut empty = GlobalConfig::default();
+        empty.appearance.sidebar_pinned_items = Some(vec![]);
+        let empty_diags = recover_persisted_config(&mut empty);
+        assert_eq!(empty.appearance.sidebar_pinned_items, Some(vec![]));
+        assert!(!empty_diags
+            .iter()
+            .any(|d| d.path == "appearance.sidebar_pinned_items"));
     }
 }

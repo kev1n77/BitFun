@@ -4,7 +4,7 @@
 // - GPU-composited transitions (`transform`, `opacity`) and color-only paint fades (never `box-shadow`).
 // - Strong custom ease-out curves (`cubic-bezier(0.23, 1, 0.32, 1)`) — never `ease-in` on UI.
 // - Subtle tactile press feedback (`scale(0.97)`).
-// - Origin-aware popover entrances and non-uniform sub-300ms stagger waves.
+// - Origin-aware popovers reveal all options together.
 // - Instant primary scene switching (100+/day navigation never blocks behind ShaderTransition).
 
 import {
@@ -55,7 +55,7 @@ import { compactLayout, isLightAppearance, palette, radii } from "../theme";
 export {
   MOTION_EASE_DRAWER, MOTION_EASE_DRAWER_BEZIER, MOTION_EASE_EXIT, MOTION_EASE_SMOOTH,
   MOTION_EASE_SMOOTH_BEZIER, MOTION_EASE_STANDARD, MOTION_EASE_STANDARD_BEZIER, REDUCED_MOTION_FADE_MS,
-  createMenuItemStaggerOpacity, createPopupFade, motionReduced, paintTransition, popoverOrigin,
+  createPopupFade, motionReduced, paintTransition, popoverOrigin,
   popupMenuTransform, pressTransition, SlidingRowHighlight, tactileActiveStyle, type PaintTransitionStyle,
 } from "../../../../design-system/packages/nsh-ui/src/motion";
 

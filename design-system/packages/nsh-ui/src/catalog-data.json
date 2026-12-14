@@ -12811,6 +12811,8 @@
       "color.action.neutral.surfacePressed",
       "space.3",
       "color.content.primary",
+      "color.control.segmented.track",
+      "color.control.segmented.thumb",
       "color.focus.ring",
       "color.surface.raised",
       "color.surface.subtle",
@@ -23742,12 +23744,24 @@
         "type": "((id: string, position: Point) => void) | undefined"
       },
       {
+        "name": "onTabLayout",
+        "type": "((id: string, frame: DocumentTabFrame) => void) | undefined"
+      },
+      {
         "name": "selectionIndicator",
         "type": "TabSelectionIndicator | undefined"
       },
       {
+        "name": "activeAppearance",
+        "type": "UiAppearance | undefined"
+      },
+      {
         "name": "trailingAction",
         "type": "Element"
+      },
+      {
+        "name": "tabWidth",
+        "type": "number | undefined"
       }
     ],
     "states": [
@@ -23761,7 +23775,7 @@
       "radius.pill",
       "border.width.default",
       "color.border.subtle",
-      "color.selection.surface",
+      "color.surface.chrome",
       "color.action.neutral.surface",
       "control.tabGroup.itemGap",
       "type.label.md.fontSize",
@@ -23812,6 +23826,10 @@
         "type": "TabSelectionIndicator | undefined"
       },
       {
+        "name": "activeAppearance",
+        "type": "UiAppearance | undefined"
+      },
+      {
         "name": "style",
         "type": "StyleProp<ViewStyle>"
       }
@@ -23821,7 +23839,7 @@
     ],
     "tokens": [
       "radius.pill",
-      "color.selection.surface",
+      "color.surface.chrome",
       "color.action.neutral.surface",
       "space.1",
       "space.2"

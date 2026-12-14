@@ -532,7 +532,7 @@ function Notice(props: { text: string; failed: boolean; onRetry?: () => void }) 
         </View>
       }
     >
-      <View style={{ borderLeftWidth: 2, borderLeftColor: palette().danger, paddingLeft: space.md, gap: space.sm }}>
+      <View style={{ gap: space.sm }}>
         <View style={{ flexDirection: "row", alignItems: "flex-start", gap: space.sm }}>
           <Icon name="close" size={14} color={palette().danger} />
           <Text style={{ ...textStyle("body"), flex: 1, minWidth: 0 }}>{tr("session.turnStopped", { reason: props.text })}</Text>

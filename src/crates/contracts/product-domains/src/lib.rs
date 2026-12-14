@@ -20,6 +20,7 @@ pub mod product_release;
 pub use openbitfun_core_types::product_search;
 pub mod remote_control;
 pub mod remote_surface;
+pub mod research_display;
 #[cfg(feature = "external-sources")]
 pub mod session_import;
 pub mod superagent;

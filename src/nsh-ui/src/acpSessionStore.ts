@@ -14,7 +14,10 @@ import {
   type AcpSessionOptions,
 } from "./api";
 import { acpClientIdOf } from "./agentModeStore";
-import { fleetActive, listenEvent } from "./bridge";
+import { backendConnection, fleetActive, listenEvent } from "./bridge";
+import { captureSessionDraft } from "./composerDraftStore";
+import { handoffBlockReason, requireHandoffHost, type AcpHandoffDraft } from "./acpHandoff";
+import { tr, localizeHostError } from "./i18n";
 import { errorMessageOf } from "./shared/errorUtils";
 import {
   activeSessionDevice,
@@ -22,7 +25,7 @@ import {
   activeWorkspaceId,
   agentTypeOf,
   sessionKey,
-  sessions,
+  sessionSummaryOnDevice,
 } from "./state";
 
 const MAX_CACHED_ACP_SESSIONS = 64;
@@ -42,8 +45,13 @@ type CachedAcpOptions = { clientId: string; options: AcpSessionOptions };
 export const acpSessionOptionsByKey = signal<Record<string, CachedAcpOptions>>({});
 export const acpSessionCommandsByKey = signal<Record<string, AcpAvailableCommand[]>>({});
 export const acpSessionPlanByKey = signal<Record<string, AcpPlanEntry[]>>({});
-export const acpSessionLoadingKey = signal<string | null>(null);
-export const acpSessionError = signal("");
+const mutations = signal<Record<string, { loading: boolean; error?: string }>>({});
+
+export function acpOptionMutation(sessionId: string | null, deviceId: string, agent: string) {
+  const client = acpClientIdOf(agent);
+  if (!sessionId || !client) return undefined;
+  return mutations()[clientKey(sessionKey(sessionId, deviceId), client)];
+}
 
 const inFlightObserve = new Map<string, Promise<AcpSessionOptions | null>>();
 let subscribed = false;
@@ -52,7 +60,47 @@ function routeFor(deviceId: string) {
   return fleetActive() && deviceId ? { target: deviceId } : undefined;
 }
 
+function clientKey(key: string, clientId: string): string {
+  return JSON.stringify([key, clientId]);
+}
+
+/** The next message and the model/command controls follow the proposed recipient.
+ * Running turns, cancellation and permission replies always use the admitted agent. */
+export function composerAgentType(sessionId: string | null, deviceId = activeSessionDevice()): string {
+  const owner = agentTypeOf(sessionId, deviceId);
+  if (!sessionId || !acpClientIdOf(owner)) return owner;
+  const handoff = captureSessionDraft(sessionKey(sessionId, deviceId)).read().acpHandoff;
+  return handoff && handoff.fromClientId === acpClientIdOf(owner) ? "acp:" + handoff.toClientId : owner;
+}
+
+export async function previewAcpHandoff(selection: Omit<AcpHandoffDraft, "status" | "excerpts" | "selected">): Promise<void> {
+  const { sessionId, deviceId, workspaceId, fromClientId, toClientId } = selection;
+  const key = sessionKey(sessionId, deviceId);
+  const target = captureSessionDraft(key);
+  const pending: AcpHandoffDraft = { ...selection, status: "loading", excerpts: [], selected: [] };
+  target.update(draft => ({ ...draft, acpHandoff: pending }));
+  const publish = (next: AcpHandoffDraft) => {
+    if (target.connection !== backendConnection()) return;
+    target.update(draft => draft.acpHandoff === pending ? { ...draft, acpHandoff: next } : draft);
+  };
+  try {
+    const { handoffExcerpts, handoffRevision, ...options } = await getAcpSessionOptions({
+      sessionId, workspaceId, clientId: toClientId, handoffFromClientId: fromClientId, observeOnly: true,
+    }, routeFor(deviceId));
+    if (target.read().acpHandoff !== pending || target.connection !== backendConnection()) return;
+    if (!options.supportsAgentHandoff || !Array.isArray(handoffExcerpts)) {
+      throw new Error(tr("sessions.handoffUnsupported"));
+    }
+    storeOptions(key, toClientId, options);
+    publish({ ...pending, status: "ready", excerpts: handoffExcerpts, revision: handoffRevision,
+      selected: handoffExcerpts.map(item => item.turnId) });
+  } catch (error) {
+    publish({ ...pending, status: "failed", error: localizeHostError(errorMessageOf(error)) });
+  }
+}
+
 function storeOptions(key: string, clientId: string, options: AcpSessionOptions): void {
+  key = clientKey(key, clientId);
   acpSessionOptionsByKey.update(current => setBounded(current, key, { clientId, options }));
   if (Array.isArray(options.availableCommands)) {
     acpSessionCommandsByKey.update(current => setBounded(current, key, options.availableCommands!));
@@ -66,14 +114,18 @@ export function subscribeAcpSessionEvents(): void {
     const sessionId = typeof payload?.sessionId === "string" ? payload.sessionId : "";
     const commands = Array.isArray(payload?.commands) ? (payload.commands as AcpAvailableCommand[]) : null;
     if (!sessionId || !commands) return;
-    const key = sessionKey(sessionId, meta.origin);
+    const clientId = typeof payload.clientId === "string" ? payload.clientId : acpClientIdOf(agentTypeOf(sessionId, meta.origin));
+    if (!clientId) return;
+    const key = clientKey(sessionKey(sessionId, meta.origin), clientId);
     acpSessionCommandsByKey.update(current => setBounded(current, key, commands));
   });
   listenEvent<Record<string, unknown>>("agentic://acp-plan-updated", (payload, meta) => {
     const sessionId = typeof payload?.sessionId === "string" ? payload.sessionId : "";
     const entries = Array.isArray(payload?.entries) ? (payload.entries as AcpPlanEntry[]) : null;
     if (!sessionId || !entries) return;
-    const key = sessionKey(sessionId, meta.origin);
+    const clientId = typeof payload.clientId === "string" ? payload.clientId : acpClientIdOf(agentTypeOf(sessionId, meta.origin));
+    if (!clientId) return;
+    const key = clientKey(sessionKey(sessionId, meta.origin), clientId);
     acpSessionPlanByKey.update(current => setBounded(current, key, entries));
   });
   listenEvent<Record<string, unknown>>("agentic://acp-session-options-changed", (payload, meta) => {
@@ -81,37 +133,40 @@ export function subscribeAcpSessionEvents(): void {
     const clientId = typeof payload?.clientId === "string" ? payload.clientId : "";
     if (!sessionId || !clientId) return;
     const device = meta.origin || "";
-    const row = sessions().find(item => item.sessionId === sessionId);
-    const workspaceId = row?.workspaceId || (sessionId === activeSessionId() ? activeWorkspaceId() : null);
+    const row = sessionSummaryOnDevice(sessionId, device);
+    const workspaceId = row?.workspaceId || (sessionId === activeSessionId() && device === activeSessionDevice() ? activeWorkspaceId() : null);
     void observeAcpSessionOptions(sessionId, `acp:${clientId}`, workspaceId, device, true);
   });
 }
 
 export function acpOptionsForSession(sessionId: string | null, deviceId = activeSessionDevice()): AcpSessionOptions | null {
   if (!sessionId) return null;
-  const entry = acpSessionOptionsByKey()[sessionKey(sessionId, deviceId)];
-  if (!entry) return null;
-  const currentClientId = acpClientIdOf(agentTypeOf(sessionId, deviceId));
-  if (currentClientId && entry.clientId !== currentClientId) return null;
-  return entry.options;
+  const id = acpClientIdOf(composerAgentType(sessionId, deviceId));
+  return id ? acpSessionOptionsByKey()[clientKey(sessionKey(sessionId, deviceId), id)]?.options ?? null : null;
 }
 
 export function acpCommandsForSession(sessionId: string | null, deviceId = activeSessionDevice()): AcpAvailableCommand[] {
   if (!sessionId) return [];
-  const key = sessionKey(sessionId, deviceId);
+  const id = acpClientIdOf(composerAgentType(sessionId, deviceId));
+  if (!id) return [];
+  const key = clientKey(sessionKey(sessionId, deviceId), id);
   return acpSessionCommandsByKey()[key] ?? acpOptionsForSession(sessionId, deviceId)?.availableCommands ?? [];
 }
 
 export function acpPlanForSession(sessionId: string | null, deviceId = activeSessionDevice()): AcpPlanEntry[] {
   if (!sessionId) return [];
-  return acpSessionPlanByKey()[sessionKey(sessionId, deviceId)] ?? [];
+  const id = acpClientIdOf(agentTypeOf(sessionId, deviceId));
+  return id ? acpSessionPlanByKey()[clientKey(sessionKey(sessionId, deviceId), id)] ?? [] : [];
 }
 
 /** Reads `customMetadata.acpLastResumeError` reported by the host on degraded history resume. */
 export function acpResumeErrorForSession(sessionId: string | null): string {
   if (!sessionId) return "";
-  const row = sessions().find(item => item.sessionId === sessionId);
-  const raw = (row?.customMetadata as Record<string, unknown> | undefined)?.acpLastResumeError;
+  const row = sessionSummaryOnDevice(sessionId, activeSessionDevice());
+  const fields = row?.customMetadata as Record<string, unknown> | undefined;
+  const client = acpClientIdOf(agentTypeOf(sessionId, activeSessionDevice()));
+  if (fields?.acpClientId && fields.acpClientId !== client) return "";
+  const raw = fields?.acpLastResumeError;
   return typeof raw === "string" ? raw.trim() : "";
 }
 
@@ -130,10 +185,11 @@ export async function observeAcpSessionOptions(
   if (!sessionId || !clientId) return null;
   subscribeAcpSessionEvents();
   const key = sessionKey(sessionId, deviceId);
-  const cached = acpSessionOptionsByKey()[key];
+  const cached = acpSessionOptionsByKey()[clientKey(key, clientId)];
   if (!force && cached && cached.clientId === clientId) {
     return cached.options;
   }
+  const connection = backendConnection();
   const flightKey = `${key}\u0000${clientId}`;
   const existing = inFlightObserve.get(flightKey);
   if (existing && !force) return existing;
@@ -148,6 +204,7 @@ export async function observeAcpSessionOptions(
         },
         routeFor(deviceId),
       );
+      if (backendConnection() !== connection) return null;
       storeOptions(key, clientId, options);
       return options;
     } catch {
@@ -161,40 +218,58 @@ export async function observeAcpSessionOptions(
   return promise;
 }
 
-/**
- * Explicitly connects an ACP session on user request (`observeOnly: false`) to
- * retrieve live model and config options declared by the external agent.
- */
-export async function connectAcpSessionOptions(
+async function guardRecipientSettings(sessionId: string, deviceId: string, workspaceId: string | null, agent: string) {
+  const target = captureSessionDraft(sessionKey(sessionId, deviceId));
+  const draft = target.read().acpHandoff;
+  if (!draft) {
+    if (agent !== agentTypeOf(sessionId, deviceId)) throw new Error(tr("sessions.handoffStale"));
+    return;
+  }
+  const reason = handoffBlockReason(draft, sessionId, deviceId, workspaceId ?? undefined,
+    agentTypeOf(sessionId, deviceId), false);
+  if (reason || agent !== "acp:" + draft.toClientId) throw new Error(reason || tr("sessions.handoffStale"));
+  await requireHandoffHost(draft, target);
+  if (agent !== composerAgentType(sessionId, deviceId)) throw new Error(tr("sessions.handoffStale"));
+}
+
+/** Keep progress and failures with the agent and device that initiated the operation. */
+async function changeOptions(
+  sessionId: string | null, agent: string, workspaceId: string | null, deviceId: string,
+  execute: (request: { sessionId: string; clientId: string; workspaceId?: string }) => Promise<AcpSessionOptions>,
+): Promise<AcpSessionOptions | null> {
+  const clientId = acpClientIdOf(agent);
+  if (!sessionId || !clientId) return null;
+  const session = sessionKey(sessionId, deviceId);
+  const key = clientKey(session, clientId);
+  if (mutations()[key]?.loading) return null;
+  const connection = backendConnection();
+  mutations.update(current => setBounded(current, key, { loading: true }));
+  let error: string | undefined;
+  try {
+    await guardRecipientSettings(sessionId, deviceId, workspaceId, agent);
+    if (backendConnection() !== connection) return null;
+    const options = await execute({ sessionId, clientId, ...(workspaceId ? { workspaceId } : {}) });
+    if (backendConnection() !== connection) return null;
+    storeOptions(session, clientId, options);
+    return options;
+  } catch (cause) {
+    if (backendConnection() === connection) error = errorMessageOf(cause);
+    return null;
+  } finally {
+    mutations.update(current => setBounded(current, key, { loading: false, error }));
+  }
+}
+
+/** Only an explicit request may connect the agent to retrieve live options. */
+export function connectAcpSessionOptions(
   sessionId: string | null,
   agentType: string,
   workspaceId: string | null,
   deviceId = activeSessionDevice(),
 ): Promise<AcpSessionOptions | null> {
-  const clientId = acpClientIdOf(agentType);
-  if (!sessionId || !clientId) return null;
   subscribeAcpSessionEvents();
-  const key = sessionKey(sessionId, deviceId);
-  acpSessionLoadingKey.set(key);
-  acpSessionError.set("");
-  try {
-    const options = await getAcpSessionOptions(
-      {
-        sessionId,
-        clientId,
-        observeOnly: false,
-        ...(workspaceId ? { workspaceId } : {}),
-      },
-      routeFor(deviceId),
-    );
-    storeOptions(key, clientId, options);
-    return options;
-  } catch (error) {
-    acpSessionError.set(errorMessageOf(error));
-    return null;
-  } finally {
-    if (acpSessionLoadingKey() === key) acpSessionLoadingKey.set(null);
-  }
+  return changeOptions(sessionId, agentType, workspaceId, deviceId, request =>
+    getAcpSessionOptions({ ...request, observeOnly: false }, routeFor(deviceId)));
 }
 
 export async function selectAcpSessionModel(
@@ -204,29 +279,9 @@ export async function selectAcpSessionModel(
   workspaceId: string | null,
   deviceId = activeSessionDevice(),
 ): Promise<boolean> {
-  const clientId = acpClientIdOf(agentType);
-  if (!sessionId || !clientId || !modelId) return false;
-  const key = sessionKey(sessionId, deviceId);
-  acpSessionLoadingKey.set(key);
-  acpSessionError.set("");
-  try {
-    const options = await setAcpSessionModel(
-      {
-        sessionId,
-        clientId,
-        modelId,
-        ...(workspaceId ? { workspaceId } : {}),
-      },
-      routeFor(deviceId),
-    );
-    storeOptions(key, clientId, options);
-    return true;
-  } catch (error) {
-    acpSessionError.set(errorMessageOf(error));
-    return false;
-  } finally {
-    if (acpSessionLoadingKey() === key) acpSessionLoadingKey.set(null);
-  }
+  if (!modelId) return false;
+  return Boolean(await changeOptions(sessionId, agentType, workspaceId, deviceId, request =>
+    setAcpSessionModel({ ...request, modelId }, routeFor(deviceId))));
 }
 
 export async function updateAcpSessionConfig(
@@ -237,30 +292,9 @@ export async function updateAcpSessionConfig(
   workspaceId: string | null,
   deviceId = activeSessionDevice(),
 ): Promise<boolean> {
-  const clientId = acpClientIdOf(agentType);
-  if (!sessionId || !clientId || !configId) return false;
-  const key = sessionKey(sessionId, deviceId);
-  acpSessionLoadingKey.set(key);
-  acpSessionError.set("");
-  try {
-    const options = await setAcpSessionConfigOption(
-      {
-        sessionId,
-        clientId,
-        configId,
-        value,
-        ...(workspaceId ? { workspaceId } : {}),
-      },
-      routeFor(deviceId),
-    );
-    storeOptions(key, clientId, options);
-    return true;
-  } catch (error) {
-    acpSessionError.set(errorMessageOf(error));
-    return false;
-  } finally {
-    if (acpSessionLoadingKey() === key) acpSessionLoadingKey.set(null);
-  }
+  if (!configId) return false;
+  return Boolean(await changeOptions(sessionId, agentType, workspaceId, deviceId, request =>
+    setAcpSessionConfigOption({ ...request, configId, value }, routeFor(deviceId))));
 }
 
 /** Display label for the model capsule when a session runs on an external ACP agent. */
@@ -290,7 +324,7 @@ export function syncActiveAcpSessionOptions(): void {
   const deviceId = activeSessionDevice();
   const agent = agentTypeOf(sessionId, deviceId);
   if (!sessionId || !acpClientIdOf(agent)) return;
-  const row = sessions().find(item => item.sessionId === sessionId);
+  const row = sessionSummaryOnDevice(sessionId, deviceId);
   const workspaceId = row?.workspaceId || activeWorkspaceId();
   void observeAcpSessionOptions(sessionId, agent, workspaceId, deviceId);
 }

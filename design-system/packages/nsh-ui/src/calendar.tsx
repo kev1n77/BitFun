@@ -1,6 +1,6 @@
 import { computed, signal, Text, View, type JSX, type ViewProps } from "nsh";
 import { Cell, Plot } from "nsh/base/plot";
-import { focusPaint, ink, sizeToken, space, TextLabel, textRecipe, token, useAppearance, type Tone } from "./appearance";
+import { focusPaint, sizeToken, space, TextLabel, textRecipe, token, useAppearance } from "./appearance";
 import { ScrollArea } from "./content";
 
 export function CalendarGrid(props: Pick<ViewProps, "accessibilityLiveRegion" | "style"> & {
@@ -19,7 +19,7 @@ export function CalendarCell(props: Pick<ViewProps, "style" | "hoverStyle" | "ac
   "onPress" | "tooltip" | "hitSlop" | "testID"> & {
   label?: string; selected?: boolean; pressed?: boolean; children?: JSX.Element;
   date?: { value: string; placeholder: string };
-  agenda?: { time: string; title: string; description?: string; tone?: Tone; past?: boolean };
+  agenda?: { time: string; title: string; description?: string; past?: boolean };
 }) {
   const textSize = (key: "sm" | "md") => {
     const size = sizeToken(`type.label.${key}.fontSize`);
@@ -28,8 +28,7 @@ export function CalendarCell(props: Pick<ViewProps, "style" | "hoverStyle" | "ac
   const agendaFrame = (): ViewProps["style"] => ({
     flexDirection: "row", alignItems: "stretch", justifyContent: "flex-start",
     gap: space(3), paddingHorizontal: space(3), paddingVertical: space(2),
-    borderRadius: sizeToken("radius.sm"), borderLeftWidth: 3,
-    borderLeftColor: token(ink[props.agenda?.tone ?? "accent"]),
+    borderRadius: sizeToken("radius.sm"),
     backgroundColor: token("color.surface.subtle"), opacity: props.agenda?.past ? 0.65 : 1,
   });
   const dateFrame = (): ViewProps["style"] => ({
@@ -85,15 +84,28 @@ export function CalendarHeatmap<T extends CalendarHeatmapCell>(props: {
   const width = signal(0);
   const rowPitch = () => space(6) + space(1);
   const cellSize = () => space(4);
-  const compactHeight = () => space(12) * 2;
+  // Fit a compact calendar to its container. Both axes use the same band
+  // pitch, including the partial last band, so day cells stay square.
+  const compactPitch = () => (width() || space(12) * 8) / (weekCount() - compactPadding);
+  const compactHeight = () => compactPitch() * (calendarRows.length - compactPadding);
   const chartHeight = () => props.compact ? compactHeight() : (calendarRows.length - 1) * rowPitch() + cellSize();
   const headerHeight = () => props.months?.length ? space(6) : 0;
   const weekCount = () => Math.max(1, props.weekCount);
-  const weekPitch = () => width() ? Math.min(rowPitch(), Math.max(cellSize(), width() / weekCount())) : rowPitch();
+  const weekPitch = () => props.compact ? compactPitch() : width() ? Math.min(rowPitch(), Math.max(cellSize(), width() / weekCount())) : rowPitch();
   const cellWidth = () => Math.min(cellSize(), weekPitch() - sizeToken("border.width.default") * 2);
   const chartWidth = () => props.compact
-    ? Math.max(120, Math.round((weekCount() - compactPadding) * compactHeight() / (calendarRows.length - compactPadding)))
+    ? width() || space(12) * 8
     : (weekCount() - 1) * weekPitch() + cellWidth();
+  const monthLabels = computed(() => {
+    const labels = props.months ?? [];
+    const labelWidth = space(8);
+    const right = Math.max(0, chartWidth() - labelWidth);
+    const positioned = labels.map(month => ({ ...month, left: Math.min(month.week * weekPitch(), right) }));
+    return positioned.filter((month, index) => {
+      const next = positioned[index + 1];
+      return !next || next.left - month.left >= labelWidth;
+    });
+  });
   const columns = computed(() => Array.from({ length: weekCount() }, (_, index) => String(index)));
   const cells = computed(() => props.cells.map(cell => ({
     cell, week: String(cell.week), weekday: String(cell.weekday), level: String(cell.level),
@@ -108,8 +120,8 @@ export function CalendarHeatmap<T extends CalendarHeatmapCell>(props: {
       <View style={{ width: chartWidth() }}>
         <If when={headerHeight() > 0}>
           <View style={{ height: headerHeight(), position: "relative" }}>
-            <Each of={props.months ?? []} key={month => month.week}>{month =>
-              <Text style={{ ...calendarAxisStyle(), position: "absolute", left: month().week * weekPitch(), top: 0, numberOfLines: 1 }}>
+            <Each of={monthLabels()} key={month => month.week}>{month =>
+              <Text style={{ ...calendarAxisStyle(), position: "absolute", left: month().left, top: 0, numberOfLines: 1 }}>
                 {month().label}
               </Text>
             }</Each>

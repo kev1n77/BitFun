@@ -9,6 +9,7 @@ const aliases = {
   Standard: "standard",
   Ultimate: "ultimate",
   Creative: "creative",
+  bot: "agent",
   chat: "message-square",
   check: "check-line",
   close: "xmark",

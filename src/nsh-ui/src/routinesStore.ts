@@ -393,36 +393,31 @@ function calendarWindow(): { startMs: number; endMs: number } {
   };
 }
 
-let occurrenceTicket = 0;
+// Paging the calendar must not restart or invalidate an in-flight 24-hour preview.
+const occurrenceTickets = { month: 0, due: 0 };
+
+async function refreshOccurrences(period: "month" | "due"): Promise<void> {
+  const ticket = ++occurrenceTickets[period];
+  const target = period === "month" ? monthOccurrences : dueOccurrences;
+  const now = Date.now();
+  const window = period === "month" ? calendarWindow() : { startMs: now, endMs: now + 24 * 60 * 60 * 1000 };
+  try {
+    const response = await invokeCommand<HostPreviewResponse>("preview_cron_occurrences", {
+      fromMs: window.startMs,
+      toMs: window.endMs,
+      count: period === "month" ? 96 : 4,
+    });
+    if (ticket === occurrenceTickets[period]) target.set(occurrencesByJob(response));
+  } catch (error) {
+    if (ticket !== occurrenceTickets[period]) return;
+    console.warn(`Failed to preview routine runs: ${error instanceof Error ? error.message : String(error)}`);
+    target.set({});
+  }
+}
 
 /** Re-reads the host's run times for the calendar month and the next 24 hours. */
 export async function refreshRoutineOccurrences(): Promise<void> {
-  const ticket = ++occurrenceTicket;
-  const month = calendarWindow();
-  const now = Date.now();
-  const dayEnd = now + 24 * 60 * 60 * 1000;
-  try {
-    const [monthResponse, dueResponse] = await Promise.all([
-      invokeCommand<HostPreviewResponse>("preview_cron_occurrences", {
-        fromMs: month.startMs,
-        toMs: month.endMs,
-        count: 96,
-      }),
-      invokeCommand<HostPreviewResponse>("preview_cron_occurrences", {
-        fromMs: now,
-        toMs: dayEnd,
-        count: 4,
-      }),
-    ]);
-    if (ticket !== occurrenceTicket) return;
-    monthOccurrences.set(occurrencesByJob(monthResponse));
-    dueOccurrences.set(occurrencesByJob(dueResponse));
-  } catch (error) {
-    if (ticket !== occurrenceTicket) return;
-    console.warn(`Failed to preview routine runs: ${error instanceof Error ? error.message : String(error)}`);
-    monthOccurrences.set({});
-    dueOccurrences.set({});
-  }
+  await Promise.all([refreshOccurrences("month"), refreshOccurrences("due")]);
 }
 
 /** The schedule the draft describes, as the host's `CronSchedule`. Input conversion only. */
@@ -596,10 +591,7 @@ export const selectedDayOccurrences = computed<RoutineOccurrence[]>(() => {
 });
 
 export function stepCalendarMonth(delta: number): void {
-  const next = new Date(calendarYear(), calendarMonth() + delta, 1);
-  calendarYear.set(next.getFullYear());
-  calendarMonth.set(next.getMonth());
-  void refreshRoutineOccurrences();
+  selectCalendarDay(dateKeyOf(new Date(calendarYear(), calendarMonth() + delta, 1)));
 }
 
 export function jumpCalendarToday(): void {
@@ -611,7 +603,13 @@ export function jumpCalendarToday(): void {
 }
 
 export function selectCalendarDay(dayKey: string): void {
+  // The grid includes adjacent days, but the host only previews one calendar month.
+  const [year, month] = dayKey.split("-").map(Number);
   selectedCalendarDay.set(dayKey);
+  if (calendarYear() === year && calendarMonth() === month - 1) return;
+  calendarYear.set(year);
+  calendarMonth.set(month - 1);
+  void refreshOccurrences("month");
 }
 
 // --- Host actions & subscriptions ---
@@ -646,7 +644,8 @@ export async function loadRoutines(workspaceId?: string): Promise<void> {
   if (scope !== routinesScope) {
     routinesScope = scope;
     routines.set([]);
-    occurrenceTicket++;
+    occurrenceTickets.month++;
+    occurrenceTickets.due++;
     monthOccurrences.set({});
     dueOccurrences.set({});
     closeRoutineEditor();

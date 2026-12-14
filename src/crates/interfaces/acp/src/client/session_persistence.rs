@@ -11,6 +11,10 @@ use openbitfun_core::util::errors::{OpenBitFunError, OpenBitFunResult};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+mod bindings;
+use bindings::{activate, client_fields, saved_model};
+pub(super) use bindings::{active_client, client_binding, turn_belongs_to, turn_client};
+
 // Persistence reads these back to tell an externally projected Session from a
 // Runtime-owned one, so both sides share one definition. It reaches this crate
 // through the Session module it already reads metadata types from, because the
@@ -113,6 +117,20 @@ impl AcpSessionPersistence {
             .load_session_metadata(session_storage_path, openbitfun_session_id)
             .await?
         {
+            // Desktop and CLI call this before *every* admission. Only a
+            // validated handoff can switch an existing ACP binding.
+            if active_client(&existing).is_some_and(|owner| owner != client_id) {
+                if existing
+                    .workspace_id
+                    .as_deref()
+                    .is_some_and(|id| id != workspace_id)
+                {
+                    return Err(OpenBitFunError::validation(
+                        "This ACP conversation belongs to a different workspace.",
+                    ));
+                }
+                return Ok(());
+            }
             let mut changed = false;
             if existing.agent_type != agent_type {
                 existing.agent_type = agent_type;
@@ -330,9 +348,11 @@ impl AcpSessionPersistence {
                 .ok_or_else(|| {
                     OpenBitFunError::NotFound(format!("ACP turn record not found: {turn}"))
                 })?;
-            if previous.user_message.content != original_input {
+            if previous.user_message.content != original_input
+                || !turn_belongs_to(&record, &previous, client)
+            {
                 return Err(OpenBitFunError::validation(
-                    "ACP turn id was already used with different input",
+                    "ACP turn id was already used with different input or agent",
                 ));
             }
             if first_owned.is_some_and(|first| index as u64 >= first)
@@ -341,7 +361,47 @@ impl AcpSessionPersistence {
                 return Ok(None);
             }
         }
+        let handoff = user_metadata.as_ref().and_then(|v| v.get("acpHandoff"));
+        let owner = active_client(&record).ok_or_else(|| {
+            OpenBitFunError::validation("Cannot route an ACP turn without a saved agent")
+        })?;
+        if (owner != client || handoff.is_some())
+            && !handoff.is_some_and(|v| {
+                owner != client
+                    && v["fromClientId"].as_str() == Some(owner)
+                    && v["toClientId"].as_str() == Some(client)
+                    && v["turnIds"].is_array()
+            })
+        {
+            return Err(OpenBitFunError::validation(
+                "The active ACP agent has changed. Refresh this conversation before sending.",
+            ));
+        }
+        let expanded: String;
+        let input = match handoff {
+            Some(selection)
+                if !input.trim_start().starts_with('/')
+                    && !original_input.trim_start().starts_with('/') =>
+            {
+                expanded = super::handoff_context::build_prompt(
+                    &self.manager,
+                    path,
+                    &record,
+                    selection,
+                    input,
+                )
+                .await?;
+                expanded.as_str()
+            }
+            _ => input,
+        };
         let mut user_metadata = user_metadata;
+        if let Some(Value::Object(fields)) = &mut user_metadata {
+            // Only the host can attest which prompt and agent own this turn.
+            fields.remove(super::transcript::PROMPT_TEXT_KEY);
+            fields.remove("acpRuntimeOwnsHistory");
+            fields.remove("acpClientId");
+        }
         if input != original_input {
             let mut fields = match user_metadata.take() {
                 Some(Value::Object(fields)) => fields,
@@ -360,23 +420,38 @@ impl AcpSessionPersistence {
         );
         // A replay may append older turns. Accept the input durably now and
         // assign its final disk position after the agent restores the prefix.
-        let pending = Self::has_history_gap(&record);
-        if first_owned.is_none() || pending {
+        let gap = Self::has_history_gap(&record);
+        let switching = owner != client;
+        if first_owned.is_none() || gap || switching {
             self.update_binding(path, session, true, |metadata| {
+                if active_client(metadata) != Some(owner) {
+                    return Err(OpenBitFunError::validation(
+                        "The active ACP agent changed during turn admission.",
+                    ));
+                }
+                activate(metadata, client)?;
                 let fields = custom_fields(metadata);
                 fields.entry("acpRuntimeFromTurn").or_insert(json!(index));
-                if pending {
+                // Keep the receipt in the same write as the active agent.
+                // A crash before the turn file lands can then be recovered as
+                // an unsent prompt instead of an unexplained agent switch.
+                if gap || switching {
                     fields.insert(PENDING_TURN_KEY.into(), serde_json::to_value(&data)?);
+                }
+                if gap {
                     fields.insert("acpHistoryGap".into(), true.into());
                 }
                 Ok(())
             })
             .await?;
         }
-        if !pending {
+        if !gap {
             self.manager.save_dialog_turn(path, &data).await?;
+            if switching {
+                self.clear_pending_turn(path, session).await?;
+            }
         }
-        Ok(Some((data, pending)))
+        Ok(Some((data, gap)))
     }
 
     /// A crash after the turn write and before clearing the receipt reuses the same index.
@@ -405,6 +480,10 @@ impl AcpSessionPersistence {
             data.finish_reason = Some(UNSENT_FINISH_REASON.into());
         }
         self.commit_dialog_turn(path, data).await?;
+        self.clear_pending_turn(path, session).await
+    }
+
+    async fn clear_pending_turn(&self, path: &Path, session: &str) -> OpenBitFunResult<()> {
         self.update_binding(path, session, true, |metadata| {
             custom_fields(metadata).remove(PENDING_TURN_KEY);
             Ok(())
@@ -557,40 +636,31 @@ impl AcpSessionPersistence {
         &self,
         path: &Path,
         session: &str,
-        client_id: &str,
+        client: &str,
     ) -> OpenBitFunResult<super::AcpSessionOptions> {
         let metadata = self.manager.load_session_metadata(path, session).await?;
         let mut options = super::AcpSessionOptions::before_first_snapshot();
         if let Some(record) = metadata {
-            let custom = record.custom_metadata.as_ref();
-            let saved_provider = custom
-                .and_then(|v| v.get(CUSTOM_METADATA_PROVIDER_KEY))
-                .and_then(Value::as_str);
-            let saved_client_id = custom
-                .and_then(|v| v.get(CUSTOM_METADATA_CLIENT_ID_KEY))
-                .and_then(Value::as_str);
-            let same_client = saved_client_id
-                .map(|id| id.eq_ignore_ascii_case(client_id))
-                .unwrap_or(false);
-            let is_acp_record = saved_provider == Some(CUSTOM_METADATA_PROVIDER_VALUE)
-                && (saved_client_id.is_none() || same_client);
-            if is_acp_record {
-                if let Some(saved) = custom.and_then(|v| v.get("acpSessionOptions")) {
-                    options = serde_json::from_value(saved.clone())
-                        .map_err(|error| OpenBitFunError::Deserialization(error.to_string()))?;
-                }
-                let continuation_from_external = custom
-                    .and_then(|v| v.get("acpContinuationFromExternal"))
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false);
-                if options.current_model_id.is_none()
-                    && !continuation_from_external
-                    && record.turn_count > 0
-                    && !record.model_name.is_empty()
-                    && record.model_name != "primary"
-                {
-                    options.current_model_id = Some(record.model_name);
-                }
+            if record
+                .custom_metadata
+                .as_ref()
+                .and_then(|v| v.get(CUSTOM_METADATA_PROVIDER_KEY)?.as_str())
+                != Some(CUSTOM_METADATA_PROVIDER_VALUE)
+            {
+                return Ok(options);
+            }
+            let binding = client_binding(&record, client)?;
+            if let Some(saved) = binding.get("acpSessionOptions") {
+                options = serde_json::from_value(saved.clone())
+                    .map_err(|error| OpenBitFunError::Deserialization(error.to_string()))?;
+            }
+            if options.current_model_id.is_none()
+                && binding["acpContinuationFromExternal"] != true
+                && record.turn_count > 0
+            {
+                options.current_model_id = saved_model(&record, client, binding)
+                    .filter(|name| !name.is_empty() && *name != "primary")
+                    .map(str::to_owned);
             }
         }
         Ok(options)
@@ -600,15 +670,26 @@ impl AcpSessionPersistence {
         &self,
         path: &Path,
         session: &str,
+        client: &str,
         options: &super::AcpSessionOptions,
     ) -> OpenBitFunResult<()> {
-        let snapshot = serde_json::to_value(options)
+        let mut snapshot = serde_json::to_value(options)
             .map_err(|err| OpenBitFunError::service(err.to_string()))?;
+        // A cached snapshot must never advertise the capabilities of an earlier host.
+        if let Some(fields) = snapshot.as_object_mut() {
+            fields.remove("supportsAgentHandoff");
+            fields.remove("handoffExcerpts");
+            fields.remove("handoffRevision");
+        }
         self.update_binding(path, session, false, |metadata| {
-            if let Some(model_id) = &options.current_model_id {
-                metadata.model_name.clone_from(model_id);
+            if active_client(metadata) == Some(client) {
+                if let Some(model_id) = &options.current_model_id {
+                    metadata.model_name.clone_from(model_id);
+                }
+            } else if let Some(model_id) = &options.current_model_id {
+                client_fields(metadata, client)?.insert("modelName".into(), json!(model_id));
             }
-            custom_fields(metadata).insert("acpSessionOptions".into(), snapshot);
+            client_fields(metadata, client)?.insert("acpSessionOptions".into(), snapshot);
             Ok(())
         })
         .await
@@ -637,6 +718,7 @@ impl AcpSessionPersistence {
         &self,
         session_storage_path: &Path,
         openbitfun_session_id: &str,
+        client: &str,
         remote_session_id: &str,
     ) -> OpenBitFunResult<()> {
         self.update_binding(
@@ -644,7 +726,7 @@ impl AcpSessionPersistence {
             openbitfun_session_id,
             true,
             |metadata| {
-                let custom = custom_fields(metadata);
+                let custom = client_fields(metadata, client)?;
                 write_remote_binding(custom, remote_session_id, true);
                 metadata.touch();
                 Ok(())
@@ -657,6 +739,7 @@ impl AcpSessionPersistence {
         &self,
         session_storage_path: &Path,
         openbitfun_session_id: &str,
+        client: &str,
         remote_session_id: &str,
         resume_strategy: &str,
         last_resume_error: Option<String>,
@@ -667,11 +750,15 @@ impl AcpSessionPersistence {
             openbitfun_session_id,
             require_record,
             |metadata| {
-                let custom = custom_fields(metadata);
-                custom.insert(
-                    CUSTOM_METADATA_PROVIDER_KEY.into(),
-                    json!(CUSTOM_METADATA_PROVIDER_VALUE),
-                );
+                let active = active_client(metadata) == Some(client);
+                if active {
+                    custom_fields(metadata).insert(
+                        CUSTOM_METADATA_PROVIDER_KEY.into(),
+                        json!(CUSTOM_METADATA_PROVIDER_VALUE),
+                    );
+                    metadata.touch();
+                }
+                let custom = client_fields(metadata, client)?;
                 write_remote_binding(custom, remote_session_id, false);
                 custom.insert(
                     CUSTOM_METADATA_RESUME_STRATEGY_KEY.into(),
@@ -681,7 +768,6 @@ impl AcpSessionPersistence {
                     CUSTOM_METADATA_LAST_RESUME_ERROR_KEY.into(),
                     last_resume_error.map(Value::String).unwrap_or(Value::Null),
                 );
-                metadata.touch();
                 Ok(())
             },
         )

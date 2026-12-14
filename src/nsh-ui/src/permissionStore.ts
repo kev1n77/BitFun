@@ -7,7 +7,8 @@
 
 import { signal } from "nsh";
 import { fleetActive, invokeCommand, listenEvent } from "./bridge";
-import { activeSessionDevice, activeSessionId, deviceContext, reportError } from "./state";
+import { activeSessionDevice, activeSessionId, agentTypeOf, deviceContext, reportError, runningTurns, sessionKey } from "./state";
+import { isAcpAgentType } from "./shared/acpIdentity";
 import { runAfterInitialHydration } from "./startupScheduler";
 
 export interface PermissionRequestView {
@@ -16,6 +17,7 @@ export interface PermissionRequestView {
   resources: string[];
   sessionId: string;
   agentId: string;
+  acpTurnId?: string;
   /** The device whose runtime asked (`EventMeta.origin`; `""` without the fleet layer). */
   deviceId: string;
 }
@@ -32,12 +34,14 @@ let started = false;
 function toView(raw: Record<string, unknown> | undefined, deviceId: string): PermissionRequestView | null {
   const requestId = typeof raw?.requestId === "string" ? raw.requestId : undefined;
   if (!requestId) return null;
+  const metadata = raw?.displayMetadata as Record<string, unknown> | undefined;
   return {
     requestId,
     action: typeof raw?.action === "string" ? raw.action : "ask",
     resources: Array.isArray(raw?.resources) ? raw.resources.map(String) : [],
     sessionId: typeof raw?.sessionId === "string" ? raw.sessionId : "",
     agentId: typeof raw?.agentId === "string" ? raw.agentId : "",
+    ...(typeof metadata?.acpTurnId === "string" ? { acpTurnId: metadata.acpTurnId } : {}),
     deviceId,
   };
 }
@@ -141,13 +145,22 @@ export function resetPermissions(origin?: string): void {
 }
 
 /** Pending permission prompts for one session (or unscoped host prompts) on the open session's device. */
-export function permissionsForSession(sessionId: string | null): PermissionRequestView[] {
+export function permissionsForSession(sessionId: string | null, deviceId?: string): PermissionRequestView[] {
   const all = pendingPermissions();
   if (!sessionId) return all;
-  const device = sessionId === activeSessionId() ? activeSessionDevice() : null;
-  return all.filter(
-    item => (!item.sessionId || item.sessionId === sessionId) && (device === null || item.deviceId === device),
-  );
+  const device = deviceId ?? (sessionId === activeSessionId() ? activeSessionDevice() : null);
+  return all.filter(item => {
+    if (item.sessionId && item.sessionId !== sessionId) return false;
+    if (device !== null && item.deviceId !== device) return false;
+    if (!item.sessionId || !isAcpAgentType(item.agentId)) return true;
+    // On reconnect the mailbox can arrive before turn hydration. Keep it
+    // answerable unless the active turn positively identifies another owner.
+    const running = runningTurns()[sessionKey(sessionId, item.deviceId)];
+    if (!running) return true;
+    if (item.acpTurnId) return running === item.acpTurnId;
+    const owner = agentTypeOf(sessionId, item.deviceId);
+    return !isAcpAgentType(owner) || owner === item.agentId;
+  });
 }
 
 export async function answerPermission(

@@ -13,7 +13,7 @@
 // On a phone the same tree is the session list scene, with touch-sized rows.
 
 import { cleanup, computed, effect, platform, signal, Text, untracked, View, type JSX, type Point, type ViewRef } from "nsh";
-import { UiTheme } from "../../../../design-system/packages/nsh-ui/src/appearance";
+import { TextLabel, UiTheme, textRecipe } from "../../../../design-system/packages/nsh-ui/src/appearance";
 import { NavigationHeading, NavigationItem, NavigationLabel } from "../../../../design-system/packages/nsh-ui/src/navigation";
 import { backendConnection, fleetActive, invokeRawCommand, listenEvent } from "../bridge";
 import { assistantAvatarWritten } from "../assistantStore";
@@ -34,6 +34,8 @@ import {
   refreshSessionsSilently,
   revealedDevice,
   selectWorkspace,
+  sessionAgentTypes,
+  sessionKey,
   secondarySessionDevice,
   secondarySessionId,
   splitPaneOpen,
@@ -64,7 +66,7 @@ import { createContextMenuTrigger } from "./touchInteraction";
 import { Badge, Button, IconButton, TooltipBubble } from "./primitives";
 import { externalSessionSourceLabel } from "../externalSession";
 import { sessionMenuItems } from "./sessionActions";
-import { AssistantAvatar, assistantAvatarPreset } from "./studio";
+import { AssistantAvatar, assistantAvatarPreset, DEFAULT_ASSISTANT_AVATAR } from "./studio";
 import { defaultWorkspaceIcon, workspaceGlyphIcon, workspaceMenuItems } from "./workspaceActions";
 
 type TreeWorkspace = DeviceTreeNode["workspaces"][number];
@@ -159,12 +161,14 @@ const workspaceGlyphSizes: Partial<Record<IconName, number>> = {
 
 function WorkspaceRowIcon(props: { name: IconName; workspaceId: string; assistant?: boolean; avatar?: string | null }) {
   const preset = () => assistantAvatarPreset(props.avatar);
+  // Assistant identities take precedence over any old workspace glyph.
+  const name = () => props.assistant ? "agent" : props.name;
   return (
-    <If when={props.assistant} else={
+    <If when={props.assistant && preset() !== DEFAULT_ASSISTANT_AVATAR} else={
       <Icon
-        testID={`sidebar-workspace-icon-${props.workspaceId}-${props.name}`}
-        name={props.name}
-        size={workspaceGlyphSizes[props.name] ?? space.lg}
+        testID={`sidebar-workspace-icon-${props.workspaceId}-${name()}`}
+        name={name()}
+        size={workspaceGlyphSizes[name()] ?? space.lg}
         color={palette().chromeTextMuted}
       />
     }>
@@ -205,6 +209,7 @@ function TreeRow(props: {
         label={props.accessibilityLabel}
         testID={props.testID}
         height={compactLayout() ? layout.touchTarget : undefined}
+        surfaceHeight={compactLayout() ? layout.phoneFieldHeight : undefined}
         indent={props.indent}
         selected={props.active}
         expanded={props.expanded}
@@ -311,6 +316,8 @@ function isLiveActiveMark(mark: MarkState): boolean {
 function SessionRow(props: { node: DeviceTreeNode; workspaceId: string; row: TreeSession; indent: number; onNavigate?: () => void }) {
   const hovered = signal(false);
   const menuOpen = signal(false);
+  const agent = () => sessionAgentTypes()[sessionKey(props.row.sessionId, fleetActive() ? props.node.deviceId : "")]
+    ?? props.row.agentType;
   const active = () =>
     (activeSessionId() === props.row.sessionId && (!fleetActive() || activeSessionDevice() === props.node.deviceId)) ||
     (splitPaneOpen() &&
@@ -336,16 +343,20 @@ function SessionRow(props: { node: DeviceTreeNode; workspaceId: string; row: Tre
           else={
             <If when={props.row.ageMs ? formatCompactRelativeTime(props.row.ageMs) : ""}>
               {age => (
-                <Text
+                <TextLabel
+                  testID={`sidebar-session-age-${props.row.sessionId}`}
+                  tone="muted"
                   style={{
-                    ...textStyle("micro", { color: palette().chromeTextMuted, tabular: true }),
+                    ...textRecipe("type.meta"),
+                    fontVariant: ["tabular-nums"],
                     flexShrink: 0,
                     opacity: 0.72,
                     paddingLeft: space.xs,
+                    userSelect: "none",
                   }}
                 >
                   {age()}
-                </Text>
+                </TextLabel>
               )}
             </If>
           }
@@ -371,9 +382,9 @@ function SessionRow(props: { node: DeviceTreeNode; workspaceId: string; row: Tre
             accessibilityLabel={tr("session.importedSource", { source: externalSessionSourceLabel(props.row.importedSource || props.row.source || "") })}
           />
         </If>
-        <If when={!props.row.importedSource && !props.row.source && isAcpAgentType(props.row.agentType)}>
+        <If when={!props.row.importedSource && !props.row.source && isAcpAgentType(agent())}>
           <Badge
-            label={agentLabel(props.row.agentType!)}
+            label={agentLabel(agent()!)}
             size="xs"
             surface="chrome"
             accessibilityLabel={`acp-session-badge-${props.row.sessionId}`}

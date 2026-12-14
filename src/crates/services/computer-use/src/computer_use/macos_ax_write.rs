@@ -18,7 +18,7 @@ use super::macos_ax_dispatch::{
     set_input_attribute_value as AXUIElementSetAttributeValue,
 };
 use crate::computer_use::macos_ax_dump::AxRef;
-use core_foundation::base::{CFTypeRef, TCFType};
+use core_foundation::base::{CFRange, CFType, CFTypeRef, TCFType};
 use core_foundation::boolean::CFBoolean;
 use core_foundation::string::CFString;
 
@@ -27,6 +27,7 @@ type AXUIElementRef = *const std::ffi::c_void;
 #[link(name = "ApplicationServices", kind = "framework")]
 unsafe extern "C" {
     fn AXUIElementGetPid(element: AXUIElementRef, pid: *mut i32) -> i32;
+    fn AXValueCreate(kind: u32, value: *const std::ffi::c_void) -> CFTypeRef;
 }
 
 /// Result of an AX-first attempt.
@@ -96,6 +97,65 @@ pub(super) fn try_ax_set_value(target: AxRef, value: &str) -> AxWriteOutcome {
     } else {
         AxWriteOutcome::Unavailable(st)
     }
+}
+
+/// AppKit can drop Command-A when a background editor lacks a matching menu
+/// item. Select the focused native field directly and check what it accepted
+/// before a batch can insert text or submit the form.
+pub(super) fn select_all_in_focused_field(
+    pid: i32,
+) -> openbitfun_agent_tools::computer_use_host::error::OpenBitFunResult<bool> {
+    use super::macos_ax_dump::{focused_text_target, validate_bound_target, K_AX_VALUE_CF_RANGE};
+    use openbitfun_agent_tools::computer_use_host::error::OpenBitFunError;
+    let Some(field) = focused_text_target(pid)? else {
+        return Ok(false);
+    };
+    let target = field.reference();
+    validate_bound_target(pid, target)?;
+    if field.is_web_text_input()
+        || unsafe { super::macos_ax_dispatch::actual_pid(target.0) } != Ok(pid)
+    {
+        return Ok(false);
+    }
+    let Some((count, _)) = field.text_selection() else {
+        return Ok(false);
+    };
+    let attr = CFString::new("AXSelectedTextRange");
+    let mut settable = 0u8;
+    let status = unsafe {
+        AXUIElementIsAttributeSettable(target.0, attr.as_concrete_TypeRef(), &mut settable)
+    };
+    if matches!(status, -25205 | -25208 | -25212) || (status == 0 && settable == 0) {
+        return Ok(false);
+    }
+    if status != 0 || !can_write(target) || !field.is_focused() {
+        return Err(OpenBitFunError::tool("[AX_TEXT_PREFLIGHT_FAILED] Could not confirm the focused editor before Select All. Observe the window again."));
+    }
+    let range = CFRange::init(0, count);
+    let raw = unsafe { AXValueCreate(K_AX_VALUE_CF_RANGE, std::ptr::addr_of!(range).cast()) };
+    if raw.is_null() {
+        return Err(OpenBitFunError::tool(
+            "[AX_TEXT_PREFLIGHT_FAILED] Cannot allocate selection range",
+        ));
+    }
+    let selection = unsafe { CFType::wrap_under_create_rule(raw) };
+    let status = unsafe {
+        AXUIElementSetAttributeValue(
+            target.0,
+            attr.as_concrete_TypeRef(),
+            selection.as_CFTypeRef(),
+        )
+    };
+    note_dispatched_input(target);
+    if status != 0
+        || !field.is_focused()
+        || !field.text_selection().is_some_and(|(length, selected)| {
+            length == count && selected.location == 0 && selected.length == count
+        })
+    {
+        return Err(OpenBitFunError::tool("[INPUT_OUTCOME_UNKNOWN] The editor did not confirm Select All. Check the field before typing or submitting."));
+    }
+    Ok(true)
 }
 
 /// Replace the selection (or insert at the caret) in one native operation.

@@ -75,7 +75,7 @@ pub async fn ssh_list_saved_connections(
     state: State<'_, AppState>,
 ) -> Result<Vec<SavedConnection>, String> {
     let manager = state.get_ssh_manager_async().await?;
-    let connections = manager.get_saved_connections().await;
+    let connections = super::account_records_ssh::visible_profiles(&manager).await;
     log::info!(
         "ssh_list_saved_connections returning {} connections",
         connections.len()

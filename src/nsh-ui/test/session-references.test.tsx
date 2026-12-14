@@ -65,6 +65,82 @@ test("inline @ keyboard navigation keeps the selected result in view", async () 
   expect(backend.actions()).not.toContain("submit_user_message");
 });
 
+test("inline @ Tab and Shift+Tab cycle menu tabs, reveal off-screen tabs, and traverse empty tabs without leaving the composer", async () => {
+  const backend = createBackend();
+  const base = backend.handlers["openbitfun.invoke"];
+  backend.handlers["openbitfun.invoke"] = data => {
+    const args = data as { action?: string; request?: Record<string, unknown> };
+    if (args.action === "explorer_get_children") {
+      if (args.request?.path === "/repo/docs") {
+        return { ok: true, value: [{ name: "guide.md", path: "/repo/docs/guide.md", isDirectory: false }] };
+      }
+      return {
+        ok: true,
+        value: [
+          { name: "docs", path: "/repo/docs", isDirectory: true },
+          { name: "README.md", path: "/repo/README.md", isDirectory: false },
+        ],
+      };
+    }
+    if (args.action === "get_acp_clients") return { ok: true, value: [] };
+    if (args.action === "get_mode_skill_configs") return { ok: true, value: { skills: [] } };
+    if (args.action === "get_chat_mcp_catalog") return { ok: true, value: { modeRestricted: false, tools: [] } };
+    if (args.action === "search_referenceable_sessions") return { ok: true, value: [] };
+    return base(data);
+  };
+  const app = await open("../App.tsx", { ...desktop, host: { handlers: backend.handlers } });
+  await openSession(app, "NSH skeleton");
+  await app.type("composer", "Check @");
+  await app.waitFor("mention-option-docs");
+
+  const expectTabVisible = (id: string) => {
+    const selector = `id:mention-source-${id}`;
+    expect(app.accessibility(selector)?.selected).toBe(true);
+    const strip = app.layout("id:mention-tab-strip")!;
+    const tab = app.layout(selector)!;
+    expect(tab.x).toBeGreaterThanOrEqual(strip.x - 1);
+    expect(tab.x + tab.width).toBeLessThanOrEqual(strip.x + strip.width + 1);
+  };
+
+  expectTabVisible("all");
+  const expectedOrder = ["folders", "files", "workspaces", "devices", "models", "acp", "skills", "mcp", "sessions", "all"];
+  for (const id of expectedOrder) {
+    await app.keyboard.press("tab");
+    expectTabVisible(id);
+  }
+
+  // Shift+Tab cycles backward and wraps around to the last tab.
+  await app.keyboard.press("shift+tab");
+  expectTabVisible("sessions");
+  await app.keyboard.press("shift+tab");
+  expectTabVisible("mcp");
+
+  // Wrap back to All, drill into docs/ with ArrowRight, then Tab exits drill-in onto Folders.
+  await app.press("id:mention-source-all");
+  await app.waitFor("mention-option-docs");
+  await app.keyboard.press("right");
+  await app.waitFor("mention-option-guide.md");
+  expect(app.shows("id:mention-source-all")).toBe(false);
+  await app.keyboard.press("tab");
+  await app.waitFor("id:mention-source-folders");
+  expectTabVisible("folders");
+
+  // Advance to Files, keep typing directly in the focused composer, and attach via Enter.
+  await app.keyboard.press("tab");
+  expectTabVisible("files");
+  await app.waitFor("mention-option-README.md");
+  await app.keyboard.press("r");
+  await app.keyboard.press("e");
+  await app.keyboard.press("a");
+  await app.keyboard.press("d");
+  expect(composerValue(app)).toBe("Check @read");
+  await app.waitFor("mention-option-README.md");
+  await app.keyboard.press("enter");
+  await app.waitFor("file-attachment-README.md");
+  expect(composerValue(app)).toBe("Check ");
+  expect(backend.actions()).not.toContain("submit_user_message");
+});
+
 test("session references replace inline queries, queue with their locator and stay in their own pane", async () => {
   const { backend, lookups } = referenceBackend();
   const app = await open("../App.tsx", { ...desktop, host: { handlers: backend.handlers } });
@@ -1003,4 +1079,37 @@ test("a capable CLI fleet peer supports ACP and session reference mentions via c
   });
   await app.press("mention-option-Archive review");
   await app.waitFor("session-reference-Archive review");
+});
+
+test("the detached reference search stays in place as its results shrink and clear", async () => {
+  for (const viewport of [desktop, { width: 320, height: 630, platform: "ios" as const }]) {
+    const { backend } = promptReferenceBackend();
+    const base = backend.handlers["openbitfun.invoke"];
+    backend.handlers["openbitfun.invoke"] = data => {
+      const { action } = data as { action?: string };
+      if (action === "search_files" || action === "search_referenceable_sessions") return { ok: true, value: [] };
+      return base(data);
+    };
+    const app = await open("../App.tsx", { ...viewport, host: { handlers: backend.handlers } });
+    await openSession(app, "NSH skeleton");
+    await app.press("composer-plus");
+    await app.press("Reference");
+    await app.waitFor("id:mention-source-list");
+    const fieldY = () => app.layout("mention-query")!.y;
+    const initialY = fieldY();
+    await app.type("mention-query", "zzmissing");
+    await app.waitFor("No references match “zzmissing”");
+    expect(Math.abs(fieldY() - initialY)).toBeLessThanOrEqual(1);
+    await app.clear("mention-query");
+    await app.waitFor("id:mention-source-list");
+    expect(Math.abs(fieldY() - initialY)).toBeLessThanOrEqual(1);
+    await app.type("mention-query", "zzmissing");
+    await app.waitFor("No references match “zzmissing”");
+    await app.keyboard.press("escape");
+    await app.press("composer-plus");
+    await app.press("Reference");
+    await app.waitFor("id:mention-source-list");
+    expect(app.value("mention-query")).toBe("");
+    expect(app.shows("No references match “zzmissing”")).toBe(false);
+  }
 });

@@ -5,11 +5,29 @@
 // Spaces has the quiet "Apps | Cards | Market | Submissions" switch.
 
 import { expect, open, test } from "nsh/test";
+import { currentLocale, localizeHostError } from "../src/i18n";
 import { createBackend, fleetDeviceRow, fleetObpHost, type Backend } from "./support";
 import { SpaceFrameSession, SPACE_FRAME_SHIM, spaceDeliverScript, spaceDocumentBaseUrl } from "../src/spaceFrame";
 
 const DESKTOP = { width: 1440, height: 900, platform: "macos" as const };
 const PHONE = { width: 375, height: 812, platform: "macos" as const };
+
+test("a second host gives actionable MiniApp guidance without hiding other launch failures", () => {
+  const previous = currentLocale();
+  const busy = "unsupported_in_native_host: miniapp_inline (another OpenBitFun host owns MiniApps for this profile; quit it and restart)";
+  const other = "unsupported_in_native_host: miniapp_inline (no desktop shell is attached)";
+  try {
+    for (const locale of ["en-US", "zh-CN", "zh-TW"] as const) {
+      currentLocale.set(locale);
+      const reason = localizeHostError(busy);
+      expect(reason).toContain(locale === "en-US" ? "restart" : locale === "zh-CN" ? "重启" : "重新啟動");
+      expect(reason.includes("miniapp_inline")).toBe(false);
+      expect(localizeHostError(other)).toBe(other);
+    }
+  } finally {
+    currentLocale.set(previous);
+  }
+});
 
 const BOARD = {
   id: "space-board",

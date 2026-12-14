@@ -91,7 +91,7 @@
       "audit": {
         "engine": "theme",
         "baseline": "scripts/theme-color-governance-baseline.design-lab.json",
-        "excludePaths": ["native/.nsh", "public/nsh-lab"]
+        "excludePaths": ["native/.nsh"]
       }
     },
     {
@@ -103,7 +103,7 @@
       "audit": {
         "engine": "theme",
         "baseline": "scripts/theme-color-governance-baseline.miniapp-market.json",
-        "excludePaths": ["identity/.nsh", "public/assets/nsh-account", "public/identity.html"]
+        "excludePaths": ["identity/.nsh"]
       }
     },
     {

@@ -8,16 +8,19 @@ import {
 import { parseMermaidToExcalidraw } from '@excalidraw/mermaid-to-excalidraw';
 import { newId } from './id';
 import { boundsOf } from './boardCompose';
+import { fitTextWidths } from './textWidths';
 import { generateContent, transformElements, layoutIssues, diagrams, slides } from './sceneGenerators';
 
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const writable = new Set(
-  'type x y width height angle strokeColor backgroundColor fillStyle strokeWidth strokeStyle roughness opacity roundness locked link groupIds frameId containerId text fontSize fontFamily textAlign verticalAlign autoResize points startBinding endBinding startArrowhead endArrowhead elbowed name fileId scale'.split(
+  'type x y width height angle strokeColor backgroundColor fillStyle strokeWidth strokeStyle roughness opacity roundness locked link groupIds frameId containerId text fontSize fontFamily lineHeight textAlign verticalAlign autoResize points startBinding endBinding startArrowhead endArrowhead elbowed name fileId scale'.split(
     ' ',
   ),
 );
 const types = new Set('rectangle ellipse diamond text arrow line frame freedraw image'.split(' '));
-const textFields = new Set('text fontSize fontFamily strokeColor textAlign verticalAlign'.split(' '));
+const textFields = new Set('text fontSize fontFamily lineHeight strokeColor textAlign verticalAlign'.split(' '));
+// Geometry is measured from typography, never inferred from a model's box height.
+const lineHeightFor = (value) => Number.isFinite(value) && value >= 1 && value <= 2 ? value : 1.25;
 const list = (value) => {
   if (value == null) return [];
   const items = typeof value === 'string' ? JSON.parse(value) : value;
@@ -35,7 +38,7 @@ function cleanFields(source) {
     if (['id', 'tempId', 'label'].includes(key)) continue;
     if (!writable.has(key)) throw Error('Unsupported element property: ' + key);
     if (
-      ['x', 'y', 'width', 'height', 'angle', 'fontSize', 'strokeWidth', 'opacity', 'roughness'].includes(
+      ['x', 'y', 'width', 'height', 'angle', 'fontSize', 'lineHeight', 'strokeWidth', 'opacity', 'roughness'].includes(
         key,
       ) &&
       !Number.isFinite(value)
@@ -55,6 +58,9 @@ function cleanFields(source) {
   if (out.type && !types.has(out.type)) throw Error('Unsupported element type: ' + out.type);
   if (out.text !== undefined && (typeof out.text !== 'string' || out.text.length > 10000))
     throw Error('Text must be a string of at most 10000 characters');
+  if (out.fontSize !== undefined && out.fontSize <= 0) throw Error('fontSize must be positive');
+  if (out.lineHeight !== undefined && (out.lineHeight < 1 || out.lineHeight > 2))
+    throw Error('lineHeight must be between 1 and 2');
   return out;
 }
 function labelFor(map, el, patch) {
@@ -65,7 +71,11 @@ function labelFor(map, el, patch) {
   const old = [...map.values()].find((e) => e.type === 'text' && e.containerId === el.id);
   const text = patch.text ?? old?.originalText ?? '';
   if (typeof text !== 'string' || text.length > 10000) throw Error('Invalid label text');
-  const [measured] = convertToExcalidrawElements([{ ...old, ...patch, type: 'text', x: 0, y: 0, text }]);
+  cleanFields(patch);
+  const [measured] = convertToExcalidrawElements([{
+    fontFamily: 2, ...old, ...patch, lineHeight: lineHeightFor(patch.lineHeight ?? old?.lineHeight),
+    type: 'text', x: 0, y: 0, text,
+  }]);
   const label = {
     ...measured,
     ...patch,
@@ -82,9 +92,21 @@ function labelFor(map, el, patch) {
     el.width = Math.max(el.width, label.width + 12);
     el.height = Math.max(el.height, label.height + 12);
   }
-  const end = el.type === 'arrow' ? el.points.at(-1) : [el.width, el.height];
-  label.x = el.x + (end[0] - label.width) / 2;
-  label.y = el.y + (end[1] - label.height) / 2;
+  let center = [el.width / 2, el.height / 2];
+  if (el.type === 'arrow') {
+    const lengths = el.points.slice(1).map((p, i) => Math.hypot(p[0] - el.points[i][0], p[1] - el.points[i][1]));
+    let remaining = lengths.reduce((sum, length) => sum + length, 0) / 2;
+    for (const [i, length] of lengths.entries()) {
+      if (remaining <= length) {
+        const a = el.points[i], b = el.points[i + 1], ratio = length ? remaining / length : 0;
+        center = [a[0] + (b[0] - a[0]) * ratio, a[1] + (b[1] - a[1]) * ratio];
+        break;
+      }
+      remaining -= length;
+    }
+  }
+  label.x = el.x + center[0] - label.width / 2;
+  label.y = el.y + center[1] - label.height / 2;
   map.set(label.id, label);
   return label.id;
 }
@@ -114,6 +136,16 @@ function synchronize(map) {
 }
 function route(map, arrow) {
   const oldEnd = arrow.points?.at(-1) ?? [arrow.width, arrow.height];
+  const start = map.get(arrow.startBinding?.elementId), end = map.get(arrow.endBinding?.elementId);
+  let startSide = [1, 0.5], endSide = [0, 0.5];
+  if (start && end) {
+    const dx = end.x + end.width / 2 - start.x - start.width / 2;
+    const dy = end.y + end.height / 2 - start.y - start.height / 2;
+    const vertical = Math.abs(dy) / Math.max(1, (start.height + end.height) / 2)
+      > Math.abs(dx) / Math.max(1, (start.width + end.width) / 2);
+    startSide = vertical ? [0.5, dy >= 0 ? 1 : 0] : [dx >= 0 ? 1 : 0, 0.5];
+    endSide = vertical ? [0.5, dy >= 0 ? 0 : 1] : [dx >= 0 ? 0 : 1, 0.5];
+  }
   const point = (binding, fallback, defaultSide) => {
     if (!binding) return fallback;
     const target = required(map, binding.elementId);
@@ -127,31 +159,29 @@ function route(map, arrow) {
     )
       throw Error('fixedPoint must contain two coordinates from zero to one');
     binding.focus ??= 0;
-    binding.gap ??= 0;
+    binding.gap ??= 8;
     if (arrow.elbowed) binding.fixedPoint = side;
-    return [target.x + target.width * side[0], target.y + target.height * side[1]];
+    return [target.x + target.width * side[0] + (side[0] === 0 ? -binding.gap : side[0] === 1 ? binding.gap : 0),
+      target.y + target.height * side[1] + (side[1] === 0 ? -binding.gap : side[1] === 1 ? binding.gap : 0)];
   };
-  const a = point(arrow.startBinding, [arrow.x, arrow.y], [1, 0.5]);
-  const b = point(arrow.endBinding, [arrow.x + oldEnd[0], arrow.y + oldEnd[1]], [0, 0.5]);
+  const a = point(arrow.startBinding, [arrow.x, arrow.y], startSide);
+  const b = point(arrow.endBinding, [arrow.x + oldEnd[0], arrow.y + oldEnd[1]], endSide);
   const dx = b[0] - a[0],
     dy = b[1] - a[1];
+  let points = [[0, 0], [dx, dy]];
+  if (arrow.elbowed && dx && dy) {
+    const verticalStart = [0, 1].includes((arrow.startBinding?.fixedPoint ?? startSide)[1]);
+    const verticalEnd = [0, 1].includes((arrow.endBinding?.fixedPoint ?? endSide)[1]);
+    points = verticalStart && verticalEnd ? [[0, 0], [0, dy / 2], [dx, dy / 2], [dx, dy]]
+      : !verticalStart && !verticalEnd ? [[0, 0], [dx / 2, 0], [dx / 2, dy], [dx, dy]]
+      : verticalStart ? [[0, 0], [0, dy], [dx, dy]] : [[0, 0], [dx, 0], [dx, dy]];
+  }
   Object.assign(arrow, {
     x: a[0],
     y: a[1],
     width: Math.abs(dx),
     height: Math.abs(dy),
-    points:
-      arrow.elbowed && dx && dy
-        ? [
-            [0, 0],
-            [dx / 2, 0],
-            [dx / 2, dy],
-            [dx, dy],
-          ]
-        : [
-            [0, 0],
-            [dx, dy],
-          ],
+    points,
   });
 }
 export function edit(map, a) {
@@ -189,12 +219,13 @@ export function edit(map, a) {
     )
       throw Error('Incompatible type change');
     Object.assign(el, fields);
-    if (fields.text !== undefined && el.type === 'text') {
-      el.originalText = fields.text;
+    if (el.type === 'text' && ['text', 'fontSize', 'fontFamily', 'lineHeight', 'width', 'height', 'autoResize'].some(k => k in fields)) {
+      if (fields.text !== undefined) el.originalText = fields.text;
+      el.lineHeight = lineHeightFor(fields.lineHeight ?? el.lineHeight);
       const [measured] = restoreElements([el], null, {
-        refreshDimensions: true,
+        repairBindings: true, refreshDimensions: true,
       });
-      if (measured) Object.assign(el, { width: measured.width, height: measured.height });
+      if (measured) Object.assign(el, { text: measured.text, width: measured.width, height: measured.height });
     }
     if (patch.label !== undefined) labels.push([el, patch.label]);
     if (['x', 'y', 'height', 'width', 'angle'].some((k) => k in patch)) moved.add(el.id);
@@ -219,21 +250,34 @@ export function edit(map, a) {
           id,
           width: fields.width ?? 120,
           height: fields.height ?? 80,
+          roughness: fields.roughness ?? 0,
+          ...(fields.type === 'text' ? {
+            fontSize: fields.fontSize ?? 20, fontFamily: fields.fontFamily ?? 2,
+            lineHeight: fields.lineHeight ?? 1.25,
+          } : {}),
           ...(['arrow', 'line'].includes(fields.type)
             ? {
                 points: fields.points ?? [
                   [0, 0],
                   [120, 0],
                 ],
+                ...(fields.type === 'arrow' ? {
+                  elbowed: fields.elbowed ?? (!fields.points && !!fields.startBinding && !!fields.endBinding),
+                } : {}),
               }
             : {}),
         },
       ],
       null,
-      { refreshDimensions: fields.type === 'text' },
+      { repairBindings: fields.type === 'text', refreshDimensions: fields.type === 'text' },
     );
     if (!base) throw Error('Invalid ' + fields.type + ' skeleton');
+    // Text measurement repairs a temporary one-element scene; references are
+    // resolved against the complete draft below. Elbows also require fixedPoint
+    // only after routing, so preserve the supplied bindings until that step.
     const el = { ...base, id };
+    for (const key of ['frameId', 'containerId', 'startBinding', 'endBinding'])
+      if (fields[key] !== undefined) el[key] = fields[key];
     map.set(id, el);
     if (obj.label !== undefined) labels.push([el, obj.label]);
     if (el.type === 'arrow' && (obj.startBinding || obj.endBinding)) routeIds.add(id);
@@ -383,17 +427,29 @@ export async function executeSceneTool({ name, input: a, scene, sceneId }) {
       data = await generateContent(name, a, map, files, edit, parseMermaidToExcalidraw);
   }
   if (/^(list_|get_|search_|check_)/.test(name)) return { data: { sceneId, ...data } };
-  const elements = active();
+  const changedText = [];
   // Newly generated elements start at version one. Existing changes invalidate Excalidraw's element caches.
-  for (const el of elements) {
+  for (const el of map.values()) {
     const old = baseRevisions.get(el.id);
-    if (old && JSON.stringify(el) !== old) {
+    if (old && JSON.stringify(el) === old) continue;
+    if (el.type === 'text') changedText.push(el);
+    if (old) {
       el.version = (el.version ?? 0) + 1;
       el.versionNonce = crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
       el.updated = Date.now();
     }
   }
-  data = { sceneId, ...data, sceneVersion: Math.max(version + 1, getSceneVersion(elements)) };
+  // The offline renderer has no mounted editor to load the scene fonts.
+  for (const el of await fitTextWidths(changedText)) map.set(el.id, el);
+  for (const item of data.added ?? []) {
+    if (item.type !== 'text') continue;
+    const { x, y, width } = map.get(item.id);
+    Object.assign(item, { x, y, width });
+  }
+  const elements = active();
+  const issues = layoutIssues(elements);
+  data = { sceneId, ...data, sceneVersion: Math.max(version + 1, getSceneVersion(elements)),
+    layoutStatus: issues.length ? 'needs_revision' : 'clear', layoutIssues: issues };
   const result = { data, scene: { ...scene, elements, files, openbitfunDraftVersion: data.sceneVersion } };
   delete result.scene.baseRevisions;
   if (a.screenshot) {

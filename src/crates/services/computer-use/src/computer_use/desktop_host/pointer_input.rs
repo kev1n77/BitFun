@@ -10,8 +10,12 @@
 
 #[cfg(target_os = "macos")]
 use super::macos;
-use super::{NativeComputerUseHost, PointerMap};
-use enigo::{Axis, Button, Coordinate, Direction, Enigo, Key, Keyboard, Mouse, Settings};
+#[cfg(target_os = "windows")]
+use super::windows_input;
+use super::{InputReadiness, NativeComputerUseHost, PointerMap};
+#[cfg(not(target_os = "windows"))]
+use enigo::Coordinate;
+use enigo::{Axis, Button, Direction, Enigo, Key, Keyboard, Mouse, Settings};
 use log::debug;
 use openbitfun_agent_tools::computer_use_host::error::{OpenBitFunError, OpenBitFunResult};
 #[cfg(target_os = "windows")]
@@ -20,6 +24,29 @@ use openbitfun_agent_tools::computer_use_host::AppSelector;
 use openbitfun_agent_tools::computer_use_host::ClickTarget;
 use openbitfun_agent_tools::computer_use_host::{ComputerUseHost, ComputerUseLastMutationKind};
 use std::time::Duration;
+
+/// Always release the keys that were pressed, including on cancellation or
+/// focus loss while the OS registers modifiers. Keep the first failure.
+fn send_chord(
+    modifiers: &[Key],
+    main: Key,
+    before_main: impl FnOnce() -> OpenBitFunResult<()>,
+    mut send: impl FnMut(Key, Direction) -> OpenBitFunResult<()>,
+) -> OpenBitFunResult<()> {
+    let mut pressed = 0;
+    let mut result = (|| {
+        for &key in modifiers {
+            send(key, Direction::Press)?;
+            pressed += 1;
+        }
+        before_main()?;
+        send(main, Direction::Click)
+    })();
+    for &key in modifiers[..pressed].iter().rev() {
+        result = result.and(send(key, Direction::Release));
+    }
+    result
+}
 
 impl NativeComputerUseHost {
     pub(super) fn ensure_input_automation_allowed() -> OpenBitFunResult<()> {
@@ -102,6 +129,7 @@ impl NativeComputerUseHost {
     }
 
     /// Ease 0..1 for pointer paths (smooth acceleration/deceleration).
+    #[cfg(not(target_os = "windows"))]
     fn smoothstep01(t: f64) -> f64 {
         let t = t.clamp(0.0, 1.0);
         t * t * (3.0 - 2.0 * t)
@@ -140,8 +168,8 @@ impl NativeComputerUseHost {
         Ok(())
     }
 
-    /// Windows/Linux: same smooth path using enigo absolute moves (single `Enigo` session).
-    #[cfg(not(target_os = "macos"))]
+    /// Smooth path for the legacy Linux provider.
+    #[cfg(target_os = "linux")]
     fn smooth_mouse_move_enigo_abs(x1: f64, y1: f64) -> OpenBitFunResult<()> {
         const MIN_DIST: f64 = 2.5;
         const MIN_STEPS: usize = 8;
@@ -202,7 +230,7 @@ impl NativeComputerUseHost {
             "control" | "ctrl" => Key::Control,
             "shift" => Key::Shift,
             "alt" | "option" => Key::Alt,
-            "return" | "enter" => Key::Return,
+            "return" | "enter" | "kp_enter" | "\n" | "\r" => Key::Return,
             "tab" => Key::Tab,
             "escape" | "esc" => Key::Escape,
             "space" => Key::Space,
@@ -239,16 +267,54 @@ impl NativeComputerUseHost {
         })
     }
 
-    fn chord_includes_return_or_enter(keys: &[String]) -> bool {
-        keys.iter()
-            .any(|s| matches!(s.to_lowercase().as_str(), "return" | "enter" | "kp_enter"))
+    fn is_enter_key(key: &str) -> bool {
+        matches!(
+            key.to_ascii_lowercase().as_str(),
+            "return" | "enter" | "kp_enter" | "\n" | "\r"
+        )
+    }
+
+    fn guard_enter(&self) -> OpenBitFunResult<()> {
+        let scope = crate::computer_use::control_session::observation_scope()
+            .map_err(OpenBitFunError::tool)?;
+        let readiness = self.state_for_scope(&scope)?.take_enter_readiness();
+        match readiness {
+            InputReadiness::NeedsObservation => Err(OpenBitFunError::tool(
+                "[STALE_CAPTURE] Enter was not sent. Observe the authorized window with screenshot or describe_screen (text-only). Verify focus and whether the previous action already submitted. Do not repeat the click.",
+            )),
+            InputReadiness::Ready => Ok(()),
+            InputReadiness::AfterPrimaryClick => {
+                // Recheck live geometry without taking another screenshot. The
+                // provider still validates foreground ownership at dispatch.
+                self.observed_pointer_map(None, None, false)?;
+                crate::computer_use::control_session::validate_observation_scope(&scope)
+                    .map_err(OpenBitFunError::tool)
+            }
+        }
+    }
+
+    pub(super) fn record_native_click(&self, button: &str) {
+        if let Ok(mut state) = self.state.lock() {
+            state.transition_after_click(button.eq_ignore_ascii_case("left"));
+        }
     }
 }
 
 impl NativeComputerUseHost {
+    #[cfg(target_os = "windows")]
+    fn expected_pointer(&self) -> OpenBitFunResult<Option<windows_input::Destination>> {
+        let scope = crate::computer_use::control_session::observation_scope()
+            .map_err(OpenBitFunError::tool)?;
+        Ok(self.state_for_scope(&scope)?.moved_to)
+    }
+
     /// Perform a physical click at the current pointer without running [`ComputerUseHost::computer_use_guard_click_allowed`].
     /// Used after `mouse_move_global_f64` when coordinates came from AX or OCR (not from vision model image coords).
     async fn mouse_click_at_current_pointer(&self, button: &str) -> OpenBitFunResult<()> {
+        // A global press can move focus away from a field clicked earlier.
+        // This includes click_target and other authoritative click routes.
+        #[cfg(target_os = "macos")]
+        crate::computer_use::macos_input_focus::forget_web_text_focus();
         #[cfg(target_os = "linux")]
         if let Some(session) =
             crate::computer_use::linux_control::session().map_err(OpenBitFunError::tool)?
@@ -263,15 +329,22 @@ impl NativeComputerUseHost {
                 .button(code, false)
                 .await
                 .map_err(OpenBitFunError::tool)?;
-            ComputerUseHost::computer_use_after_click(self);
+            self.record_native_click(button);
             return Ok(());
         }
-        let button = button.to_string();
+        #[cfg(target_os = "windows")]
+        let expected = self.expected_pointer()?;
+        let name = button.to_string();
         crate::computer_use::control_session::spawn_blocking(move || {
             Self::run_enigo_job(|e| {
-                let b = Self::map_button(&button)?;
+                let b = Self::map_button(&name)?;
+                #[cfg(target_os = "windows")]
+                let (x, y) = windows_input::at_cursor(expected)?.point;
                 e.button(b, Direction::Click)
-                    .map_err(|err| OpenBitFunError::tool(format!("click: {}", err)))
+                    .map_err(|err| OpenBitFunError::tool(format!("click: {}", err)))?;
+                #[cfg(target_os = "windows")]
+                crate::computer_use::control_session::record_pointer(x.into(), y.into(), true);
+                Ok(())
             })
         })
         .await
@@ -287,7 +360,7 @@ impl NativeComputerUseHost {
             }
         }
 
-        ComputerUseHost::computer_use_after_click(self);
+        self.record_native_click(button);
         Ok(())
     }
 
@@ -433,11 +506,35 @@ impl NativeComputerUseHost {
     pub(super) async fn windows_target(&self, app: &AppSelector) -> OpenBitFunResult<(i32, isize)> {
         app.validate_window_target()
             .map_err(OpenBitFunError::tool)?;
-        let pid = super::resolve_pid(self, app).await?;
+        let control = crate::computer_use::control_session::snapshot();
+        // An implicit first target means the exact foreground HWND, including
+        // a dialog or utility, not a higher-ranked sibling of its process.
+        let first_foreground = if app.is_empty()
+            && control.target.is_none()
+            && control.sharing.is_none()
+        {
+            use windows::Win32::UI::WindowsAndMessaging::{
+                GetForegroundWindow, GetWindowThreadProcessId,
+            };
+            let hwnd = unsafe { GetForegroundWindow() };
+            let mut pid = 0;
+            if hwnd.is_invalid()
+                || unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) } == 0
+                || pid == 0
+            {
+                return Err(OpenBitFunError::tool("[TARGET_WINDOW_UNAVAILABLE] No foreground window. Select an exact pid and window_id from list_windows."));
+            }
+            Some((pid as i32, hwnd.0 as isize))
+        } else {
+            None
+        };
+        let pid = match first_foreground {
+            Some((pid, _)) => pid,
+            None => super::resolve_pid(self, app).await?,
+        };
         // A sharing indicator or newly opened utility window must not replace
         // the window already owned by the control session.
         let prefix = format!("pid:{pid}/window:");
-        let control = crate::computer_use::control_session::snapshot();
         let bound = control
             .target
             .as_deref()
@@ -459,7 +556,10 @@ impl NativeComputerUseHost {
                 "[SHARED_TARGET_ONLY] Window was not shared by the user",
             ));
         }
-        if let Some(window) = requested.or(bound) {
+        if let Some(window) = requested
+            .or(bound)
+            .or(first_foreground.map(|(_, hwnd)| hwnd))
+        {
             use windows::Win32::Foundation::HWND;
             use windows::Win32::UI::WindowsAndMessaging::{GetWindowThreadProcessId, IsWindow};
             let hwnd = HWND(window as *mut std::ffi::c_void);
@@ -507,18 +607,14 @@ impl NativeComputerUseHost {
 
     /// Resolve a [`ClickTarget`] into a **global screen** `(x, y)` on Windows.
     ///
-    /// Mirrors the macOS coordinate-resolution arm of `app_click`, but every
-    /// branch targets the foreground window (Windows snapshots are always of the
-    /// foreground window). Image-pixel targets are mapped through the stored
-    /// pointer map; `NodeIdx` reads the node's `frame_global` center from a
-    /// fresh snapshot; `OcrText` runs OCR and takes the highest-confidence match.
+    /// Always use the same exact target for image, node and OCR coordinates.
     #[cfg(target_os = "windows")]
     pub(super) async fn resolve_click_target_windows(
         &self,
         target: &ClickTarget,
-        app: &AppSelector,
+        pid: i32,
+        hwnd_raw: isize,
     ) -> OpenBitFunResult<(f64, f64)> {
-        let (pid, hwnd_raw) = self.windows_target(app).await?;
         match target {
             ClickTarget::ScreenXy { x, y } => Ok((*x, *y)),
             ClickTarget::ImageXy {
@@ -568,10 +664,9 @@ impl NativeComputerUseHost {
                 self.map_app_image_coords_to_pointer_f64(pid, ix, iy, shot.screenshot_id.as_deref())
             }
             ClickTarget::NodeIdx { idx } => {
-                let (_, hwnd) = self.windows_target(app).await?;
                 let idx = *idx;
                 crate::computer_use::control_session::spawn_blocking(move || {
-                    crate::computer_use::windows_ax_ui::cached_node_center(hwnd, idx)
+                    crate::computer_use::windows_ax_ui::cached_node_center(hwnd_raw, idx)
                 })
                 .await
                 .map_err(|e| OpenBitFunError::tool(e.to_string()))?
@@ -637,12 +732,24 @@ impl NativeComputerUseHost {
             "computer_use: mouse_move_global_f64 smooth target ({:.2}, {:.2})",
             gx, gy
         );
+        #[cfg(target_os = "windows")]
+        {
+            let scope = crate::computer_use::control_session::observation_scope()
+                .map_err(OpenBitFunError::tool)?;
+            let actual = crate::computer_use::control_session::spawn_blocking(move || {
+                windows_input::move_to(gx, gy)
+            })
+            .await
+            .map_err(|e| OpenBitFunError::tool(e.to_string()))??;
+            self.state_for_scope(&scope)?.moved_to = Some(actual);
+        }
+        #[cfg(not(target_os = "windows"))]
         crate::computer_use::control_session::spawn_blocking(move || {
             #[cfg(target_os = "macos")]
             {
                 Self::run_enigo_job(|_| Self::smooth_mouse_move_cg_global(gx, gy))
             }
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(target_os = "linux")]
             {
                 Self::smooth_mouse_move_enigo_abs(gx, gy)
             }
@@ -701,7 +808,17 @@ impl NativeComputerUseHost {
             Ok(())
         }
 
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "windows")]
+        {
+            Self::ensure_foreground_target()?;
+            let (px, py) = self
+                .observed_pointer_map(None, None, false)?
+                .image_delta_to_global(dx, dy)?;
+            let (cx, cy) = windows_input::cursor()?;
+            self.mouse_move_global_f64_impl(f64::from(cx) + px, f64::from(cy) + py)
+                .await
+        }
+        #[cfg(target_os = "linux")]
         {
             crate::computer_use::control_session::spawn_blocking(move || {
                 Self::run_enigo_job(|e| {
@@ -718,9 +835,6 @@ impl NativeComputerUseHost {
     }
 
     pub(super) async fn mouse_click_impl(&self, button: &str) -> OpenBitFunResult<()> {
-        // A global press can move focus away from a field clicked earlier.
-        #[cfg(target_os = "macos")]
-        crate::computer_use::macos_input_focus::forget_web_text_focus();
         debug!("computer_use: mouse_click button={}", button);
         ComputerUseHost::computer_use_guard_click_allowed(self)?;
         self.mouse_click_at_current_pointer(button).await
@@ -752,10 +866,14 @@ impl NativeComputerUseHost {
             return Ok(());
         }
         debug!("computer_use: mouse_down button={}", button);
+        #[cfg(target_os = "windows")]
+        let expected = self.expected_pointer()?;
         let button = button.to_string();
         crate::computer_use::control_session::spawn_blocking(move || {
             Self::run_enigo_job(|e| {
                 let b = Self::map_button(&button)?;
+                #[cfg(target_os = "windows")]
+                windows_input::at_cursor(expected)?;
                 e.button(b, Direction::Press)
                     .map_err(|err| OpenBitFunError::tool(format!("mouse_down: {}", err)))
             })
@@ -798,8 +916,8 @@ impl NativeComputerUseHost {
     /// Press-drag-release gesture. The desktop host performs a **background**
     /// (non-disruptive) drag where supported: macOS posts `bg_drag` to the
     /// frontmost app's pid, Windows posts `post_drag_screen` to the foreground
-    /// window. When the background path is unavailable it falls back to the
-    /// foreground composite gesture (visible cursor movement).
+    /// window. Never switch from a directed Windows drag to global input if
+    /// the observed target becomes unavailable.
     pub(super) async fn drag_impl(
         &self,
         from: (f64, f64),
@@ -895,42 +1013,51 @@ impl NativeComputerUseHost {
 
         #[cfg(target_os = "windows")]
         {
-            let hwnd_raw = crate::computer_use::windows_ax_ui::foreground_window_handle();
-            if hwnd_raw != 0 {
-                let bstr = button.to_string();
-                let (fx, fy) = (from.0.round() as i32, from.1.round() as i32);
-                let (tx, ty) = (to.0.round() as i32, to.1.round() as i32);
-                crate::computer_use::control_session::spawn_blocking(move || {
-                    let hwnd = windows::Win32::Foundation::HWND(hwnd_raw as *mut std::ffi::c_void);
-                    crate::computer_use::windows_bg_input::post_drag_screen(
-                        hwnd,
-                        fx,
-                        fy,
-                        tx,
-                        ty,
-                        duration_ms,
-                        DRAG_STEPS,
-                        &bstr,
-                    )
-                })
-                .await
-                .map_err(|e| OpenBitFunError::tool(e.to_string()))??;
-                return Ok(());
-            }
+            let (_, hwnd_raw) = self.windows_target(&AppSelector::default()).await?;
+            let button = button.to_owned();
+            let (fx, fy) = windows_input::physical_point(from.0, from.1)?;
+            let (tx, ty) = windows_input::physical_point(to.0, to.1)?;
+            crate::computer_use::control_session::spawn_blocking(move || {
+                Self::ensure_foreground_target()?;
+                let hwnd = windows::Win32::Foundation::HWND(hwnd_raw as *mut _);
+                crate::computer_use::windows_bg_input::post_drag_screen(
+                    hwnd,
+                    fx,
+                    fy,
+                    tx,
+                    ty,
+                    duration_ms,
+                    DRAG_STEPS,
+                    &button,
+                )
+            })
+            .await
+            .map_err(|e| OpenBitFunError::tool(e.to_string()))??;
+            crate::computer_use::control_session::record_pointer(
+                f64::from(tx),
+                f64::from(ty),
+                false,
+            );
+            ComputerUseHost::computer_use_after_pointer_mutation(self);
+            ComputerUseHost::computer_use_after_committed_ui_action(self);
+            Ok(())
         }
 
-        // Foreground fallback: visible composite gesture (default behavior).
-        self.mouse_move_global_f64(from.0, from.1).await?;
-        self.mouse_down(button).await?;
-        let half = (duration_ms / 2).min(2_000);
-        if half > 0 {
-            self.wait_ms(half).await?;
+        #[cfg(not(target_os = "windows"))]
+        {
+            // Foreground fallback: visible composite gesture.
+            self.mouse_move_global_f64(from.0, from.1).await?;
+            self.mouse_down(button).await?;
+            let half = (duration_ms / 2).min(2_000);
+            if half > 0 {
+                self.wait_ms(half).await?;
+            }
+            self.mouse_move_global_f64(to.0, to.1).await?;
+            if half > 0 {
+                self.wait_ms(half).await?;
+            }
+            self.mouse_up(button).await
         }
-        self.mouse_move_global_f64(to.0, to.1).await?;
-        if half > 0 {
-            self.wait_ms(half).await?;
-        }
-        self.mouse_up(button).await
     }
 
     pub(super) async fn scroll_impl(&self, delta_x: i32, delta_y: i32) -> OpenBitFunResult<()> {
@@ -953,14 +1080,23 @@ impl NativeComputerUseHost {
             );
             return Ok(());
         }
+        #[cfg(target_os = "windows")]
+        let expected = {
+            windows_input::validate_scroll(delta_x, delta_y)?;
+            self.expected_pointer()?
+        };
         crate::computer_use::control_session::spawn_blocking(move || {
             Self::run_enigo_job(|e| {
                 if delta_x != 0 {
+                    #[cfg(target_os = "windows")]
+                    windows_input::at_cursor(expected)?;
                     e.scroll(delta_x, Axis::Horizontal).map_err(|err| {
                         OpenBitFunError::tool(format!("scroll horizontal: {}", err))
                     })?;
                 }
                 if delta_y != 0 {
+                    #[cfg(target_os = "windows")]
+                    windows_input::at_cursor(expected)?;
                     e.scroll(delta_y, Axis::Vertical).map_err(|err| {
                         OpenBitFunError::tool(format!("scroll vertical: {}", err))
                     })?;
@@ -977,22 +1113,19 @@ impl NativeComputerUseHost {
     }
 
     pub(super) async fn key_chord_impl(&self, keys: Vec<String>) -> OpenBitFunResult<()> {
-        if keys.is_empty() {
+        let Some((main, modifiers)) = keys.split_last() else {
             return Ok(());
+        };
+        if modifiers.iter().any(|key| Self::is_enter_key(key)) {
+            return Err(OpenBitFunError::tool(
+                "[INVALID_PARAMS] Return/Enter must be the final key of a single chord.",
+            ));
         }
         debug!("computer_use: key_chord keys={:?}", keys);
-        if Self::chord_includes_return_or_enter(&keys) {
-            // Phase 1 fix: Enter/Return commits whatever has focus (form
-            // submit, send-button, default action), so it is just as
-            // dangerous as a `click` and must clear the **same** guard chain
-            // as `click`. The previous `guard_verified_ui` only blocked
-            // `click_needs_fresh_screenshot`, so a user could fire Enter
-            // after a coarse full-display screenshot without ever taking
-            // the required fine screenshot. Routing through
-            // `computer_use_guard_click_allowed` makes the two paths
-            // consistent and prevents the model from "smuggling" a click
-            // through an Enter key.
-            Self::computer_use_guard_click_allowed(self)?;
+        if Self::is_enter_key(main) {
+            self.guard_enter()?;
+        } else if let Ok(mut state) = self.state.lock() {
+            state.forget_click_focus();
         }
         #[cfg(target_os = "linux")]
         if let Some(session) =
@@ -1010,57 +1143,41 @@ impl NativeComputerUseHost {
             );
             return Ok(());
         }
-        let keys_for_job = keys;
+        let mapped = keys
+            .iter()
+            .map(|key| Self::map_key(key))
+            .collect::<OpenBitFunResult<Vec<_>>>()?;
         crate::computer_use::control_session::spawn_blocking(move || {
             Self::run_enigo_job(|e| {
-                let mapped: Vec<Key> = keys_for_job
+                let (&main, modifiers) = mapped.split_last().expect("nonempty chord");
+                let has_modifier = modifiers
                     .iter()
-                    .map(|s| Self::map_key(s))
-                    .collect::<OpenBitFunResult<_>>()?;
-                let chord_has_modifier = keys_for_job.iter().any(|s| {
-                    matches!(
-                        s.to_lowercase().as_str(),
-                        "command"
-                            | "meta"
-                            | "super"
-                            | "win"
-                            | "control"
-                            | "ctrl"
-                            | "shift"
-                            | "alt"
-                            | "option"
-                    )
-                });
-                if mapped.len() == 1 {
-                    e.key(mapped[0], Direction::Click)
-                        .map_err(|err| OpenBitFunError::tool(format!("key: {}", err)))?;
-                } else {
-                    let mods = &mapped[..mapped.len() - 1];
-                    let last = *mapped.last().unwrap();
-                    for k in mods {
-                        e.key(*k, Direction::Press)
-                            .map_err(|err| OpenBitFunError::tool(format!("key press: {}", err)))?;
-                    }
-                    if chord_has_modifier {
-                        // Modifiers must be registered before the main key; otherwise macOS / IME
-                        // treats the letter as plain typing (e.g. Cmd+F becomes "f" in the text box).
-                        #[cfg(target_os = "macos")]
-                        std::thread::sleep(std::time::Duration::from_millis(160));
-                        #[cfg(not(target_os = "macos"))]
-                        std::thread::sleep(std::time::Duration::from_millis(55));
-                    }
-                    crate::computer_use::control_session::foreground_allowed()
-                        .map_err(OpenBitFunError::tool)?;
-                    e.key(last, Direction::Click)
-                        .map_err(|err| OpenBitFunError::tool(format!("key click: {}", err)))?;
-                    for k in mods.iter().rev() {
-                        e.key(*k, Direction::Release).map_err(|err| {
-                            OpenBitFunError::tool(format!("key release: {}", err))
-                        })?;
-                    }
-                    if chord_has_modifier {
-                        std::thread::sleep(std::time::Duration::from_millis(35));
-                    }
+                    .any(|k| matches!(k, Key::Meta | Key::Control | Key::Shift | Key::Alt));
+                send_chord(
+                    modifiers,
+                    main,
+                    || {
+                        if has_modifier {
+                            // Let the OS/IME register modifiers before the main key.
+                            #[cfg(target_os = "macos")]
+                            std::thread::sleep(Duration::from_millis(160));
+                            #[cfg(not(target_os = "macos"))]
+                            std::thread::sleep(Duration::from_millis(55));
+                        }
+                        // Focus may have changed during the modifier delay.
+                        if !modifiers.is_empty() {
+                            Self::ensure_foreground_target()?;
+                        }
+                        Ok(())
+                    },
+                    |key, direction| {
+                        e.key(key, direction).map_err(|err| {
+                            OpenBitFunError::tool(format!("key {direction:?}: {err}"))
+                        })
+                    },
+                )?;
+                if has_modifier {
+                    std::thread::sleep(Duration::from_millis(35));
                 }
                 Ok(())
             })
@@ -1128,6 +1245,9 @@ impl NativeComputerUseHost {
         }
         let owned = text.to_string();
         crate::computer_use::control_session::spawn_blocking(move || {
+            #[cfg(target_os = "windows")]
+            return windows_input::type_text(&owned);
+            #[cfg(not(target_os = "windows"))]
             Self::run_enigo_job(|e| {
                 e.text(&owned)
                     .map_err(|err| OpenBitFunError::tool(format!("type_text: {}", err)))
@@ -1140,5 +1260,78 @@ impl NativeComputerUseHost {
         ComputerUseHost::computer_use_trust_pointer_after_text_input(self);
         ComputerUseHost::computer_use_record_mutation(self, ComputerUseLastMutationKind::TypeText);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod keyboard_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn enter_cannot_be_used_as_a_modifier_to_submit_twice() {
+        let host = NativeComputerUseHost::new();
+        for key in ["ENTER", "Return", "kp_enter", "\n", "\r"] {
+            let error = host
+                .key_chord(vec![key.into(), "return".into()])
+                .await
+                .unwrap_err();
+            assert!(error.to_string().contains("INVALID_PARAMS"), "{error}");
+        }
+    }
+
+    #[test]
+    fn focus_loss_releases_all_modifiers_without_submitting_or_masking_the_error() {
+        let mut events = Vec::new();
+        let result = send_chord(
+            &[Key::Control, Key::Shift],
+            Key::Return,
+            || Err(OpenBitFunError::tool("[FOREGROUND_TARGET_MISMATCH]")),
+            |key, direction| {
+                events.push((key, direction));
+                if (key, direction) == (Key::Shift, Direction::Release) {
+                    return Err(OpenBitFunError::tool("release failed"));
+                }
+                Ok(())
+            },
+        );
+        assert!(result
+            .unwrap_err()
+            .to_string()
+            .contains("FOREGROUND_TARGET_MISMATCH"));
+        assert_eq!(
+            events,
+            [
+                (Key::Control, Direction::Press),
+                (Key::Shift, Direction::Press),
+                (Key::Shift, Direction::Release),
+                (Key::Control, Direction::Release),
+            ]
+        );
+    }
+
+    #[test]
+    fn partial_modifier_failure_releases_only_successfully_pressed_keys() {
+        let mut events = Vec::new();
+        let result = send_chord(
+            &[Key::Control, Key::Shift],
+            Key::Return,
+            || panic!("main key must not run"),
+            |key, direction| {
+                events.push((key, direction));
+                if key == Key::Shift {
+                    return Err(OpenBitFunError::tool("press failed"));
+                }
+                Ok(())
+            },
+        );
+        assert!(result.is_err());
+        assert_eq!(
+            events,
+            [
+                (Key::Control, Direction::Press),
+                (Key::Shift, Direction::Press),
+                (Key::Control, Direction::Release),
+            ]
+        );
     }
 }

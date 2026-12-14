@@ -235,6 +235,8 @@ struct CancelAcpDialogTurnRequest {
 struct GetAcpSessionOptionsRequest {
     #[serde(default)]
     observe_only: bool,
+    #[serde(default)]
+    handoff_from_client_id: Option<String>,
     session_id: String,
     client_id: String,
     #[serde(default)]
@@ -494,13 +496,13 @@ pub(crate) async fn dispatch_acp_dialog_turn(
     let (workspace_path, remote_connection_id, session_storage_path) = match scope {
         Some(scope) => {
             service
-                .ensure_flow_session_record(
+                .prepare_dialog_scope(
                     &scope.session_storage_path,
                     &scope.workspace_id,
                     &scope.workspace_path,
                     &session_id,
                     &request.client_id,
-                    None,
+                    request.user_message_metadata.as_ref(),
                 )
                 .await
                 .map_err(|error| error.to_string())?;
@@ -835,6 +837,21 @@ pub(crate) async fn get_acp_session_options(
         request.remote_ssh_host.as_deref(),
     )
     .await?;
+    if let Some(from) = request.handoff_from_client_id.as_deref() {
+        let scope =
+            scope.ok_or("An ACP agent handoff requires a workspace-backed conversation.")?;
+        let options = service
+            .handoff_options(
+                &scope.session_storage_path,
+                &scope.workspace_id,
+                &request.session_id,
+                from,
+                &request.client_id,
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+        return serde_json::to_value(options).map_err(|error| error.to_string());
+    }
     let (workspace_path, remote_connection_id, session_storage_path) = match scope {
         Some(scope) => (
             Some(scope.workspace_path),
@@ -984,4 +1001,21 @@ pub(crate) async fn submit_acp_permission_response(args: &Value) -> Result<Value
         .map_err(|e| e.to_string())?;
     serde_json::to_value(response)
         .map_err(|e| format!("Failed to serialize ACP permission response: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn acp_handoff_request_distinguishes_preview_from_legacy_options() {
+        let mut request = json!({"sessionId":"chat","clientId":"codex","workspaceId":"project","observeOnly":true});
+        let legacy: GetAcpSessionOptionsRequest = serde_json::from_value(request.clone()).unwrap();
+        assert!(legacy.handoff_from_client_id.is_none());
+        request["handoffFromClientId"] = "claude".into();
+        let preview: GetAcpSessionOptionsRequest = serde_json::from_value(request).unwrap();
+        assert_eq!(preview.client_id, "codex");
+        assert_eq!(preview.handoff_from_client_id.as_deref(), Some("claude"));
+        assert!(preview.observe_only);
+    }
 }

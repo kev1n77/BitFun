@@ -1,9 +1,10 @@
 import { cleanup, computed, PanResponder, reduceMotion, signal, View, type JSX, type Point, type StyleProp, type TextStyle, type ViewProps, type ViewRef, type ViewStyle } from "nsh";
 import { ResizablePanel, ResizablePanelGroup, Tab, Tabs, Toolbar as NativeToolbar,
   ToolbarGroup as NativeToolbarGroup, ToolbarSeparator as NativeToolbarSeparator } from "nsh/base";
-import { focusPaint, sizeToken, space, TextLabel, token, useAppearance } from "./appearance";
+import { focusPaint, sizeToken, space, TextLabel, token, useAppearance, type UiAppearance } from "./appearance";
 import { NumberBadge, ScrollArea } from "./content";
 import { IconButton } from "./controls";
+import { ControlBackground } from "./fieldSurface";
 
 const navigationSize = (name: string) => sizeToken(`layout.navigationPanel.${name}`);
 
@@ -46,6 +47,7 @@ export function NavigationItem(props: {
   disabledReason?: string;
   testID?: string;
   height?: number;
+  surfaceHeight?: number;
   indent?: number;
   leadingSize?: number;
   style?: StyleProp<ViewStyle>;
@@ -72,13 +74,16 @@ export function NavigationItem(props: {
     style={[{
       ...row(), height: props.height ?? (search() ? navigationSize("itemHeight") + space(1) : navigationSize("itemHeight")),
       borderRadius: radius(),
-      borderCurve: "continuous", backgroundColor: resting(),
+      borderCurve: "continuous", backgroundColor: props.surfaceHeight ? "transparent" : resting(),
       paddingLeft: navigationSize("itemPaddingInline") + (props.indent ?? 0), paddingRight: navigationSize("itemPaddingInline"),
       outlineWidth: search() ? 1 : undefined, outlineOffset: -1,
       outlineColor: search() ? token("color.border.subtle") : undefined,
     }, props.style]}
-    hoverStyle={disabled() || props.selected ? undefined : { backgroundColor: token("color.action.neutral.surface") }}
+    hoverStyle={disabled() || props.selected || props.surfaceHeight ? undefined : { backgroundColor: token("color.action.neutral.surface") }}
     activeStyle={disabled() || props.selected ? undefined : { backgroundColor: token("color.action.neutral.surfacePressed") }}>
+    <If when={props.selected ? props.surfaceHeight : undefined}>{height =>
+      <ControlBackground maxHeight={height()} style={{ borderRadius: radius(), backgroundColor: resting() }} />
+    }</If>
     <View ref={node => props.pressRef?.(node)} role="button" testID={props.testID} accessibilityLabel={props.label} accessibilityHint={props.disabledReason}
       accessibilityState={{ disabled: disabled(), selected: props.expanded === undefined ? Boolean(props.selected) : undefined, expanded: props.expanded }}
       disabled={disabled()} tooltip={props.tooltip} onPress={disabled() ? undefined : props.onPress}
@@ -148,9 +153,16 @@ export interface DocumentTab {
   trailing?: JSX.Element;
 }
 
+export interface DocumentTabFrame {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface TabSelectionIndicator {
   ready: () => boolean;
-  recordFrame: (id: string, frame: { x: number; y: number; width: number; height: number }) => void;
+  recordFrame: (id: string, frame: DocumentTabFrame) => void;
   view: JSX.Element;
 }
 
@@ -173,7 +185,15 @@ export function DocumentTabTrigger(props: Pick<ViewProps, "onPress" | "onLongPre
   </View>;
 }
 
-/** Workbench tabs center their content independently of the overlaid close button. */
+// Row tabs share the canvas toolbar's neutral fill. Reserve the stronger
+// of the two fills for the selection so it remains distinct during hover.
+function tabFill(row: boolean, active: boolean, appearance: UiAppearance = useAppearance()) {
+  if (row) return token(active ? "color.action.neutral.surfaceHover" : "color.surface.subtle", appearance);
+  return token(active ? "color.surface.chrome" : "color.action.neutral.surface", appearance);
+}
+
+/** Rows align titles to a common leading edge. Pills center their contents.
+ * Both reserve the close target even before hover so titles never move. */
 export function DocumentTabs(props: {
   label: string;
   items: readonly DocumentTab[];
@@ -181,14 +201,31 @@ export function DocumentTabs(props: {
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
   onContextMenu?: (id: string, position: Point) => void;
+  onTabLayout?: (id: string, frame: DocumentTabFrame) => void;
   selectionIndicator?: TabSelectionIndicator;
+  activeAppearance?: UiAppearance;
   trailingAction?: JSX.Element;
+  tabWidth?: number;
+  shape?: "pill" | "row";
 }) {
   const size = () => sizeToken("control.tabGroup.itemHeightSm");
+  const resolvedTabWidth = () => props.tabWidth ?? size() * 5;
   const inset = () => sizeToken("control.tabGroup.itemPaddingInlineSm");
   const actionSize = () => sizeToken("control.tabGroup.itemActionSize");
   const actionInset = () => sizeToken("control.tabGroup.itemActionInset");
-  const pillRadius = () => sizeToken("radius.pill");
+  const row = () => props.shape === "row";
+  // Short row titles shrink to fit. Once the strip compresses below four
+  // control heights all tabs have the same width for scroll positioning.
+  const tabSizing = () => row()
+    ? { minWidth: Math.min(size() * 4, resolvedTabWidth()), maxWidth: resolvedTabWidth() }
+    : { width: resolvedTabWidth() };
+  // Balance row tabs with a leading icon against the opposite close button:
+  // space(2) (8px) matches the leading icon's vertical margin and aligns its
+  // edge clearance with the 14px xmark centered inside the 20px close button.
+  const rowLeadingInset = (hasLeading: boolean) => (hasLeading ? space(2) : inset());
+  const closeInset = () => Math.max(inset(), actionSize() + actionInset() + (row() ? space(1) : 0));
+  const tabRadius = () => sizeToken(row() ? "radius.md" : "radius.pill");
+  const activeAppearance = () => props.activeAppearance ?? useAppearance();
   const hoveredId = signal<string | null>(null);
   const highlighted = (id: string) => props.activeId === id || hoveredId() === id;
   return <Tabs orientation="horizontal" accessibilityLabel={props.label} style={{
@@ -216,42 +253,53 @@ export function DocumentTabs(props: {
             backgroundColor: token("color.border.subtle"), opacity: showDivider() ? 1 : 0, pointerEvents: "none",
           }} />
         </If>
-        <View onMouseEnter={() => hoveredId.set(id)} onMouseLeave={clearHover}
+        <View testID={`${id}-surface`} onMouseEnter={() => hoveredId.set(id)} onMouseLeave={clearHover}
           onMouseUp={onMiddleClick(() => props.onClose(id))}
           onContextMenu={props.onContextMenu ? event => props.onContextMenu?.(id, event.pagePosition) : undefined}
-          onLayout={props.selectionIndicator ? event => props.selectionIndicator?.recordFrame(id, {
-            x: event.bounds.origin.x, y: event.bounds.origin.y,
-            width: event.bounds.size.width, height: event.bounds.size.height,
-          }) : undefined}
+          onLayout={props.selectionIndicator || props.onTabLayout ? event => {
+            const frame: DocumentTabFrame = {
+              x: event.bounds.origin.x, y: event.bounds.origin.y,
+              width: event.bounds.size.width, height: event.bounds.size.height,
+            };
+            props.selectionIndicator?.recordFrame(id, frame);
+            props.onTabLayout?.(id, frame);
+          } : undefined}
           style={{
             position: "relative", flexDirection: "row", alignItems: "center",
-            width: size() * 5, height: size(),
-            borderRadius: pillRadius(), borderCurve: "continuous",
-            backgroundColor: active() && !capsuleReady() ? token("color.selection.surface") : "transparent",
+            ...tabSizing(), height: size(),
+            borderRadius: tabRadius(), borderCurve: "continuous",
+            backgroundColor: active() && !capsuleReady() ? tabFill(row(), true, activeAppearance()) : "transparent",
             flexShrink: 0,
-            transitionProperty: "background-color, transform",
-            transitionDuration: 140,
           }}
-          hoverStyle={active() ? undefined : { backgroundColor: token("color.action.neutral.surface") }}>
+          hoverStyle={active() ? undefined : { backgroundColor: tabFill(row(), false) }}>
           <Tab selected={active()} testID={id} accessibilityLabel={item().label}
             tooltip={item().label} onPress={() => props.onSelect(id)} focusVisibleStyle={focusPaint()}
-            activeStyle={{ transform: [{ scale: 0.98 }] }}
-            style={{ flex: 1, minWidth: 0, height: "100%", flexDirection: "row",
-              borderRadius: pillRadius(), cursor: "pointer" }}>
+            style={{ position: "relative", flexGrow: 1, flexShrink: 1, minWidth: 0, height: "100%", flexDirection: "row",
+              borderRadius: tabRadius(), cursor: "pointer" }}>
             <View
               onLongPress={props.onContextMenu ? event => props.onContextMenu?.(id, event?.pagePosition ?? { x: 0, y: 0 }) : undefined}
-              style={{ flex: 1, minWidth: 0, height: "100%",
-                paddingHorizontal: Math.max(inset(), actionSize() + actionInset()),
-                flexDirection: "row", alignItems: "center", justifyContent: "center", gap: sizeToken("control.tabGroup.itemGap") }}>
+              style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, height: "100%",
+                paddingLeft: row() ? rowLeadingInset(item().leading != null) : closeInset(), paddingRight: closeInset(),
+                flexDirection: "row", alignItems: "center", justifyContent: row() ? "flex-start" : "center",
+                gap: sizeToken("control.tabGroup.itemGap") }}>
               <If when={item().leading != null}>
-                <View testID={`${id}-leading`} style={{ flexShrink: 0, alignItems: "center", justifyContent: "center" }}>{item().leading}</View>
+                <View testID={`${id}-leading`} style={{ flexShrink: 0, alignItems: "center", justifyContent: "center" }}>
+                  {item().leading}
+                </View>
               </If>
               <TextLabel testID={item().labelTestID} size={sizeToken("type.label.md.fontSize")}
                 tone={active() ? undefined : "secondary"} weight="500"
-                style={{ flexShrink: 1, minWidth: 0, numberOfLines: 1, textOverflow: "ellipsis", userSelect: "none" }}>
+                style={{
+                  color: active() ? token("color.content.primary", activeAppearance()) : token("color.content.secondary"),
+                  flexShrink: 1, minWidth: 0, numberOfLines: 1, textOverflow: "ellipsis", userSelect: "none",
+                }}>
                 {item().label}
               </TextLabel>
-              {item().trailing}
+              <If when={item().trailing != null}>
+                <View style={{ flexShrink: 0, alignItems: "center", justifyContent: "center" }}>
+                  {item().trailing}
+                </View>
+              </If>
             </View>
           </Tab>
           <View style={{
@@ -260,11 +308,12 @@ export function DocumentTabs(props: {
             alignItems: "center", justifyContent: "center",
             opacity: showClose() ? 1 : 0,
             pointerEvents: showClose() ? "auto" : "none",
-            transitionProperty: "opacity",
-            transitionDuration: 140,
           }}>
             <IconButton label={item().closeLabel} name="xmark"
-              size={actionSize()} iconSize={11} shape="circle"
+              size={actionSize()} iconSize={sizeToken("control.tabGroup.itemIconSizeSm")} shape="circle"
+              iconColor={active() && props.activeAppearance ? token("color.content.secondary", props.activeAppearance) : undefined}
+              hoverStyle={active() && props.activeAppearance ? { backgroundColor: token("color.action.neutral.surfaceHover", props.activeAppearance) } : undefined}
+              activeStyle={active() && props.activeAppearance ? { backgroundColor: token("color.action.neutral.surfacePressed", props.activeAppearance) } : undefined}
               testID={`${id}-close`} onPress={() => props.onClose(id)} />
           </View>
         </View>
@@ -296,14 +345,19 @@ export function PillTabs(props: {
   onSelect: (id: string) => void;
   onClose?: (id: string) => void;
   size?: "sm" | "md";
+  /** Match the height, typography and corners of an adjacent document strip. */
+  shape?: "pill" | "row";
   compactInactive?: boolean;
   role?: "tablist";
   selectionIndicator?: TabSelectionIndicator;
+  activeAppearance?: UiAppearance;
   style?: StyleProp<ViewStyle>;
 }) {
-  const pillHeight = () => props.size === "md" ? 34 : 26;
-  const pillRadius = () => sizeToken("radius.pill");
-  const labelSize = () => sizeToken(props.size === "md" ? "type.label.md.fontSize" : "type.label.sm.fontSize");
+  const row = () => props.shape === "row";
+  const tabHeight = () => row() ? sizeToken("control.tabGroup.itemHeightSm") : props.size === "md" ? 34 : 26;
+  const tabRadius = () => sizeToken(row() ? "radius.md" : "radius.pill");
+  const labelSize = () => sizeToken(row() || props.size === "md" ? "type.label.md.fontSize" : "type.label.sm.fontSize");
+  const activeAppearance = () => props.activeAppearance ?? useAppearance();
   return <View role={props.role ?? "tablist"} accessibilityLabel={props.label} style={[{
     position: "relative", flexDirection: "row", alignItems: "center",
     gap: space(1) / 2, flexShrink: 0,
@@ -329,16 +383,16 @@ export function PillTabs(props: {
         }) : undefined}
         style={{
           position: "relative", flexDirection: "row", alignItems: "center", justifyContent: "center",
-          gap: space(1), height: pillHeight(), minWidth: showLabel() ? undefined : pillHeight(),
+          gap: space(1), height: tabHeight(), minWidth: showLabel() ? undefined : tabHeight(),
           flexShrink: 0,
           paddingHorizontal: showLabel() ? space(2) : space(1),
-          borderRadius: pillRadius(), borderCurve: "continuous",
+          borderRadius: tabRadius(), borderCurve: "continuous",
           backgroundColor: active()
             ? capsuleReady()
               ? "transparent"
-              : token("color.selection.surface")
+              : tabFill(row(), true, activeAppearance())
             : hovered()
-              ? token("color.action.neutral.surface")
+              ? tabFill(row(), false)
               : "transparent",
           cursor: "pointer", userSelect: "none",
           transitionProperty: "background-color, transform",
@@ -351,7 +405,10 @@ export function PillTabs(props: {
         <If when={showLabel()}>
           <TextLabel size={labelSize()} tone={active() ? undefined : "secondary"}
             weight="500"
-            style={{ numberOfLines: 1, textOverflow: "ellipsis", userSelect: "none" }}>
+            style={{
+              color: active() ? token("color.content.primary", activeAppearance()) : token("color.content.secondary"),
+              numberOfLines: 1, textOverflow: "ellipsis", userSelect: "none",
+            }}>
             {item().label}
           </TextLabel>
         </If>

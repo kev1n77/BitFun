@@ -928,13 +928,22 @@ pub const WEB_SEARCH_PROVIDER_IDS: &[&str] = &[
     "exa_mcp_free",
     "exa_search_api",
     "tavily",
+    "parallel",
+    "octen",
     "deepseek",
     "keenable",
     "openbitfun_search_http",
 ];
 
 /// Providers whose secret lives under a `credentialId`.
-const CREDENTIAL_PROVIDER_IDS: &[&str] = &["exa_search_api", "tavily", "deepseek", "keenable"];
+const CREDENTIAL_PROVIDER_IDS: &[&str] = &[
+    "exa_search_api",
+    "tavily",
+    "parallel",
+    "octen",
+    "deepseek",
+    "keenable",
+];
 
 /// One web-search settings intent. Every field is optional; `credentialId`
 /// applies to `credentialProvider` (default: the selected provider).
@@ -982,6 +991,8 @@ pub fn set_web_search_provider(
         match target.as_str() {
             "exa_search_api" => providers.exa_search_api.credential_id = credential_id,
             "tavily" => providers.tavily.credential_id = credential_id,
+            "parallel" => providers.parallel.credential_id = credential_id,
+            "octen" => providers.octen.credential_id = credential_id,
             "deepseek" => providers.deepseek.credential_id = credential_id,
             "keenable" => providers.keenable.credential_id = credential_id,
             "openbitfun_search_http" => {
@@ -1648,6 +1659,29 @@ mod tests {
             },
         );
         assert!(chat_without_model.is_err());
+    }
+
+    #[test]
+    fn web_search_parallel_and_octen_use_separate_credential_references() {
+        let mut stored = json!({"provider": "exa_mcp_free", "futureOption": true});
+        for id in ["parallel", "octen"] {
+            stored = set_web_search_provider(
+                &stored,
+                WebSearchProviderRequest {
+                    provider: Some(id.into()),
+                    credential_id: Some(format!("custom-{id}")),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            assert_eq!(stored["provider"], id);
+        }
+        assert_eq!(
+            stored["providers"]["parallel"]["credentialId"],
+            "custom-parallel"
+        );
+        assert_eq!(stored["providers"]["octen"]["credentialId"], "custom-octen");
+        assert_eq!(stored["futureOption"], true);
     }
 
     #[test]

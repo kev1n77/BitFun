@@ -18,7 +18,7 @@ test("swapping loaded split panes performs zero transcript or mailbox reloads an
   await app.waitFor(`${PRIMARY} >> text:Port the session list.`);
   await app.press("id:session-split-toggle");
   await app.waitFor(`${SECONDARY} >> text:Port the terminal.`);
-  await app.waitFor("id:secondary-pane-active-indicator");
+  await app.waitUntil(() => app.accessibility("secondary-pane-focus")?.selected === true);
 
   const transcriptCallsBefore = backend.calls.filter(c => c.action === "get_session_transcript_view").length;
   const mailboxCallsBefore = backend.calls.filter(c => c.action === "get_session_interaction_mailbox").length;
@@ -28,8 +28,8 @@ test("swapping loaded split panes performs zero transcript or mailbox reloads an
 
   await app.waitFor(`${PRIMARY} >> text:Port the terminal.`);
   await app.waitFor(`${SECONDARY} >> text:Port the session list.`);
-  await app.waitFor("id:primary-pane-active-indicator");
-  expect(app.shows("id:secondary-pane-active-indicator")).toBe(false);
+  await app.waitUntil(() => app.accessibility("primary-pane-focus")?.selected === true);
+  expect(app.accessibility("secondary-pane-focus")?.selected).toBe(false);
   expect(backend.calls.filter(c => c.action === "get_session_transcript_view").length).toBe(transcriptCallsBefore);
   expect(backend.calls.filter(c => c.action === "get_session_interaction_mailbox").length).toBe(mailboxCallsBefore);
 
@@ -38,7 +38,7 @@ test("swapping loaded split panes performs zero transcript or mailbox reloads an
   await app.press("split-divider-swap");
   await app.waitFor(`${PRIMARY} >> text:Port the session list.`);
   await app.waitFor(`${SECONDARY} >> text:Port the terminal.`);
-  await app.waitFor("id:secondary-pane-active-indicator");
+  await app.waitUntil(() => app.accessibility("secondary-pane-focus")?.selected === true);
   expect(backend.calls.filter(c => c.action === "get_session_transcript_view").length).toBe(transcriptCallsBefore);
   expect(backend.calls.filter(c => c.action === "get_session_interaction_mailbox").length).toBe(mailboxCallsBefore);
 });
@@ -392,7 +392,7 @@ test("agent tool cards open their child in the right pane on the parent's device
   });
   await app.press("secondary-permission-mode-pill");
   await app.press("permission-mode-auto");
-  await app.waitFor(`${SECONDARY} >> id:permission-mode-icon-sparkles`);
+  await app.waitFor(`${SECONDARY} >> id:permission-mode-icon-shield-check`);
   expect(app.shows(`${PRIMARY} >> id:permission-mode-icon-shield`)).toBe(true);
   expect(host.fleetCalls.find(c => c.command === "update_session_permission_mode")).toMatchObject({
     target: "owner", args: { request: { sessionId: "child-one", includeInternal: true, mode: "auto" } },
@@ -411,7 +411,7 @@ test("agent tool cards open their child in the right pane on the parent's device
   await app.press("label:subagent-card-followup");
   await app.waitFor(`${SECONDARY} >> text:Spawned child transcript`);
   await app.waitFor("label:secondary-agent-picker >> text:GeneralPurpose");
-  await app.waitFor(`${SECONDARY} >> id:permission-mode-icon-sparkles`);
+  await app.waitFor(`${SECONDARY} >> id:permission-mode-icon-shield-check`);
   await app.waitFor(`${SECONDARY} >> label:copy-answer-child-turn`);
   expect(app.shows(`${SECONDARY} >> id:message-actions-child-turn`)).toBe(false);
   expect(app.shows(`${SECONDARY} >> label:fork-turn-child-turn`)).toBe(false);

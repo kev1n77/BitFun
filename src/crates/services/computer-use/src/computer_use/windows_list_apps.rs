@@ -53,11 +53,10 @@ struct EnumState {
 }
 
 /// List running applications that own at least one visible, titled top-level
-/// window, sorted by name. `include_hidden` is accepted for parity with the
-/// macOS host; on Windows there is no per-app hidden flag, so every windowed
-/// process is returned regardless.
-pub(super) fn list_running_apps(_include_hidden: bool) -> OpenBitFunResult<Vec<AppInfo>> {
-    let windows = enumerate_windows(false);
+/// window, sorted by name. Include minimized applications when requested
+/// so a name selector can locate them for explicit foreground restoration.
+pub(super) fn list_running_apps(include_hidden: bool) -> OpenBitFunResult<Vec<AppInfo>> {
+    let windows = enumerate_windows(include_hidden);
 
     // Group by pid: keep the first non-empty title as a fallback display name.
     let mut by_pid: HashMap<u32, String> = HashMap::new();
@@ -154,7 +153,7 @@ pub(super) fn list_windows() -> Vec<AppWindowInfo> {
 }
 
 fn sort_apps_by_name(apps: &mut [AppInfo]) {
-    apps.sort_by_cached_key(|app| app.name.to_lowercase());
+    apps.sort_by_cached_key(|app| (app.name.to_lowercase(), app.pid));
 }
 
 /// Choose an initial content window for a PID-only selector. Floating companions
@@ -318,8 +317,8 @@ mod tests {
     }
 
     #[test]
-    fn app_name_sort_is_case_insensitive_ascending_and_stable() {
-        let mut apps = vec![app("beta", 1), app("ALPHA", 2), app("Beta", 3)];
+    fn app_name_sort_is_case_insensitive_and_breaks_ties_by_pid() {
+        let mut apps = vec![app("Beta", 3), app("ALPHA", 2), app("beta", 1)];
 
         sort_apps_by_name(&mut apps);
 

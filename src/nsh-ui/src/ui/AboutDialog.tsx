@@ -1,9 +1,11 @@
 import { openUrl, signal, Text, View } from "nsh";
 import { controllerAppVersion, invokeCommand } from "../bridge";
+import { formatPercent } from "../format";
 import { localizeHostError, tr } from "../i18n";
-import { compactLayout, controlHeight, palette, space, textStyle } from "../theme";
-import { ModalDialog, pushToast, type DropdownMenuItem } from "./overlays";
-import { Button, IconButton, SkeletonBlock } from "./primitives";
+import { compactLayout, controlHeight, palette, radii, space, textStyle } from "../theme";
+import { Spinner } from "./motion";
+import { ModalDialog, pushToast } from "./overlays";
+import { Button, IconButton, SkeletonBlock, StatusDot } from "./primitives";
 import { OpenBitFunLogoMark } from "./studio";
 
 export const GITHUB_REPOSITORY_URL = "https://github.com/GCWing/OpenBitFun";
@@ -14,8 +16,28 @@ const LICENSES_URL = `${GITHUB_REPOSITORY_URL}/blob/main/LICENSE`;
 const ARTWORK_COLUMN_WIDTH = 192;
 const MARK_SIZE = 160;
 
+export type AboutUpdatePhase =
+  | "idle"
+  | "checking"
+  | "available"
+  | "downloading"
+  | "verifying"
+  | "ready"
+  | "installing";
+
+export interface AboutUpdateState {
+  phase: AboutUpdatePhase;
+  version: string;
+  fraction: number | null;
+  upToDate?: boolean;
+  error?: string;
+  onCheck: () => void;
+  onDownload: () => void;
+  onInstall: () => void;
+}
+
 interface AboutDialogProps {
-  updateAction?: Pick<DropdownMenuItem, "label" | "disabled" | "onSelect">;
+  update?: AboutUpdateState;
 }
 
 interface AboutFacts {
@@ -82,7 +104,175 @@ function openLink(url: string): void {
   void openUrl(url).catch(() => pushToast(tr("shell.about.openFailed"), "error"));
 }
 
+const UPDATE_DOT_SIZE = 6;
+
+function AboutUpdatePanel(props: AboutDialogProps) {
+  const state = () => props.update;
+  const phase = () => state()?.phase ?? "idle";
+  const version = () => state()?.version ?? "";
+  const error = () => state()?.error ?? "";
+  const showPanel = () => Boolean(state()) && (phase() !== "idle" && phase() !== "checking" || Boolean(error()));
+  const percentText = () => {
+    if (phase() === "verifying") return "100%";
+    return formatPercent(state()?.fraction ?? null);
+  };
+  const progressRatio = () => {
+    if (phase() === "verifying") return 1;
+    const value = state()?.fraction;
+    if (value === null || value === undefined || !Number.isFinite(value)) return null;
+    return Math.max(0, Math.min(1, value));
+  };
+  const progressLabel = () => {
+    if (phase() === "verifying") return tr("about.updateVerifying", { version: version() });
+    return tr("about.updateDownloading", { version: version() });
+  };
+
+  return (
+    <If when={showPanel()}>
+      <View
+        testID="about-update-panel"
+        style={{
+          marginTop: space.lg,
+          paddingTop: space.lg,
+          borderTopWidth: 1,
+          borderColor: palette().borderSubtle,
+          gap: space.sm,
+        }}
+      >
+        <If when={phase() === "available"}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md }}>
+            <View style={{ flex: 1, minWidth: 0, gap: space.hair }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+                <StatusDot kind="accent" size={UPDATE_DOT_SIZE} />
+                <Text style={{ ...textStyle("label"), fontWeight: "600", flexShrink: 1, numberOfLines: 1, textOverflow: "ellipsis" }}>
+                  {tr("about.updateAvailable")}
+                </Text>
+              </View>
+              <Text
+                style={{
+                  ...textStyle("caption", { color: palette().textSecondary, tabular: true }),
+                  paddingLeft: UPDATE_DOT_SIZE + space.sm,
+                  userSelect: "text",
+                }}
+              >
+                {version()}
+              </Text>
+            </View>
+            <Button
+              testID="about-update-action"
+              label={tr("about.updateDownloadAction")}
+              accessibilityLabel={tr("shell.updates.download", { version: version() })}
+              leadingIcon="download"
+              variant="primary"
+              size="sm"
+              style={{ paddingHorizontal: space.md, flexShrink: 0 }}
+              onPress={() => state()?.onDownload()}
+            />
+          </View>
+        </If>
+
+        <If when={phase() === "downloading" || phase() === "verifying"}>
+          <View
+            role="progressbar"
+            testID="about-update-progress"
+            accessibilityLabel={percentText() ? `${progressLabel()} ${percentText()}` : progressLabel()}
+            accessibilityValue={{ text: percentText() || progressLabel() }}
+            style={{ gap: space.sm }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, flex: 1, minWidth: 0 }}>
+                <Spinner size={12} color={palette().accent} />
+                <Text style={{ ...textStyle("caption", { color: palette().text, tabular: true }), flexShrink: 1, numberOfLines: 1, textOverflow: "ellipsis" }}>
+                  {progressLabel()}
+                </Text>
+              </View>
+              <If when={percentText()}>
+                {percent => (
+                  <Text style={{ ...textStyle("caption", { color: palette().textSecondary, tabular: true }), fontWeight: "500", flexShrink: 0 }}>
+                    {percent()}
+                  </Text>
+                )}
+              </If>
+            </View>
+            <View
+              style={{
+                width: "100%",
+                height: 4,
+                borderRadius: radii.pill,
+                backgroundColor: palette().segmentedTrackBg,
+                overflow: "hidden",
+              }}
+            >
+              <View
+                style={{
+                  width: progressRatio() === null ? "24%" : `${Math.round((progressRatio() ?? 0) * 100)}%`,
+                  height: "100%",
+                  borderRadius: radii.pill,
+                  backgroundColor: palette().accent,
+                  opacity: progressRatio() === null ? 0.45 : 1,
+                }}
+              />
+            </View>
+          </View>
+        </If>
+
+        <If when={phase() === "ready"}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md }}>
+            <View style={{ flex: 1, minWidth: 0, gap: space.hair }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+                <StatusDot kind="success" size={UPDATE_DOT_SIZE} />
+                <Text style={{ ...textStyle("label"), fontWeight: "600", flexShrink: 1, numberOfLines: 1, textOverflow: "ellipsis" }}>
+                  {tr("about.updateReady")}
+                </Text>
+              </View>
+              <Text
+                style={{
+                  ...textStyle("caption", { color: palette().textSecondary, tabular: true }),
+                  paddingLeft: UPDATE_DOT_SIZE + space.sm,
+                  userSelect: "text",
+                }}
+              >
+                {version()}
+              </Text>
+            </View>
+            <Button
+              testID="about-update-action"
+              label={tr("about.updateRestartAction")}
+              accessibilityLabel={tr("shell.updates.install", { version: version() })}
+              leadingIcon="refresh"
+              variant="primary"
+              size="sm"
+              style={{ paddingHorizontal: space.md, flexShrink: 0 }}
+              onPress={() => state()?.onInstall()}
+            />
+          </View>
+        </If>
+
+        <If when={phase() === "installing"}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: controlHeight.sm }}>
+            <Spinner size={12} color={palette().accent} />
+            <Text style={{ ...textStyle("caption", { color: palette().text, tabular: true }), flexShrink: 1 }}>
+              {tr("about.updateInstalling", { version: version() })}
+            </Text>
+          </View>
+        </If>
+
+        <If when={error()}>
+          {message => (
+            <Text testID="about-update-error" style={{ ...textStyle("caption", { color: palette().danger }), numberOfLines: 2 }}>
+              {message()}
+            </Text>
+          )}
+        </If>
+      </View>
+    </If>
+  );
+}
+
 function AboutFactsPanel(props: AboutDialogProps) {
+  const state = () => props.update;
+  const phase = () => state()?.phase ?? "idle";
+
   return (
     <View style={{ marginTop: space.xl, gap: space.xs }}>
       <View style={{ flexDirection: "row", alignItems: "center", minHeight: controlHeight.sm, gap: space.md }}>
@@ -100,19 +290,25 @@ function AboutFactsPanel(props: AboutDialogProps) {
           >
             <SkeletonBlock width={space.x5l} height={space.md} />
           </If>
-          <If when={props.updateAction}>
-            {action => (
-              <Button
-                testID="about-update-action"
-                label={action().label}
-                accessibilityLabel={action().label}
-                loading={action().disabled}
-                variant="ghost"
-                size="sm"
-                style={{ paddingHorizontal: space.sm }}
-                onPress={() => action().onSelect?.()}
-              />
-            )}
+          <If when={Boolean(state()) && phase() === "checking"}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: space.chip }}>
+              <Spinner size={12} color={palette().textMuted} />
+              <Text style={textStyle("caption", { color: palette().textMuted })}>
+                {tr("about.updateChecking")}
+              </Text>
+            </View>
+          </If>
+          <If when={Boolean(state()) && phase() === "idle"}>
+            <Button
+              testID="about-update-action"
+              label={state()?.upToDate ? tr("about.updateUpToDate") : tr("shell.updates.check")}
+              accessibilityLabel={tr("shell.updates.check")}
+              leadingIcon={state()?.upToDate ? "check" : undefined}
+              variant="ghost"
+              size="xs"
+              style={{ paddingHorizontal: space.sm }}
+              onPress={() => state()?.onCheck()}
+            />
           </If>
         </View>
       </View>
@@ -124,6 +320,7 @@ function AboutFactsPanel(props: AboutDialogProps) {
           {aboutFacts()?.platform || tr("shell.about.notAvailable")}
         </Text>
       </View>
+      <AboutUpdatePanel update={props.update} />
       <If when={aboutError()}>
         {message => (
           <Text style={{ ...textStyle("caption", { color: palette().danger }), marginTop: space.sm }}>
@@ -179,7 +376,7 @@ export function AboutDialog(props: AboutDialogProps) {
             <Text style={{ ...textStyle("smallBody", { color: palette().textSecondary }), marginTop: space.xs }}>
               {tr("about.tagline")}
             </Text>
-            <AboutFactsPanel updateAction={props.updateAction} />
+            <AboutFactsPanel update={props.update} />
           </View>
         </View>
         <View style={{

@@ -51,7 +51,6 @@ struct ShellState {
 pub struct ShellBridge {
     state: Mutex<ShellState>,
     next_id: AtomicU64,
-    update_foreground: tokio::sync::watch::Sender<bool>,
 }
 
 /// The shell's answer to one request (`host_shell_respond`).
@@ -74,18 +73,6 @@ fn shell_unsupported(op: &str, why: &str) -> String {
 }
 
 impl ShellBridge {
-    pub fn set_update_foreground(&self, foreground: bool) {
-        self.update_foreground.send_if_modified(|current| {
-            let changed = *current != foreground;
-            *current = foreground;
-            changed
-        });
-    }
-
-    pub fn update_foreground(&self) -> tokio::sync::watch::Receiver<bool> {
-        self.update_foreground.subscribe()
-    }
-
     fn lock(&self) -> std::sync::MutexGuard<'_, ShellState> {
         match self.state.lock() {
             Ok(state) => state,
@@ -182,23 +169,6 @@ impl ShellBridge {
         let _ = waiter.send(result);
         Ok(())
     }
-}
-
-#[cfg(test)]
-#[test]
-fn updater_foreground_changes_preserve_the_attached_operations() {
-    let shell = ShellBridge::default();
-    let mut foreground = shell.update_foreground();
-    assert!(!*foreground.borrow_and_update());
-    shell.attach(["app.quit".to_owned()]);
-    shell.set_update_foreground(true);
-    assert!(foreground.has_changed().unwrap());
-    assert!(*foreground.borrow_and_update());
-    shell.set_update_foreground(true);
-    assert!(!foreground.has_changed().unwrap());
-    shell.set_update_foreground(false);
-    assert!(!*foreground.borrow_and_update());
-    assert!(shell.offers("app.quit"));
 }
 
 #[cfg(test)]

@@ -5,22 +5,45 @@ switch channels at runtime.
 
 ## Stable
 
-Stable releases continue to be driven by a version bump on `main`. The
-`Release On Version Bump` workflow creates `vMAJOR.MINOR.PATCH` and dispatches
-`Desktop Package` with the default `stable` channel.
+Stable releases are triggered explicitly rather than automatically on `push` to
+`main`. Merging a version bump or a feature branch into `main` never creates a
+tag or publishes a release on its own.
+
+To cut a release, dispatch the `Trigger Release` workflow
+(`.github/workflows/release-please.yml`) manually with:
+
+- `version`: exact bare version without a leading `v` (for example `2.0.1` for
+  `stable`, or `2.0.1-beta.1` for `beta`);
+- `release_channel`: `beta` (default) or `stable`;
+- `checkout_ref`: optional commit SHA, branch, or tag on protected `main`
+  history (defaults to the dispatched commit `HEAD`);
+- `publish`: `false` (default) runs preflight checks and dispatches
+  `Desktop Package` with `upload_to_release=false` for an artifact-only dry run
+  without creating any tag; set `publish=true` only when ready to push the
+  immutable tag `v<version>` and publish the GitHub Release.
+
+Before creating a tag or dispatching `Desktop Package`, `Trigger Release`
+enforces channel/version matching (`scripts/release-channel.mjs`), protected
+`main` ancestry on the canonical repository, absence of an existing `v<version>`
+tag, and—for `stable`—full version synchronization
+(`scripts/verify-release-version-sync.mjs`) plus non-empty release notes at
+`scripts/release-notes/<version>.md`. `Desktop Package` also re-checks non-empty
+stable release notes in its `prepare` job so direct manual stable dispatches
+fail fast before compiling.
 
 The first final 1.x release is **`1.0.0`**, tag **`v1.0.0`**. It uses
 `release_channel=stable`, `upload_to_release=true`,
 `prerelease=false`, and explicit `make_latest=true`. The version spelling and
-GitHub release status are separate contracts. Merging this version bump to
-`main` triggers packaging and publication; preparing it locally does not.
+GitHub release status are separate contracts.
 
-Before a manual publishing run, push the immutable version tag to the repository
-being built. Artifact-only builds may omit it. The workflow rejects missing or
-mismatched publishing tags before compiling. The version-bump workflow creates
-its tag automatically. Release creation and editing use GitHub CLI without
-`--target`: sending `target_commitish` for workflow-changing commits can require
-`workflows:write`, even for an existing tag. Asset upload precedes publication.
+Before a direct manual `Desktop Package` publishing run, push the immutable
+version tag to the repository being built. Artifact-only builds may omit it.
+`Desktop Package` rejects missing or mismatched publishing tags before
+compiling. `Trigger Release` creates the tag automatically only when explicitly
+dispatched with `publish=true`. Release creation and editing use GitHub CLI
+without `--target`: sending `target_commitish` for workflow-changing commits can
+require `workflows:write`, even for an existing tag. Asset upload precedes
+publication.
 
 ## Native desktop packages and the upgrade from Tauri
 
@@ -34,19 +57,18 @@ backend (`scripts/ci/desktop-release-env.mjs`). Each release publishes:
 | Platform | Release assets | In-app update |
 |---|---|---|
 | macOS arm64 / x64 | `OpenBitFun_<version>_<aarch64\|x64>.dmg` (+ `.sig`); `OpenBitFun-nsh_<version>_<aarch64\|x86_64>.app.tar.gz` (+ `.sig`) | yes, from the `.app.tar.gz` |
-| Windows x64 | `OpenBitFun-nsh_<version>_x64-windows-installer.exe` and `OpenBitFun-nsh_<version>_x64-windows.zip` (both with `.sig`) | 2.0 Beta uses the ZIP |
-| Linux x64 / arm64 | `OpenBitFun-nsh_<version>_<x86_64\|aarch64>-linux.tar.gz` (+ `.sig`) | 2.0 Beta portable install on a writable filesystem supporting atomic directory exchange |
+| Windows x64 | `OpenBitFun-nsh_<version>_x64-windows-installer.exe` (+ `.sig`) | the same signed Installer |
+| Linux x64 / arm64 | `OpenBitFun-nsh_<version>_<x86_64\|aarch64>-linux.tar.gz` (+ `.sig`) | not yet: manual download |
 
 `scripts/ci/package-native-macos-release.sh` signs the app with Developer ID
 (hardened runtime, timestamp), notarizes and staples it, builds the DMG and the
 updater archive, and signs the archive with the release key; Apple verification
 then notarizes and staples the DMG. Windows signs `openbitfun-desktop.exe` (the
-NSH runner, named like the Tauri executable it replaces), the backend DLL, the
-MiniApp shell and the bundled Flashgrep daemon with Authenticode before the zip is
-rebuilt. No NSIS installer, deb, rpm or AppImage is produced. The custom Windows
-Installer (`OpenBitFun-Installer`, `pnpm --dir OpenBitFun-Installer run
-installer:build`) installs this native package directory, but the release does
-not build or publish it yet.
+NSH runner, named like the Tauri executable it replaces), the backend DLL and
+the bundled Flashgrep daemon with Authenticode before building the Inno Setup
+Installer. The release job adds the detached Minisign signature to the
+Installer. Users of an existing Windows ZIP build must install the Installer
+once to receive subsequent updates in the app.
 
 The macOS DMG builds its Retina background with Swift and writes the Finder
 layout using pinned Python tooling, without opening Finder on the runner.
@@ -77,21 +99,20 @@ default product only.
   old launch-at-login entry also starts it). Same bundle identifier
   (`com.openbitfun.desktop`), same data directories, same minisign key. Release
   collection rejects an archive without that link or the native UI bundle.
-- 2.0 Beta adds `windows-x86_64-nsh`, `linux-x86_64-nsh` and
-  `linux-aarch64-nsh` with the matching signed portable package. The Windows
-  entry also includes a signed `setup` executable for installations managed by
-  Inno Setup. Other release lines omit the Windows and Linux updater keys.
-- `manual_installers` lists the DMGs, the Windows zip and both Linux tarballs;
+- `platforms["windows-x86_64-nsh"]`: the signed Windows Installer. Its nested
+  `setup` field carries the same URL and signature for installed NSH clients.
+  The older Windows Tauri key is omitted from this feed.
+- Linux tarballs on this feed are available through the manual download.
+- `manual_installers` lists the DMGs, the Windows Installer and both Linux tarballs;
   the mirror and the website `downloads.json` offer them. Each `downloads.json`
   entry also carries `fileName`, `format` (`dmg`, `zip`, `tar.gz`, ...) and `kind`:
-  `installer`, or `archive` for the Windows zip and Linux tarball, which are
-  extracted and started in place from `entry` (`OpenBitFun/openbitfun-desktop.exe`,
-  `OpenBitFun/openbitfun-nsh`).
+  `installer`, or `archive` for the Linux tarballs, which are extracted and
+  started in place from `entry` (`OpenBitFun/openbitfun-nsh`).
 - Release notes come from `scripts/release-notes/<version>.md`; upgrade notes
   (behavior changes users must act on) go first.
 
 `verify-tauri-latest-json.mjs --bridge-platforms ... --forbidden-platform-prefixes
-windows-,linux-` enforces this layout before and after publication.
+linux-` enforces this layout before and after publication.
 
 ## Release infrastructure after the repository transfer
 
@@ -260,12 +281,11 @@ for users who subscribe to repository releases.
 
 ### 2.0 Desktop Beta
 
-The official source is the protected `2.0.0-beta-prerelease` branch. Rebase its
-release configuration onto the tested `openbitfun-rs` commit before pushing an immutable numbered
-`v2.0.0-beta.N` tag. Protect that tag pattern in the official repository so only
-release maintainers can create it. The tag push starts `Desktop Package`, and
-the workflow derives the payload version from the tag. Manual dispatch and
-artifact recovery check the same branch ancestry.
+Merge the tested upstream `main` into `2.0.0-beta-prerelease`. Push the
+immutable numbered `v2.0.0-beta.N` tag at the resulting commit. Dispatch
+`Desktop Package` on the prerelease branch with that tag, `release_channel=beta`,
+`upload_to_release=true`, and `target_platform=all`. The workflow checks the
+tag against the prerelease branch history and derives the payload version from it.
 
 The workflow publishes the signed assets to the version's GitHub pre-release
 and advances `channel-v2-beta/latest-v1.json` after verification. Official
@@ -273,18 +293,17 @@ builds fall back to `https://openbitfun.com/release/v2/beta/latest-v1.json`.
 The mutable channel tag defaults to the repository's default branch. The
 versioned tag on the prerelease branch supplies all build inputs.
 The first version is installed manually. Windows installations created with the
-signed setup executable upgrade through Inno Setup. Portable Windows and Linux
+signed setup executable upgrade through Inno Setup. The signed Windows ZIP is
+kept as the update asset for existing portable installs. Linux also uses a
+signed archive for Beta updates. Portable Windows and Linux
 users extract the full bundle into a user-writable application directory. On
 Linux the installation's parent filesystem needs atomic directory exchange.
 The portable updater stages the signed bundle and replaces the installation directory.
 Keep sessions, workspaces and personal files outside the application directory.
 
-With automatic checks enabled, the foreground app reuses a successful check
-from the previous two hours on startup and otherwise checks every six hours.
-The first failed check retries after 30 minutes. Repeated failures wait six
-hours. A version reminder offers an explicit download, a 24-hour deferral, or
-skipping that version. The backend downloads only on request, and the UI asks
-for confirmation after the package is verified. Before the first public beta,
+The automatic check runs about five seconds after startup and every six hours
+after a successful check. Discovery offers a download, and the UI asks for
+confirmation after the package is verified. Before the first public beta,
 exercise a signed test upgrade on
 macOS arm64/x64, Windows x64 and Linux arm64/x64 using a test feed and isolated
 profiles. Also check rollback or refusal on a damaged package or unwritable
@@ -384,8 +403,11 @@ Before merging the version bump to `main`:
 
 - Run `pnpm run release:version:check`, `pnpm run test:release-packaging`,
   `pnpm run check:github-config`, and the focused Relay packaging checks below.
-- Review the release commit and CI results; confirm `v1.0.0` is not already
-  assigned to another commit. Merging the bump starts publication automatically.
+- Review the release commit, `scripts/release-notes/<version>.md`, and CI
+  results; confirm the target tag is not already assigned to another commit.
+  Merging the bump does not start publication automatically—dispatch
+  `Trigger Release` with `publish=false` for a dry run first, then with
+  `publish=true` to tag and publish.
 - Verify the publishing repository has the updater signing key, Windows
   Authenticode credentials, Apple signing/notarization credentials, and GHCR
   publishing access required by `desktop-package.yml`.
@@ -406,7 +428,7 @@ Delivery is complete only after the workflow and published assets are verified:
   and the signed `relay-image.json` are downloadable. The multi-platform Relay
   image is anonymously pullable.
 - `latest-v1.json` reports the version, carries identical `darwin-<arch>` and
-  `darwin-<arch>-nsh` entries and no `windows-*`/`linux-*` keys, and references
+  `darwin-<arch>-nsh` entries and a `windows-x86_64-nsh` Installer entry, and references
   downloadable signed artifacts.
   Legacy `latest.json` and `linux-binaries.json` still report `0.2.19`.
 - Verify the mirror and eligible beta pointer after synchronization, then

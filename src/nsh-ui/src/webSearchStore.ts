@@ -18,6 +18,8 @@ export type WebSearchProviderId =
   | "exa_mcp_free"
   | "exa_search_api"
   | "tavily"
+  | "parallel"
+  | "octen"
   | "deepseek"
   | "keenable"
   | "openbitfun_search_http";
@@ -54,6 +56,8 @@ export const WEB_SEARCH_PROVIDERS: ReadonlyArray<WebSearchProvider> = [
     needsCredential: false,
     credentialOptional: true,
   },
+  { value: "parallel", label: "Parallel", hint: "Parallel search API", needsCredential: true },
+  { value: "octen", label: "Octen", hint: "Octen search API", needsCredential: true },
   {
     value: "openbitfun_search_http",
     label: "Your own HTTP service",
@@ -72,6 +76,8 @@ const CONFIG_PATH = "ai.web_search";
 const DEFAULT_CREDENTIAL_IDS: Record<string, string> = {
   exa_search_api: "exa-search-api",
   tavily: "tavily-search-api",
+  parallel: "parallel-search-api",
+  octen: "octen-search-api",
   deepseek: "deepseek-search-api",
   keenable: "keenable-search-api",
   openbitfun_search_http: "openbitfun-search-http",

@@ -141,12 +141,13 @@ impl NativeComputerUseHost {
         }
         #[cfg(target_os = "windows")]
         {
-            let (_, hwnd_raw) = self.windows_target(&app).await?;
+            let (pid, hwnd_raw) = self.windows_target(&app).await?;
 
             let mut snap = crate::computer_use::control_session::spawn_blocking(move || {
                 let hwnd = windows::Win32::Foundation::HWND(hwnd_raw as *mut std::ffi::c_void);
                 crate::computer_use::windows_ax_ui::get_app_state_snapshot_for_window(
                     hwnd,
+                    pid as u32,
                     max_depth,
                     focus_window_only,
                 )
@@ -154,15 +155,10 @@ impl NativeComputerUseHost {
             .await
             .map_err(|e| OpenBitFunError::tool(e.to_string()))??;
 
-            let reg_pid = snap.app.pid.unwrap_or(0);
-
             // Auto-attach window screenshot (Codex parity). Failures are non-fatal.
             if capture_screenshot {
                 let started = std::time::Instant::now();
-                match self
-                    .screenshot_for_foreground_window(reg_pid, hwnd_raw)
-                    .await
-                {
+                match self.screenshot_for_foreground_window(pid, hwnd_raw).await {
                     Ok(shot) => {
                         debug!(
                             "computer_use.app_state: attached window screenshot ({}x{}, {} bytes, {}ms)",

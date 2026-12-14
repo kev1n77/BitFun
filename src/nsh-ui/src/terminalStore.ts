@@ -14,7 +14,7 @@ import {
   writeTerminal,
   type TerminalShell,
 } from "./api";
-import { fleetActive, invokeCommand, listenEvent, setFleetOwnerLookup } from "./bridge";
+import { backendConnection, fleetActive, invokeCommand, listenEvent, setFleetOwnerLookup } from "./bridge";
 import { fleetDeviceById } from "./fleetStore";
 import { Storage } from "nsh";
 import { isDeviceOnThisMachine } from "./shared/deviceScope";
@@ -517,15 +517,19 @@ export async function openProfile(
   workspaceId: string | null,
   profile: { name: string; shellId: string; shellType: string; startupCommand: string },
 ): Promise<void> {
+  // Creating the shell and replaying its history can outlive the tool's focus.
+  const connection = backendConnection();
+  const device = deviceContext();
+  const route = device ? { target: device, requireFleet: true } : undefined;
   const opened = await openTerminal(workspaceId, {
     shellId: profile.shellId || undefined,
     shellType: profile.shellType || undefined,
     title: profile.name,
   });
-  if (!opened) return;
+  if (!opened || connection !== backendConnection()) return;
   const command = profile.startupCommand.trim();
   if (!command) return;
-  await invokeCommand<unknown>("terminal_send_command", { sessionId: opened, command }, toolFleetRoute());
+  await invokeCommand<unknown>("terminal_send_command", { sessionId: opened, command }, route);
 }
 
 /** Opens one more shell for the workspace and puts it on screen. */
@@ -569,7 +573,7 @@ export async function openTerminal(
       ...(!remote && !shell && override?.shellType ? { shellType: override.shellType } : {}),
       cols: lastSize.cols,
       rows: lastSize.rows,
-    }, device ? { target: device } : undefined);
+    }, device ? { target: device, requireFleet: true } : undefined);
     terminalTabs.update(current => [
       ...current,
       {

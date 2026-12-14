@@ -10,9 +10,10 @@ import { firstAvatarGrapheme } from "./studio";
  * to the package glyph, as the desktop falls back to lucide's Box.
  */
 const SPACE_ICON_MAP: Readonly<Record<string, IconName>> = {
+  agent: "agent",
   "app-window": "layers",
   aperture: "compass",
-  bot: "bot",
+  bot: "agent",
   box: "package",
   code: "code",
   database: "database",

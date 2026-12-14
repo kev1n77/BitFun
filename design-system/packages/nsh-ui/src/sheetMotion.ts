@@ -31,25 +31,34 @@ export interface SheetMotionOptions {
  */
 export function createSheetMotion(options: SheetMotionOptions) {
   const present = signal(untracked(options.open));
-  const progress = createAnimatedValue(untracked(options.open) ? 1 : 0);
+  const progress = createAnimatedValue(0);
   let activeAnim: CompositeAnimation | null = null;
   let dragging = false;
   const duration = (mobile: number, desktop: number) => options.compact?.() ? mobile : desktop;
 
   const stopAnim = () => {
-    activeAnim?.stop();
+    const previous = activeAnim;
     activeAnim = null;
+    previous?.stop();
   };
   cleanup(stopAnim);
 
+  const endDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    progress.flattenOffset();
+  };
+
   const runTo = (target: 0 | 1, ms: number, onDone?: (finished: boolean) => void) => {
     stopAnim();
-    activeAnim = Animated.timing(progress, {
+    const animation = Animated.timing(progress, {
       toValue: target,
       duration: ms,
       easing: motionReduced() ? MOTION_EASE_STANDARD_BEZIER : MOTION_EASE_DRAWER_BEZIER,
     });
-    void activeAnim.start(({ finished }) => {
+    activeAnim = animation;
+    void animation.start(({ finished }) => {
+      if (animation !== activeAnim) return;
       activeAnim = null;
       onDone?.(finished);
     });
@@ -64,17 +73,23 @@ export function createSheetMotion(options: SheetMotionOptions) {
         present.set(true);
       }
       if (dragging) return;
+      if (options.instant?.()) {
+        stopAnim();
+        progress.set(1);
+        return;
+      }
       const edge = untracked(options.edge);
       const enterMs = motionReduced()
         ? REDUCED_MOTION_FADE_MS
         : edge === "center"
-          ? duration(340, MOTION_DURATION.sheetInDesktop)
+          ? duration(MOTION_DURATION.sheetInMobile, MOTION_DURATION.sheetInDesktop)
           : duration(MOTION_DURATION.sheetInMobile, MOTION_DURATION.drawerIn);
       runTo(1, enterMs);
       return;
     }
 
     if (!untracked(present)) return;
+    endDrag();
     if (options.instant?.() && !options.animateHeadlessExit) {
       stopAnim();
       progress.set(0);
@@ -93,6 +108,16 @@ export function createSheetMotion(options: SheetMotionOptions) {
     });
   });
 
+  const restoreOpen = (velocity: number) => {
+    stopAnim();
+    if (motionReduced() || options.instant?.()) {
+      progress.set(1);
+      return;
+    }
+    activeAnim = Animated.spring(progress, { toValue: 1, stiffness: 420, damping: 38, mass: 1, velocity });
+    void activeAnim.start();
+  };
+
   const panResponder = PanResponder.create({
     onStartShouldSetPanResponder: () => false,
     onMoveShouldSetPanResponder: (_event, state) => {
@@ -105,72 +130,40 @@ export function createSheetMotion(options: SheetMotionOptions) {
     },
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: () => {
-      dragging = true;
       stopAnim();
+      // Keep the exact presentation value on the UI thread, even when a
+      // finger takes over before the entrance or a spring has settled.
+      progress.extractOffset();
+      dragging = true;
     },
     onPanResponderMove: (_event, state) => {
       if (!dragging) return;
       const edge = options.edge();
       const span = Math.max(180, options.extent());
       const rawDelta = edge === "bottom" ? state.dy : edge === "left" ? -state.dx : state.dx;
-      const nextProgress = rawDelta >= 0
-        ? Math.max(0, 1 - rawDelta / span)
-        : 1 + Math.min(0.08, (-rawDelta * 0.18) / span);
-      progress.set(nextProgress);
+      progress.set(rawDelta >= 0
+        ? -Math.min(1, rawDelta / span)
+        : Math.min(0.08, (-rawDelta * 0.18) / span));
     },
     onPanResponderRelease: (_event, state) => {
-      dragging = false;
+      if (!dragging) return;
+      endDrag();
       const edge = options.edge();
       const span = Math.max(180, options.extent());
       const rawDelta = edge === "bottom" ? state.dy : edge === "left" ? -state.dx : state.dx;
       const velocity = edge === "bottom" ? state.vy : edge === "left" ? -state.vx : state.vx;
       const allowed = options.canDismiss ? options.canDismiss() : true;
-      const shouldDismiss = allowed && (rawDelta > span * 0.32 || velocity > 520);
-
-      if (shouldDismiss && options.onDismiss) {
-        options.onDismiss();
-        // If the owner refused to close (e.g. unsaved confirmation), spring back cleanly.
-        if (options.open()) {
-          if (motionReduced()) {
-            progress.set(1);
-          } else {
-            stopAnim();
-            activeAnim = Animated.spring(progress, {
-              toValue: 1,
-              stiffness: 420,
-              damping: 38,
-              mass: 1,
-            });
-            void activeAnim.start();
-          }
-        }
-        return;
+      if (allowed && (rawDelta > span * 0.32 || velocity > 520)) {
+        options.onDismiss?.();
+        // A guarded form can decline dismissal.
+        if (!options.open()) return;
       }
-
-      if (motionReduced()) {
-        progress.set(1);
-        return;
-      }
-      stopAnim();
-      activeAnim = Animated.spring(progress, {
-        toValue: 1,
-        stiffness: 420,
-        damping: 38,
-        mass: 1,
-        velocity: Math.max(-4, Math.min(4, -velocity / span)),
-      });
-      void activeAnim.start();
+      restoreOpen(Math.max(-4, Math.min(4, -velocity / span)));
     },
     onPanResponderTerminate: () => {
-      dragging = false;
-      if (!options.open()) return;
-      if (motionReduced()) {
-        progress.set(1);
-      } else {
-        stopAnim();
-        activeAnim = Animated.spring(progress, { toValue: 1, stiffness: 420, damping: 38, mass: 1 });
-        void activeAnim.start();
-      }
+      if (!dragging) return;
+      endDrag();
+      if (options.open()) restoreOpen(0);
     },
   });
 
@@ -185,17 +178,17 @@ export function createSheetMotion(options: SheetMotionOptions) {
     const edge = options.edge();
     const span = Math.max(180, options.extent());
     if (edge === "bottom") {
-      return [{ translateY: progress.interpolate({ inputRange: [0, 1, 1.08], outputRange: [span, 0, -span * 0.08] }) }];
+      return [{ translateY: progress.interpolate({ inputRange: [0, 1, 1.08], extrapolate: "clamp", outputRange: [span, 0, -span * 0.08] }) }];
     }
     if (edge === "left") {
-      return [{ translateX: progress.interpolate({ inputRange: [0, 1, 1.08], outputRange: [-span, 0, span * 0.08] }) }];
+      return [{ translateX: progress.interpolate({ inputRange: [0, 1, 1.08], extrapolate: "clamp", outputRange: [-span, 0, span * 0.08] }) }];
     }
     if (edge === "right") {
-      return [{ translateX: progress.interpolate({ inputRange: [0, 1, 1.08], outputRange: [span, 0, -span * 0.08] }) }];
+      return [{ translateX: progress.interpolate({ inputRange: [0, 1, 1.08], extrapolate: "clamp", outputRange: [span, 0, -span * 0.08] }) }];
     }
     return [
       { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
-      { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] }) },
+      { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.975, 1] }) },
     ];
   };
 

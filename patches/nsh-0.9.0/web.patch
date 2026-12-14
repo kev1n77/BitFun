@@ -91,3 +91,67 @@
    }
  
    /**
+--- a/nsh.js
++++ b/nsh.js
+@@ -10829,7 +10829,14 @@
+     // the core shows the focus by it (`focus-visible:`), as the browser
+     // decides `:focus-visible`. Only a change crosses to the engine.
+     root.addEventListener("pointerdown", () => this.inputWith(1), true);
+-    window.addEventListener("keydown", (e) => MODALITY_KEYS_SKIPPED.has(e.key) || this.inputWith(0), true);
++    window.addEventListener("keydown", (e) => {
++      if (MODALITY_KEYS_SKIPPED.has(e.key)) return;
++      // Preserve pointer focus styling while the browser copies a selection.
++      const copyModifier = APPLE ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
++      if (copyModifier && !e.shiftKey && !e.altKey &&
++          (keyCode(e) === "c".charCodeAt(0) || (!APPLE && e.key === "Insert"))) return;
++      this.inputWith(0);
++    }, true);
+     root.addEventListener("pointerdown", (e) => this.pointerDown(e));
+     // A responder that blocks native scrolling (`setResponder`, a
+     // `TouchClaim`'s `block_native`) keeps its touches: the browser would
+--- a/nsh.js
++++ b/nsh.js
+@@ -3693,6 +3693,8 @@ class Player {
+   op_t([, id, cx, cy, , , runs, styles, selectable, selection, color, backgrounds, links, copies, label]) {
+     const el = this.view(id);
+-    if (!el) return;
++    // A native field already draws its placeholder, text and selection.
++    // A second layer of text runs can escape the field's bounds.
++    if (!el || el._field) return;
+     // What its attachments copy as (`copyText`): `[offset, text, run,
+     // before]`, by where the copy puts them among the runs.
+     el._copyTexts = copies?.length ? copies : null;
+@@ -6908,6 +6910,12 @@ class Player {
+     let restoreSelection = null;
+     if (!field || field.tagName !== tag) {
+       const old = field;
++      // The initial text mount can precede the field in the same batch.
++      if (!old && el._textLabel != null) {
++        this.replaceRuns(el, 0, 0, [], []);
++        el._copyTexts = null;
++        el._textLabel = null;
++      }
+       const value = old ? old.value : "";
+       const known = old ? old._known : "";
+       const count = old ? old._count : 0;
+--- a/nsh.js
++++ b/nsh.js
+@@ -11926,7 +11926,8 @@
+       // Where the glide is: browsers round the offsets they are given.
+       a.at = [el.scrollLeft, el.scrollTop];
+       const step = (now) => {
+-        const k = 1 - Math.pow(0.75, (now - a.last) / 16.7);
++        const dt = Math.max(0, Math.min(now - a.last, 50));
++        const k = 1 - Math.pow(0.55, dt / 16.7);
+         a.last = now;
+         const x = a.at[0] + (a.x - a.at[0]) * k;
+         const y = a.at[1] + (a.y - a.at[1]) * k;
+@@ -12053,7 +12054,7 @@
+ 
+   /** One frame of `el`'s scroll animation (`animateScroll`). */
+   stepScroll(el, a, now) {
+-    const t = Math.min((now - a.start) / SCROLL_MS, 1);
++    const t = Math.min(Math.max((now - a.start) / SCROLL_MS, 0), 1);
+     const k = 1 - (1 - t) ** 3;
+     el.scrollLeft = a.fromX + (a.x - a.fromX) * k;
+     el.scrollTop = a.fromY + (a.y - a.fromY) * k;

@@ -5,14 +5,35 @@ use openbitfun_agent_tools::computer_use_host::ComputerUseLastMutationKind;
 use openbitfun_agent_tools::computer_use_host::VisualMark;
 use tool_runtime::computer_use::ComputerUseOptimizer;
 
+/// Freshness for foreground input only. A click consumes the pointer position,
+/// but can establish keyboard focus in the observed window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum InputReadiness {
+    NeedsObservation,
+    Ready,
+    AfterPrimaryClick,
+}
+
+impl InputReadiness {
+    pub(super) fn needs_capture_for_click(self) -> bool {
+        self != Self::Ready
+    }
+
+    pub(super) fn enter_ready(self) -> bool {
+        self != Self::NeedsObservation
+    }
+}
+
 /// Unified mutable session state for computer use — one mutex instead of five.
 /// State transitions are applied centrally after each action (screenshot, pointer move, click, etc.).
 #[derive(Debug)]
 pub(super) struct ComputerUseSessionMutableState {
     pub(super) observations: crate::computer_use::observation_cache::ObservationCache<PointerMap>,
-    /// When true, a fresh `screenshot_display` is required before `click` and before `key_chord` that sends Return/Enter
-    /// (set after pointer moves / click; cleared after screenshot).
-    pub(super) click_needs_fresh_screenshot: bool,
+    pub(super) input_readiness: InputReadiness,
+    /// A foreground move and press are separate calls. Reject an intervening
+    /// change of physical cursor position or window geometry, even within one HWND.
+    #[cfg(target_os = "windows")]
+    pub(super) moved_to: Option<super::windows_input::Destination>,
     /// After click / key / type / scroll / drag: recommend a **`screenshot`** to confirm UI state (Cowork verify).
     /// Cleared on the next successful `screenshot_display`.
     pub(super) pending_verify_screenshot: bool,
@@ -64,10 +85,14 @@ impl ComputerUseSessionMutableState {
         }
     }
     fn clear_derived_state(&mut self) {
-        self.click_needs_fresh_screenshot = true;
+        self.input_readiness = InputReadiness::NeedsObservation;
         self.pending_verify_screenshot = false;
         self.last_mutation_kind = None;
         self.optimizer.clear_history();
+        #[cfg(target_os = "windows")]
+        {
+            self.moved_to = None;
+        }
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         {
             self.interactive_view_cache.clear();
@@ -78,7 +103,9 @@ impl ComputerUseSessionMutableState {
     pub(super) fn new() -> Self {
         Self {
             observations: Default::default(),
-            click_needs_fresh_screenshot: true,
+            input_readiness: InputReadiness::NeedsObservation,
+            #[cfg(target_os = "windows")]
+            moved_to: None,
             pending_verify_screenshot: false,
             optimizer: ComputerUseOptimizer::new(),
             last_mutation_kind: None,
@@ -93,24 +120,43 @@ impl ComputerUseSessionMutableState {
     /// Called after a successful screenshot capture.
     pub(super) fn transition_after_screenshot(&mut self, id: String, map: PointerMap) {
         self.observations.record_image(id, map);
-        self.click_needs_fresh_screenshot = false;
+        #[cfg(target_os = "windows")]
+        {
+            self.moved_to = None;
+        }
+        self.input_readiness = InputReadiness::Ready;
         self.pending_verify_screenshot = false;
         self.last_mutation_kind = Some(ComputerUseLastMutationKind::Screenshot);
     }
 
-    /// Called after pointer mutation (move, step, relative), click, scroll, key_chord, or type_text.
+    /// Movement, scroll and keyboard shortcuts can change the next input's destination.
     pub(super) fn transition_after_pointer_mutation(&mut self) {
-        self.click_needs_fresh_screenshot = true;
+        self.input_readiness = InputReadiness::NeedsObservation;
         // Note: `last_mutation_kind` is set explicitly by the calling
         // action (PointerMove / Click / Scroll / KeyChord / TypeText / Drag)
         // so we do not overwrite it here with a generic value.
     }
 
-    /// Called after click (same effect as pointer mutation for freshness).
-    pub(super) fn transition_after_click(&mut self) {
-        self.click_needs_fresh_screenshot = true;
+    pub(super) fn transition_after_click(&mut self, primary: bool) {
+        self.input_readiness = if primary && self.observations.latest_image().is_some() {
+            InputReadiness::AfterPrimaryClick
+        } else {
+            InputReadiness::NeedsObservation
+        };
         self.pending_verify_screenshot = true;
         self.last_mutation_kind = Some(ComputerUseLastMutationKind::Click);
+    }
+
+    /// Consume readiness before dispatch. A failed native key-up can follow a
+    /// delivered key-down, so an error must not leave a second submit armed.
+    pub(super) fn take_enter_readiness(&mut self) -> InputReadiness {
+        std::mem::replace(&mut self.input_readiness, InputReadiness::NeedsObservation)
+    }
+
+    pub(super) fn forget_click_focus(&mut self) {
+        if self.input_readiness == InputReadiness::AfterPrimaryClick {
+            self.input_readiness = InputReadiness::NeedsObservation;
+        }
     }
 
     /// Called after key, typing, scroll, or drag — UI likely changed; next `screenshot` should confirm.

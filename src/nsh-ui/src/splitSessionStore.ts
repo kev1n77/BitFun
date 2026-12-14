@@ -1,4 +1,5 @@
-import { contextUsage, restoreContextUsage } from "./composerStatusStore";
+import { applySteeringReceipt, dismissSteeringBubble, reconcileSteeringBubbles, showSteeringBubble } from "./steeringBubbles";
+import { midTurnSendPolicy } from "./sendPolicyStore";
 import {
   beginExternalContinuation,
   externalSubmissionId,
@@ -7,6 +8,7 @@ import {
   swapExternalHistory,
 } from "./externalSessionHistory";
 import { transferComposerDraft } from "./composerDraftStore";
+import { clearAcceptedHandoff, handoffBlockReason, handoffMetadata } from "./acpHandoff";
 // Independent state and operations for the secondary split session pane (Pane 1).
 //
 // Pane 1 releases its loaded transcript and streaming state on close or switch.
@@ -31,7 +33,7 @@ import {
   type FileAttachment,
   type ImageAttachment,
 } from "./attachmentStore";
-import { fleetActive, invokeCommand } from "./bridge";
+import { backendConnection, fleetActive, invokeCommand } from "./bridge";
 import { secondaryComposerDraft, stageComposerChange } from "./composerDraftStore";
 import { requestSideQuestionClose, sideQuestionOpen } from "./btwStore";
 import { fleetDeviceById, fleetSessionRow, fleetWorkspaceByKey } from "./fleetStore";
@@ -54,6 +56,8 @@ import {
   auxOwnerPane,
   auxPaneOpen,
   agentTypeOf,
+  beginTranscriptMetadataRead,
+  bindAcpTurnAgent,
   chosenAgentType,
   clearSecondaryStreamedText,
   createClientTurnId,
@@ -129,10 +133,10 @@ const secondaryTranscriptWindow = createTranscriptWindow({
       reconcilePlanBuildTurns(sessionKey(meta.sessionId, meta.deviceId), turns);
     }
   },
-  captureReadStart: key => untracked(() => contextUsage()[key]),
-  onTailCommit: ({ sessionId, key, deviceId, view, turns, usageAtReadStart, customOnCommit }) => {
+  beginMetadataRead: beginTranscriptMetadataRead,
+  onTailCommit: ({ sessionId, key, deviceId, view, turns, customOnCommit }) => {
+    reconcileSteeringBubbles(key, turns);
     if (view.isSubagent) rememberSubagentSession(key);
-    restoreContextUsage(key, view.contextUsage, usageAtReadStart as ReturnType<typeof contextUsage>[string]);
     secondaryExternalHistory.update(key, view.externalHistory);
     if (customOnCommit) {
       customOnCommit(turns);
@@ -215,6 +219,7 @@ export const secondaryWorkspaceRecord = computed<WorkspaceRecord | null>(() => {
     if (row) {
       return {
         id: row.workspaceId,
+        deviceId: dev,
         name: row.name,
         rootPath: row.rootPath,
         workspaceKind: row.kind === "remote_ssh" ? "remote" : row.kind,
@@ -291,6 +296,7 @@ export function setSecondaryPendingTurn(
   turnId?: string,
   images?: ImageAttachment[],
   referenceDraft?: SessionReferenceDraft,
+  agentType?: string,
 ): void {
   const trimmed = userText.trim();
   if (!sessionId || (!trimmed && !(images && images.length > 0) && !(referenceDraft && referenceDraft.references.length > 0))) {
@@ -299,6 +305,7 @@ export function setSecondaryPendingTurn(
   const key = secondarySessionKey() ?? sessionKey(sessionId, secondarySessionDevice());
   secondaryPendingTurnState.set({
     sessionId,
+    ...(agentType ? { agentType } : {}),
     sessionKey: key,
     submissionId: turnId || createClientTurnId(),
     ...(turnId ? { turnId } : {}),
@@ -693,7 +700,7 @@ export async function loadSecondaryEarlierTurns(options?: { force?: boolean }): 
 export async function sendSecondaryTurn(
   text: string,
   sendDuringTurn?: "immediate" | "queue",
-  options?: { attachments?: ImageAttachment[]; references?: SessionReferenceCandidate[]; turnId?: string; externalCommand?: ExternalCommandSubmission },
+  options?: { attachments?: ImageAttachment[]; references?: SessionReferenceCandidate[]; turnId?: string; externalCommand?: ExternalCommandSubmission; useAcpHandoff?: boolean },
 ): Promise<SubmitUserMessageResult["outcome"] | null> {
   const sessionId = secondarySessionId();
   const origin = secondarySessionKey();
@@ -711,7 +718,7 @@ export async function sendSecondaryTurn(
   if (!message.text && outgoingImages.length === 0) return null;
 
   const device = secondarySessionDevice();
-  const agentType = agentTypeOf(sessionId, device);
+  const owner = agentTypeOf(sessionId, device);
   const route = secondaryRouteOptions(device);
   const workspaceId = secondaryWorkspaceId() || undefined;
   const attachments = buildAttachmentContexts(outgoingImages, { deviceId: device, workspace: secondaryWorkspaceRecord() });
@@ -727,6 +734,16 @@ export async function sendSecondaryTurn(
 
   const history = secondaryExternalHistory.history();
   const source = history?.kind === "source" ? history : null;
+  const handoff = options?.useAcpHandoff ? draft.acpHandoff : undefined;
+  if (handoff) {
+    const reason = handoffBlockReason(handoff, sessionId, device, workspaceId, owner,
+      Boolean(secondaryPendingTurnState() || running || source || external?.execution));
+    if (reason) {
+      secondarySendNotice.set(reason);
+      return null;
+    }
+  }
+  const agentType = handoff ? "acp:" + handoff.toClientId : owner;
   if (source && (!source.viewedTurnId || external)) {
     secondaryTurnError.set(tr("sessions.externalHistoryOpenBeforeSend"));
     return null;
@@ -734,10 +751,14 @@ export async function sendSecondaryTurn(
   const continueFromTurnId = source?.viewedTurnId;
   const finishContinuation = continueFromTurnId ? beginExternalContinuation(origin) : undefined;
   if (finishContinuation === null) return null;
-  const clientTurnId = continueFromTurnId ? externalSubmissionId(draft, continueFromTurnId, createClientTurnId) : !running && !external?.execution ? (options?.turnId || createClientTurnId()) : options?.turnId;
+  const clientTurnId = continueFromTurnId ? externalSubmissionId(draft, continueFromTurnId, createClientTurnId) : !external?.execution ? (options?.turnId || createClientTurnId()) : options?.turnId;
   const pendingRefDraft = message.userMessageMetadata && references.length
     ? { text: displayBody, references }
     : undefined;
+  const followup = running && !source && !references.length && clientTurnId
+    ? { sessionKey: origin, turnId: clientTurnId, text: message.displayText, images: outgoingImages, createdAt: Date.now() }
+    : null;
+  const previewSteering = followup && (sendDuringTurn ?? midTurnSendPolicy(device || undefined)) === "immediate";
   let restoreDraft = () => {};
   batch(() => {
     secondaryTurnError.set("");
@@ -748,8 +769,9 @@ export async function sendSecondaryTurn(
       ...(!retry && draft.images.length ? { images: [] } : {}),
       ...(!retry && draft.files.length ? { files: [] } : {}),
     });
+    if (previewSteering) showSteeringBubble(followup);
     if (!running && !source) {
-      setSecondaryPendingTurn(sessionId, message.displayText, clientTurnId, outgoingImages, pendingRefDraft);
+      setSecondaryPendingTurn(sessionId, message.displayText, clientTurnId, outgoingImages, pendingRefDraft, agentType);
     }
   });
 
@@ -769,7 +791,8 @@ export async function sendSecondaryTurn(
         outcome = "started";
         return;
       }
-      const metadata = await boardTurnMetadata()?.(1, origin, message.userMessageMetadata) ?? message.userMessageMetadata;
+      let metadata = await boardTurnMetadata()?.(1, origin, message.userMessageMetadata) ?? message.userMessageMetadata;
+      if (handoff) metadata = await handoffMetadata(handoff, message.displayText, target, metadata);
       const result = await submitUserMessage(
         {
           sessionId,
@@ -777,7 +800,7 @@ export async function sendSecondaryTurn(
           ...(continueFromTurnId ? { continueFromTurnId } : {}),
           text: message.text,
           ...(clientTurnId ? { turnId: clientTurnId } : {}),
-          ...(external || message.userMessageMetadata ? { displayText: message.displayText } : {}),
+          ...(external || metadata ? { displayText: message.displayText } : {}),
           ...(metadata ? { userMessageMetadata: metadata } : {}),
           agentType,
           ...(attachments.length ? { attachments } : {}),
@@ -785,6 +808,13 @@ export async function sendSecondaryTurn(
         },
         route,
       );
+      if (handoff && result.outcome === "started") {
+        clearAcceptedHandoff(target, handoff);
+        if (target.connection === backendConnection() && agentTypeOf(sessionId, device) === owner
+          && (!runningTurns()[origin] || runningTurns()[origin] === result.turnId)) {
+          bindAcpTurnAgent(sessionId, device, agentType);
+        }
+      }
       if (source) {
         if (!result.forkedSessionId) throw new Error(tr("sessions.externalHistoryUpdateHost"));
         if (result.outcome === "failed") restoreDraft();
@@ -806,6 +836,8 @@ export async function sendSecondaryTurn(
         return;
       }
       outcome = result.outcome;
+      if (followup && applySteeringReceipt(followup, result, Boolean(previewSteering), runningTurns()[origin])) return;
+      if (result.outcome === "failed") throw new Error(result.error || tr("genui.sendFailed"));
       if (!target.isVisible()) return;
       if (result.outcome === "started") {
         bindSecondaryPendingTurnId(sessionId, result.turnId, message.displayText, outgoingImages);
@@ -816,9 +848,10 @@ export async function sendSecondaryTurn(
         if (result.outcome === "queued" && references.length && secondarySessionKey() === origin) {
           secondarySendNotice.set(tr("sessions.sessionReferenceQueues"));
         }
-        if (result.outcome === "steered") void loadSecondaryTurns(sessionId, { silent: true });
+        if (result.outcome === "steered" && !result.queueItemId) void loadSecondaryTurns(sessionId, { silent: true });
       }
     } catch (error) {
+      if (followup) dismissSteeringBubble(origin, followup.turnId);
       if (!running) clearSecondaryPendingTurn(sessionId, origin, clientTurnId);
       restoreDraft();
       if (target.isVisible()) {

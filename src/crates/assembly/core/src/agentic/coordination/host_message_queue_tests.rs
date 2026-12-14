@@ -1480,7 +1480,7 @@ fn steering_creates_persisted_user_turns_in_order_without_a_connected_caller() {
             .await
             .unwrap()
             .queue_epoch;
-        for turn_id in ["waiting", "steer-a", "steer-b"] {
+        for turn_id in ["waiting", "steer-a"] {
             let mut input = message(turn_id);
             input.content = format!("content {turn_id}");
             input.metadata.insert(
@@ -1492,7 +1492,8 @@ fn steering_creates_persisted_user_turns_in_order_without_a_connected_caller() {
                 .await
                 .unwrap();
         }
-        for turn_id in ["steer-a", "steer-b"] {
+        {
+            let turn_id = "steer-a";
             let promote = request(
                 Some(&epoch),
                 Action::Promote {
@@ -1503,6 +1504,27 @@ fn steering_creates_persisted_user_turns_in_order_without_a_connected_caller() {
             );
             scheduler.manage_host_queue(promote.clone()).await.unwrap();
             scheduler.manage_host_queue(promote).await.unwrap();
+        }
+        // An immediate composer submission joins the same handoff in arrival
+        // order. A replay returns its existing receipt without publishing twice.
+        let target = SchedulerUserMessageTarget(scheduler.clone());
+        let mut input = user_message("steer-b", DialogTriggerSource::DesktopUi);
+        input.message = "content steer-b".into();
+        input.metadata.insert(
+            "context".into(),
+            serde_json::json!({"path":"/workspace/source.rs"}),
+        );
+        for _ in 0..2 {
+            let outcome = submit_user_message(
+                &target,
+                openbitfun_config_contracts::ChatInputSendDuringTurn::Immediate,
+                input.clone(),
+            )
+            .await
+            .unwrap();
+            assert!(
+                matches!(outcome, UserMessageSubmitOutcome::Steered { ref queue_item_id, .. } if queue_item_id == "steer-b")
+            );
         }
         assert!(scheduler
             .round_injection_source
@@ -1795,17 +1817,15 @@ impl UserMessageSubmissionTarget for SchedulerUserMessageTarget {
     fn is_busy(&self, session_id: &str) -> bool {
         self.0.is_session_busy_or_queued(session_id)
     }
-    async fn steer(&self, request: AgentDialogSteerRequest) -> PortResult<DialogSteerOutcome> {
-        AgentDialogTurnPort::steer_dialog_turn(self.0.as_ref(), request).await
-    }
     async fn submit(&self, request: AgentDialogTurnRequest) -> PortResult<DialogSubmitOutcome> {
         AgentDialogTurnPort::submit_dialog_turn(self.0.as_ref(), request).await
     }
     async fn enqueue(
         &self,
         request: AgentDialogTurnRequest,
+        steer_target: Option<&str>,
     ) -> PortResult<openbitfun_runtime_ports::DialogQueueSnapshot> {
-        self.0.admit_user_message(request).await
+        self.0.admit_user_message(request, steer_target).await
     }
 }
 
@@ -1883,17 +1903,17 @@ async fn user_message_queue_policy_lands_in_the_host_queue_for_every_source() {
 
     // A retried admission is idempotent; a changed payload is refused.
     let retried = scheduler
-        .admit_user_message(user_message(
-            "desktop-queued",
-            DialogTriggerSource::DesktopUi,
-        ))
+        .admit_user_message(
+            user_message("desktop-queued", DialogTriggerSource::DesktopUi),
+            None,
+        )
         .await
         .unwrap();
     assert_eq!(retried.receipt.unwrap().status, Status::Queued);
     let mut changed = user_message("desktop-queued", DialogTriggerSource::DesktopUi);
     changed.message = "different".into();
     assert!(scheduler
-        .admit_user_message(changed)
+        .admit_user_message(changed, None)
         .await
         .unwrap_err()
         .message
@@ -1915,10 +1935,41 @@ async fn user_message_immediate_policy_steers_the_running_turn() {
         panic!("expected steering, got {outcome:?}");
     };
     assert_eq!(turn_id, "active-turn");
-    // Steering is not a queue row.
+    // The host owns the next turn with the submitted ID.
     let listed = scheduler
         .manage_host_queue(request(None, Action::List))
         .await
         .unwrap();
-    assert!(listed.items.is_empty());
+    assert_eq!(listed.items.len(), 1);
+    assert_eq!(listed.items[0].turn_id, "steer-me");
+    assert_eq!(listed.items[0].status, Status::SteeringPending);
+    assert!(scheduler
+        .round_injection_source
+        .take_pending("host-queue-session", "active-turn")
+        .is_empty());
+    assert!(scheduler.release_steering_turns("host-queue-session", "active-turn"));
+    assert_eq!(
+        scheduler
+            .dequeue_next("host-queue-session")
+            .unwrap()
+            .turn_id
+            .as_deref(),
+        Some("steer-me")
+    );
+}
+
+#[tokio::test]
+async fn host_queue_direct_steering_cannot_interrupt_a_replacement_turn() {
+    let (scheduler, _, _root, _) = fixture().await;
+    let snapshot = scheduler
+        .admit_user_message(
+            user_message("follow-up", DialogTriggerSource::RemoteRelay),
+            Some("already-finished"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(snapshot.receipt.unwrap().status, Status::Queued);
+    assert!(!scheduler
+        .round_injection_source
+        .should_yield_to_user_turn("host-queue-session", "active-turn"));
 }

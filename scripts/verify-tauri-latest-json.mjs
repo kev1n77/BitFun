@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { isV2Beta } from './release-channel.mjs';
 import { readFileSync } from 'fs';
 
 const args = parseArgs(process.argv.slice(2));
@@ -46,6 +47,10 @@ for (const [platform, entry] of Object.entries(manifest.platforms)) {
       fail(`Invalid signed Windows setup entry for ${platform}`);
     }
   }
+  if (platform.startsWith('windows-') && entry.url.endsWith('-windows-installer.exe') &&
+      (entry.setup?.url !== entry.url || entry.setup?.signature !== entry.signature)) {
+    fail(`Windows installer ${platform} must also be available to clients that read setup`);
+  }
 }
 
 for (const platform of bridgePlatforms) {
@@ -71,8 +76,13 @@ for (const platform of Object.keys(manifest.platforms)) {
 
 const manualInstallers = manifest.manual_installers || {};
 for (const [platform, entry] of Object.entries(manifest.platforms)) {
+  const betaWindows = isV2Beta(manifest.version) && platform.startsWith('windows-');
+  if (betaWindows && (!entry.url.endsWith('-windows.zip') || !entry.setup)) {
+    fail(`2.0 Beta requires both signed Windows packages for ${platform}`);
+  }
+  const installerUrl = betaWindows ? entry.setup.url : entry.url;
   if (/^(windows|linux)-/.test(platform) &&
-      manualInstallers[platform.slice(0, -4)]?.url !== entry.url) {
+      manualInstallers[platform.slice(0, -4)]?.url !== installerUrl) {
     fail(`Portable updater ${platform} does not match its installer URL`);
   }
 }
@@ -97,7 +107,9 @@ for (const [platform, entry] of Object.entries(manualInstallers)) {
 if (checkUrls) {
   for (const [platform, entry] of Object.entries(manifest.platforms)) {
     await assertUrlAvailable(platform, entry.url);
-    if (entry.setup) await assertUrlAvailable(`${platform} setup`, entry.setup.url);
+    if (entry.setup && entry.setup.url !== entry.url) {
+      await assertUrlAvailable(`${platform} setup`, entry.setup.url);
+    }
   }
   for (const [platform, entry] of Object.entries(manualInstallers)) {
     await assertUrlAvailable(`manual installer ${platform}`, entry.url);

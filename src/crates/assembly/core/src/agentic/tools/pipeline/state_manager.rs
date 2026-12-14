@@ -161,6 +161,13 @@ impl ToolStateManager {
         }
     }
 
+    pub(in crate::agentic) fn has_unfinished_tasks(&self, session_id: &str) -> bool {
+        self.tasks.iter().any(|task| {
+            task.context.session_id == session_id
+                && !tool_task_state_kind(&task.state).is_terminal()
+        })
+    }
+
     /// Get all tasks of a session
     pub fn get_session_tasks(&self, session_id: &str) -> Vec<ToolTask> {
         self.tasks
@@ -413,6 +420,19 @@ mod tests {
             },
             ToolExecutionOptions::default(),
         )
+    }
+
+    #[tokio::test]
+    async fn unfinished_tool_tasks_block_only_their_own_session_eviction() {
+        let manager = ToolStateManager::new(Arc::new(BlockingEventSink {
+            started: tokio::sync::Notify::new(),
+            release: tokio::sync::Notify::new(),
+        }));
+        let id = manager.create_task(test_task("pending")).await;
+        assert!(manager.has_unfinished_tasks("session-1"));
+        assert!(!manager.has_unfinished_tasks("session-2"));
+        manager.remove_task(&id);
+        assert!(!manager.has_unfinished_tasks("session-1"));
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

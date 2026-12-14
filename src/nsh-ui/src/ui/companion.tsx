@@ -84,7 +84,7 @@ function PetPicturePlaceholder(props: { width: number; height: number; failed: b
           backgroundColor: palette().surfaceTertiary,
         }}
       >
-        <Icon name="bot" size={20} color={palette().textMuted} />
+        <Icon name="agent" size={20} color={palette().textMuted} />
       </View>
     </If>
   );

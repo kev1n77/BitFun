@@ -101,11 +101,12 @@ impl From<UserMessageSubmitOutcome> for SubmitUserMessageResponse {
             UserMessageSubmitOutcome::Steered {
                 turn_id,
                 steering_id,
+                queue_item_id,
                 ..
             } => Self {
                 outcome: "steered",
                 turn_id,
-                queue_item_id: None,
+                queue_item_id: Some(queue_item_id),
                 steering_id: Some(steering_id),
                 forked_session_id: None,
                 error: None,
@@ -151,6 +152,7 @@ pub async fn submit_user_message(
     // Check whether this session is bound to an external ACP agent (`acp:<client_id>`)
     // before touching the native coordinator lock.
     let explicit_agent_type = trimmed(request.agent_type);
+    let mut recovered_workspace = None;
     let resolved_acp_client_id = if request.continue_from_turn_id.is_none() {
         let mut candidate_agent = explicit_agent_type.clone().or_else(|| {
             coordinator
@@ -158,7 +160,29 @@ pub async fn submit_user_message(
                 .get_session(&session_id)
                 .map(|session| session.agent_type.clone())
         });
-        if candidate_agent.is_none() && (workspace_id.is_some() || workspace_path.is_some()) {
+        // A tab can outlive its workspace row. Also, the native coordinator
+        // can still remember the first ACP agent after a successful handoff.
+        let may_be_acp = candidate_agent
+            .as_deref()
+            .is_none_or(openbitfun_core::agentic::session_policy::is_acp_mode_id);
+        if workspace_id.is_none() && workspace_path.is_none() && may_be_acp {
+            let sessions = coordinator.get_session_manager();
+            if let Some(binding) = sessions
+                .resolve_session_workspace_binding(&session_id)
+                .await
+            {
+                if explicit_agent_type.is_none() {
+                    if let Some(record) = sessions
+                        .load_session_metadata(&binding.session_storage_dir(), &session_id)
+                        .await
+                        .map_err(|error| error.to_string())?
+                    {
+                        candidate_agent = Some(record.agent_type);
+                    }
+                }
+                recovered_workspace = binding.workspace_id.filter(|id| !id.trim().is_empty());
+            }
+        } else if explicit_agent_type.is_none() && may_be_acp {
             if let Ok(Some(metadata)) = runtime
                 .session_application()
                 .load_session_metadata(
@@ -183,7 +207,26 @@ pub async fn submit_user_message(
         None
     };
 
+    if resolved_acp_client_id.is_none()
+        && request
+            .user_message_metadata
+            .as_ref()
+            .and_then(|metadata| metadata.get("acpHandoff"))
+            .is_some()
+    {
+        return Err(
+            "An ACP handoff requires an external agent in the current conversation.".into(),
+        );
+    }
+
     if let Some(client_id) = resolved_acp_client_id {
+        let workspace_id = workspace_id.or(recovered_workspace);
+        if workspace_id.is_none() && workspace_path.is_none() {
+            return Err(
+                "Cannot resolve the workspace for this ACP conversation. Reopen it before sending."
+                    .into(),
+            );
+        }
         let turn_id = trimmed(request.turn_id).unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
         let image_contexts = if request.attachments.is_empty() {
             None
@@ -807,11 +850,12 @@ mod tests {
             session_id: "s".into(),
             turn_id: "running".into(),
             steering_id: "steer".into(),
+            queue_item_id: "next".into(),
         }
         .into();
         assert_eq!(
             serde_json::to_value(&steered).unwrap(),
-            serde_json::json!({"outcome": "steered", "turnId": "running", "steeringId": "steer"})
+            serde_json::json!({"outcome": "steered", "turnId": "running", "steeringId": "steer", "queueItemId": "next"})
         );
         let started: SubmitUserMessageResponse = UserMessageSubmitOutcome::Started {
             session_id: "s".into(),

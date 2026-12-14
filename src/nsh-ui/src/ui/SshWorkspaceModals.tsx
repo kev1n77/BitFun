@@ -28,6 +28,7 @@ import { localizeHostError, tr } from "../i18n";
 import {
   addLocalFolderToNewWorkspace,
   authPromptDescription,
+  authPromptDevice,
   authPromptError,
   authPromptKeyPath,
   authPromptLockUsername,
@@ -73,7 +74,7 @@ import {
   confirmNewWorkspace,
   confirmRemoteDelete,
   confirmRemoteWorkspaceRebind,
-  connectionStatuses,
+  connectionStatusOf,
   connectionTestReport,
   createAssistantFromNewWorkspace,
   createRemoteDirectory,
@@ -94,12 +95,14 @@ import {
   getBrowserParentPath,
   listeningPorts,
   loadNewWorkspaceEnvironmentContainers,
+  loadLocalDockerContainers,
   loadRemoteDirectory,
   loadSavedConnections,
   loadSshConfigHosts,
   loadWslDistributions,
   newWorkspaceBusy,
   newWorkspaceConnectedRemote,
+  newWorkspaceDeviceId,
   newWorkspaceDockerHost,
   newWorkspaceEnvOptions,
   workspaceDockerScan,
@@ -138,9 +141,10 @@ import {
   remoteFileBrowserOpen,
   remoteWorkspaceAliasOf,
   returnToSavedSshConnections,
-  sameWorkspaceSource,
+  dockerContainerUnavailable,
   savedConnections,
   savedConnectionTarget,
+  savedEnvironmentUnavailable,
   saveSshConnectionForm,
   selectNewWorkspaceHostOption,
   setNewWorkspaceSource,
@@ -154,6 +158,7 @@ import {
   sshConnectingId,
   sshConnectionModalOpen,
   sshConnectionView,
+  sshDeviceId,
   sshContainerHost,
   sshEditingProfile,
   sshEditOnly,
@@ -327,10 +332,10 @@ function FieldSection(props: {
 
 const NEW_CONNECTION_OPTION = "__new_connection__";
 
-function newWorkspaceSubtitle(): string | undefined {
+function deviceSubtitle(deviceId: string): string | undefined {
   if (fleetActive()) {
-    const dev = fleetDeviceById(deviceContext());
-    if (dev && !dev.isClientDevice && dev.name) {
+    const dev = fleetDeviceById(deviceId);
+    if (dev?.name && (!dev.isClientDevice || deviceId !== deviceContext())) {
       return tr("ssh.deviceWorkspaceSubtitle", { device: dev.name });
     }
   }
@@ -464,9 +469,39 @@ function DockerHostCredentials(props: {
   );
 }
 
+function WorkspaceRebindPrompt() {
+  return (
+    <If when={browserPendingRebind()}>
+      {pending => (
+        <InlineConfirmBar
+          message={tr("ssh.rebindConfirm", {
+            path: pending().remotePath,
+            owner: pending().owner,
+            target: pending().connectionName,
+          })}
+          confirmLabel={tr("ssh.moveWorkspace")}
+          cancelLabel={tr("common.cancel")}
+          onConfirm={() => void confirmRemoteWorkspaceRebind()}
+          onCancel={cancelRemoteWorkspaceRebind}
+        />
+      )}
+    </If>
+  );
+}
+
 function NewWorkspaceModal() {
   effect(() => {
     if (!newWorkspaceModalOpen()) workspaceDockerScan.reset();
+  });
+  // Consent is specific to the host, environment and path in the submitted draft.
+  effect(() => {
+    if (!newWorkspaceModalOpen() || remoteFileBrowserOpen()) return;
+    newWorkspaceSource();
+    newWorkspaceSelectedHostId();
+    newWorkspaceSelectedEnvId();
+    newWorkspaceName();
+    newWorkspaceFolders();
+    cancelRemoteWorkspaceRebind();
   });
   const source = () => newWorkspaceSource();
   const location = () => workspaceSourceCoordinates(source()).location;
@@ -531,21 +566,40 @@ function NewWorkspaceModal() {
       value: opt.id,
       label: opt.label,
       description: opt.description,
+      disabled: opt.disabled,
       icon: (opt.target === "wsl" ? "terminal-square" : "container") as IconName,
       accessibilityLabel: `new-ws-env-opt-${opt.id.replace(/:/g, "-")}`,
     })),
     newConnectionOption(),
   ];
 
-  /** The new connection lands selected, and its folder picker opens right away. */
+  /** A new Docker host supplies the list of containers. Only the final target opens the picker. */
   const startNewConnection = (target: WorkspaceConnectionTarget) => {
+    const deviceId = newWorkspaceDeviceId();
     void openSshConnectionModal(undefined, {
+      deviceId,
       targetType: target,
       fixedSource: true,
       startWithForm: true,
       browseAfterConnect: false,
       containerHost: target === "remoteDocker" ? newWorkspaceDockerHost() : undefined,
-      onConnected: (cfg, cid) => {
+      onConnected: async (cfg, cid) => {
+        newWorkspaceFolders.set([]);
+        if (target === "ssh" && source() === "remoteDocker") {
+          newWorkspaceBusy.set(true);
+          try {
+            const rows = await loadSavedConnections();
+            if (newWorkspaceDeviceId() !== deviceId || source() !== "remoteDocker") return;
+            if (!rows.some(row => row.id === cid)) {
+              newWorkspaceError.set(sshError() || tr("ssh.chooseSavedSshHost"));
+              return;
+            }
+            selectNewWorkspaceHostOption(cid);
+          } finally {
+            newWorkspaceBusy.set(false);
+          }
+          return;
+        }
         void loadSavedConnections();
         if (target === "ssh" || target === "containerSshd") {
           selectNewWorkspaceHostOption(cid);
@@ -579,7 +633,7 @@ function NewWorkspaceModal() {
   };
 
   const canConfirm = (): boolean => {
-    if (newWorkspaceBusy()) return false;
+    if (newWorkspaceBusy() || browserPendingRebind()) return false;
     if (source() !== "host" && newWorkspaceFolders().length > 0) return true;
     if (!sourceReady()) return false;
     return hasFolderTarget() || newWorkspaceName().trim() !== "";
@@ -602,7 +656,7 @@ function NewWorkspaceModal() {
     <ModalDialog
       open={newWorkspaceModalOpen()}
       title={tr("ssh.newWorkspaceTitle")}
-      subtitle={newWorkspaceSubtitle()}
+      subtitle={deviceSubtitle(newWorkspaceDeviceId())}
       size="md"
       accessibilityLabel="new-workspace-modal"
       closeOnBackdropPress={!newWorkspaceBusy()}
@@ -646,6 +700,9 @@ function NewWorkspaceModal() {
         message={newWorkspaceError()}
         onDismiss={() => newWorkspaceError.set("")}
       />
+      <If when={!remoteFileBrowserOpen()}>
+        <WorkspaceRebindPrompt />
+      </If>
 
       {/* Where it runs, with the environment as a quiet qualifier on the same line. */}
       <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, minWidth: 0 }}>
@@ -719,7 +776,7 @@ function NewWorkspaceModal() {
           <FieldSection
             label={source() === "wsl" ? tr("ssh.wslDistribution") : tr("ssh.container")}
             hint={source() === "wsl" ? localizeHostError(wslError(), "ssh") : workspaceDockerScan.hint()}
-            right={source() === "remoteDocker" && newWorkspaceDockerHost() ? (
+            right={source() === "localDocker" || (source() === "remoteDocker" && newWorkspaceDockerHost()) ? (
               <Button
                 label={tr("ssh.discover")}
                 variant="ghost"
@@ -727,7 +784,7 @@ function NewWorkspaceModal() {
                 leadingIcon="refresh"
                 loading={workspaceDockerScan.loading()}
                 accessibilityLabel="new-workspace-discover-containers"
-                onPress={() => void loadNewWorkspaceEnvironmentContainers("remoteDocker")}
+                onPress={() => void loadNewWorkspaceEnvironmentContainers(source() === "localDocker" ? "localDocker" : "remoteDocker")}
               />
             ) : undefined}
           >
@@ -948,7 +1005,7 @@ function formatSshConfigEntryDetail(entry: SSHConfigEntry): string {
 function SshConnectionModal() {
   effect(() => {
     if (sshConnectionModalOpen()) {
-      void loadAccountRecords();
+      void loadAccountRecords(sshDeviceId());
     } else connectionDockerScan.reset();
   });
 
@@ -978,6 +1035,7 @@ function SshConnectionModal() {
       value: c.name,
       label: c.name,
       description: `${c.image} · ${c.state}`,
+      disabled: dockerContainerUnavailable(c),
       icon: "container" as IconName,
     }));
 
@@ -1001,9 +1059,7 @@ function SshConnectionModal() {
     }));
 
   const savedConnectionsForTarget = (): SavedConnection[] =>
-    savedConnections().filter(conn =>
-      sameWorkspaceSource(savedConnectionTarget(conn), sshTargetType()),
-    );
+    savedConnections().filter(conn => savedConnectionTarget(conn) === sshTargetType());
 
   const showNewForm = (): boolean =>
     sshEditOnly() ||
@@ -1075,6 +1131,7 @@ function SshConnectionModal() {
     <ModalDialog
       open={sshConnectionModalOpen()}
       title={modalTitle()}
+      subtitle={deviceSubtitle(sshDeviceId())}
       leading={
         showNewForm() && !sshEditOnly() && !sshFixedSource() && savedConnectionsForTarget().length > 0 ? (
           <IconButton
@@ -1174,6 +1231,22 @@ function SshConnectionModal() {
           one primary action, and the rest behind ⋯ (revealed on hover). */}
       <If when={!showNewForm()}>
         <View style={{ gap: space.md }}>
+          <If when={isLocalProcess()}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+              <Text style={{ flex: 1, ...textStyle("caption", { color: palette().textMuted }) }}>
+                {sshTargetType() === "wsl"
+                  ? wslUnsupportedOnHost() ? tr("ssh.wslUnavailable") : localizeHostError(wslError(), "ssh")
+                  : connectionDockerScan.hint()}
+              </Text>
+              <IconButton
+                icon="refresh"
+                size="xs"
+                tooltip={tr("common.refresh")}
+                accessibilityLabel="ssh-refresh-environments"
+                onPress={() => void (sshTargetType() === "wsl" ? loadWslDistributions() : loadLocalDockerContainers())}
+              />
+            </View>
+          </If>
           <If when={savedConnectionsForTarget().length >= 6 || sshSavedSearch().trim() !== ""}>
             <SearchField
               size="md"
@@ -1216,9 +1289,10 @@ function SshConnectionModal() {
             <Each of={filteredSavedConnections()} key={conn => conn.id}>
               {(conn, idx) => {
                 const hovered = signal(false);
-                const status = () => connectionStatuses()[conn().id];
+                const status = () => connectionStatusOf(conn().id);
                 const isConnected = () => status() === "connected";
                 const isRowConnecting = () => sshConnectingId() === conn().id;
+                const unavailable = () => savedEnvironmentUnavailable(conn());
                 const subtitle = () =>
                   isConnected()
                     ? `${formatSavedConnectionSubtitle(conn())} · ${tr("common.connected")}`
@@ -1327,7 +1401,7 @@ function SshConnectionModal() {
                             ? `${formatSavedConnectionSubtitle(conn())} · ${stateWord("failed")}`
                             : subtitle()}
                         </Text>
-                        <If when={sshSecretNote(conn().id)}>
+                        <If when={sshSecretNote(conn().id, sshDeviceId())}>
                           {note => (
                             <Text
                               style={textStyle("caption", { color: palette().textMuted })}
@@ -1343,11 +1417,11 @@ function SshConnectionModal() {
                           when={isConnected() && !sshFixedSource()}
                           else={
                             <Button
-                              label={status() === "error" ? tr("ssh.reconnect") : tr("common.connect")}
+                              label={unavailable() ? tr("common.unavailable") : status() === "error" ? tr("ssh.reconnect") : tr("common.connect")}
                               size={compactLayout() ? "sm" : "xs"}
                               variant="secondary"
                               loading={isRowConnecting()}
-                              disabled={sshConnecting()}
+                              disabled={sshConnecting() || unavailable()}
                               accessibilityLabel={`ssh-connect-${conn().id}`}
                               style={compactLayout() ? { minHeight: layout.touchTarget } : undefined}
                               onPress={() =>
@@ -2176,6 +2250,7 @@ function SshAuthPromptModal() {
     <ModalDialog
       open={authPromptOpen()}
       title={tr("ssh.authModalTitle")}
+      subtitle={deviceSubtitle(authPromptDevice())}
       size="sm"
       accessibilityLabel="ssh-auth-prompt-modal"
       closeOnBackdropPress={!sshConnecting()}
@@ -2600,21 +2675,7 @@ function RemoteFileBrowserModal() {
     >
       <ModalAlertBanner message={browserError()} onDismiss={() => browserError.set("")} />
 
-      <If when={browserPendingRebind()}>
-        {pending => (
-          <InlineConfirmBar
-            message={tr("ssh.rebindConfirm", {
-              path: pending().remotePath,
-              owner: pending().owner,
-              target: pending().connectionName,
-            })}
-            confirmLabel={tr("ssh.moveWorkspace")}
-            cancelLabel={tr("common.cancel")}
-            onConfirm={() => void confirmRemoteWorkspaceRebind()}
-            onCancel={cancelRemoteWorkspaceRebind}
-          />
-        )}
-      </If>
+      <WorkspaceRebindPrompt />
 
       {/* One toolbar row: up, the editable path, new folder, refresh. */}
       <View style={{ gap: space.sm }}>

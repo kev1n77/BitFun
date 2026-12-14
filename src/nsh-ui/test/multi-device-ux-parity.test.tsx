@@ -1,5 +1,6 @@
 // Multi-device UI/UX parity: host directory browsing on peer devices (New Workspace,
 // Skills folder install, Diagnostics log browser, Memory folder browser, SSH transfer),
+// per-device SSH profile management, connection status and port forwarding,
 // peer session Markdown export download, browser/phone file upload via Picker,
 // Windows/POSIX peer path helpers, and empty peer sidebar workspace creation.
 
@@ -251,6 +252,110 @@ test("New Workspace on a peer device shows Browse, navigates the peer filesystem
   );
 });
 
+test("New Workspace keeps the Docker picker and typed host path on the original peer if it disappears", async () => {
+  const backend = createBackend();
+  const navigator = createPeerFleetNavigator();
+  const wire = fleetObpHost(backend, {
+    fleet: { protocol: 1, cursorState: {}, deviceId: "dev-a" }, navigator,
+  });
+  const baseInvoke = backend.handlers["openbitfun.invoke"];
+  backend.handlers["openbitfun.invoke"] = data => {
+    const action = asRecord(data).action;
+    if (action === "ssh_list_docker_containers" || action === "open_workspace") {
+      return wire.fleetCalls.at(-1)?.target === "dev-b"
+        ? { ok: false, error: "Peer workspace unavailable" }
+        : { ok: true, value: action === "open_workspace" ? { id: "local-workspace" } : [] };
+    }
+    return baseInvoke(data);
+  };
+  const app = await open(HARNESS, { ...DESKTOP, host: { handlers: wire.handlers } });
+  await app.waitFor("id:sidebar-device-row-dev-b");
+  await app.hover("id:sidebar-device-row-dev-b");
+  await app.press("sidebar-new-workspace-dev-b");
+  await app.waitFor("On Raing5Days_1");
+  await app.type("new-workspace-local-path", "/srv/peer-project");
+  navigator.devices.pop();
+  navigator.revision++;
+  await app.host.send("openbitfun.obpFrames", [JSON.stringify({
+    jsonrpc: "2.0", method: "event",
+    params: { seq: 1, event: "fleet://index-changed", payload: { revision: navigator.revision, deviceIds: ["dev-b"] } },
+  })]);
+  await app.waitFor("id:session-header >> text:Local task");
+  await app.press("new-workspace-env-mode");
+  await app.press("new-ws-env-container");
+  await app.waitUntil(() => wire.fleetCalls.some(call => call.command === "ssh_list_docker_containers"));
+  expect(wire.fleetCalls.find(call => call.command === "ssh_list_docker_containers")?.target).toBe("dev-b");
+  await app.press("new-workspace-env-mode");
+  await app.press("new-ws-env-system");
+  await app.press("new-workspace-confirm");
+  await app.waitFor("new-workspace-modal >> text:Peer workspace unavailable");
+  expect(wire.fleetCalls.filter(call => call.command === "open_workspace")).toMatchObject([
+    { target: "dev-b", args: { request: { path: "/srv/peer-project" } } },
+  ]);
+});
+
+test("New Workspace browses Docker and creates a WSL project on the chosen peer, surfacing open failures in place", async () => {
+  const backend = createBackend();
+  const wire = fleetObpHost(backend, {
+    fleet: { protocol: 1, cursorState: {}, deviceId: "dev-a" }, navigator: createPeerFleetNavigator(),
+  });
+  const baseInvoke = backend.handlers["openbitfun.invoke"];
+  backend.handlers["openbitfun.invoke"] = data => {
+    const action = asRecord(data).action;
+    const config = asRecord(asRecord(asRecord(data).raw).config);
+    const peer = wire.fleetCalls.at(-1)?.target === "dev-b";
+    switch (action) {
+      case "ssh_list_saved_connections":
+      case "ssh_list_config_hosts":
+      case "remote_read_dir":
+        return { ok: true, value: [] };
+      case "ssh_list_wsl_distributions":
+        return { ok: true, value: { supported: peer, distributions: peer ? ["Debian"] : [] } };
+      case "ssh_list_docker_containers":
+        return { ok: true, value: [{ name: peer ? "peer-app" : "local-app", image: "node", state: "running" }] };
+      case "ssh_connect":
+        return { ok: true, value: { success: true, connectionId: config.id, serverInfo: { homeDir: "/home/peer" } } };
+      case "remote_create_dir":
+        return { ok: true, value: null };
+      case "open_remote_workspace":
+        return { ok: false, error: "Peer workspace unavailable" };
+    }
+    return baseInvoke(data);
+  };
+  const app = await open(HARNESS, { ...DESKTOP, host: { handlers: wire.handlers } });
+  await app.waitFor("id:sidebar-device-row-dev-b");
+  await app.hover("id:sidebar-device-row-dev-b");
+  await app.press("sidebar-new-workspace-dev-b");
+  await app.press("new-workspace-env-mode");
+  await app.press("new-ws-env-container");
+  await app.press("new-workspace-env-select");
+  await app.press("peer-app");
+  await app.press("new-workspace-browse-remote");
+  await app.waitFor("remote-file-browser-modal");
+  await app.waitUntil(() => app.enabled("remote-browser-open"));
+  await app.press("remote-browser-open");
+  await app.press("new-workspace-env-mode");
+  await app.press("new-ws-env-wsl");
+  await app.press("new-workspace-env-select");
+  await app.press("Debian");
+  await app.type("new-workspace-name", "new-project");
+  await app.press("new-workspace-confirm");
+  await app.waitUntil(() => wire.fleetCalls.some(call => call.command === "open_remote_workspace"));
+  expect(wire.fleetCalls.filter(call => call.command === "ssh_connect")).toMatchObject([
+    { target: "dev-b", args: { config: { container: { name: "peer-app", local: true } } } },
+    { target: "dev-b", args: { config: { wsl: { distribution: "Debian" } } } },
+  ]);
+  expect(wire.fleetCalls.find(call => call.command === "remote_read_dir")).toMatchObject({
+    target: "dev-b", args: { connectionId: "docker-local-peer-app", path: "/home/peer" },
+  });
+  expect(wire.fleetCalls.find(call => call.command === "remote_create_dir")).toMatchObject({
+    target: "dev-b", args: { connectionId: "wsl-Debian@", path: "/home/peer/OpenBitFun/Projects/new-project" },
+  });
+  expect(wire.fleetCalls.find(call => call.command === "open_remote_workspace")?.target).toBe("dev-b");
+  expect(wire.fleetCalls.some(call => call.command === "open_workspace")).toBe(false);
+  await app.waitFor("new-workspace-modal >> text:Peer workspace unavailable");
+});
+
 test("Skills folder install works on peer devices with in-app Browse and auto-validation", async () => {
   const backend = createBackend();
   const baseInvoke = backend.handlers["openbitfun.invoke"] as (data: unknown) => unknown;
@@ -313,54 +418,27 @@ test("Skills folder install works on peer devices with in-app Browse and auto-va
   await app.waitUntil(() => host.fleetCalls.some(call => call.target === "dev-b" && call.command === "add_skill"));
 });
 
-test("Peer session Markdown export downloads to the controller instead of opening a remote file manager", async () => {
+test("Peer Markdown export renders on the owner and saves only on the controller", async () => {
   const backend = createBackend();
-  const baseInvoke = backend.handlers["openbitfun.invoke"] as (data: unknown) => unknown;
-  const savedDownloads: Array<Record<string, unknown>> = [];
-  backend.handlers["openbitfun.invoke"] = (data: unknown) => {
-    const args = asRecord(data);
-    const action = String(args.action ?? "");
-    const request = asRecord(args.request);
-    if (action === "export_session_transcript") {
-      return { ok: true, value: { transcriptPath: "/Users/raing/.openbitfun/exports/peer-task.md" }, transport: "dev" };
-    }
-    if (action === "get_file_metadata") {
-      return { ok: true, value: { size: 24, isDir: false }, transport: "dev" };
-    }
-    if (action === "read_file_content" && request.filePath === "/Users/raing/.openbitfun/exports/peer-task.md") {
-      return { ok: true, value: Buffer.from("# Peer transcript\n").toString("base64"), transport: "dev" };
-    }
-    if (action === "save_file_to_downloads") {
-      savedDownloads.push(request);
-      return { ok: true, value: { savedPath: "/Users/mac/Downloads/peer-task.md" }, transport: "dev" };
-    }
-    return baseInvoke(data);
-  };
-
+  const baseInvoke = backend.handlers["openbitfun.invoke"];
+  backend.handlers["openbitfun.invoke"] = data => asRecord(data).action === "render_session_markdown"
+    ? { ok: true, value: "# Peer transcript\n", transport: "dev" } : baseInvoke(data);
   const wire = nativeFleetWire(backend, createPeerFleetNavigator());
+  const dialogs: Array<Record<string, unknown>> = [];
+  wire.handlers["openbitfun.wireSaveTextFile"] = data => {
+    dialogs.push(asRecord(data));
+    return "saved";
+  };
   const app = await open(NATIVE_HARNESS, { ...DESKTOP, host: { handlers: wire.handlers } });
   await app.waitFor("id:sidebar-session-session-peer-1");
-
   await app.hover("id:sidebar-session-session-peer-1");
   await app.press("sidebar-session-actions-session-peer-1");
   await app.waitFor("session-menu-export-session-peer-1");
   await app.press("session-menu-export-session-peer-1");
-
-  await app.waitUntil(() => savedDownloads.length === 1);
-  expect(savedDownloads[0]).toMatchObject({
-    fileName: "peer-task.md",
-    contentBase64: Buffer.from("# Peer transcript\n").toString("base64"),
-  });
-  expect(wire.fleetCalls.some(call => call.target === "dev-b" && call.command === "export_session_transcript")).toBe(true);
-  expect(
-    wire.fleetCalls.some(
-      call =>
-        call.target === "dev-b" &&
-        call.command === "read_file_content" &&
-        asRecord(call.args.request).remoteConnectionId === "",
-    ),
-  ).toBe(true);
-  expect(wire.fleetCalls.some(call => call.command === "reveal_in_explorer")).toBe(false);
+  await app.waitUntil(() => dialogs.length === 1);
+  expect(dialogs[0]).toMatchObject({ text: "# Peer transcript\n", mimeType: "text/markdown" });
+  expect(wire.fleetCalls.some(call => call.target === "dev-b" && call.command === "render_session_markdown")).toBe(true);
+  expect(wire.fleetCalls.some(call => ["export_session_transcript", "save_file_to_downloads", "reveal_in_explorer"].includes(call.command))).toBe(false);
 });
 
 test("Peer Diagnostics log folder opens read-only host browser and Export downloads bundle to controller", async () => {
@@ -438,6 +516,216 @@ test("Peer Diagnostics log folder opens read-only host browser and Export downlo
   expect(wire.fleetCalls.some(call => call.command === "reveal_in_explorer")).toBe(false);
 });
 
+function peerSshNavigator() {
+  return createPeerFleetNavigator({
+    peerWorkspaces: [
+      {
+        workspaceId: "ws-peer-ssh",
+        name: "ProdBox",
+        rootPath: "/srv/app",
+        kind: "remote_ssh",
+        sshHost: "prod.example",
+        connectionId: "conn-ssh-1",
+        isHostCurrent: true,
+        sessions: [fleetSessionRow("dev-b", "ws-peer-ssh", "session-ssh-1", "SSH task")],
+      },
+    ],
+  });
+}
+
+async function openPeerSshMenu(app: Awaited<ReturnType<typeof open>>) {
+  await app.waitFor("id:sidebar-workspace-row-ws-peer-ssh");
+  await app.hover("id:sidebar-workspace-row-ws-peer-ssh");
+  await app.waitFor("sidebar-workspace-actions-ws-peer-ssh");
+  await app.press("sidebar-workspace-actions-ws-peer-ssh");
+  await app.waitFor("workspace-menu-ssh-ws-peer-ssh");
+}
+
+async function openSshFleet(options: { peerUnavailable?: boolean; delayLocalConfig?: boolean } = {}) {
+  const backend = createBackend();
+  const wire = fleetObpHost(backend, {
+    fleet: { protocol: 1, cursorState: {}, deviceId: "dev-a" },
+    navigator: peerSshNavigator(),
+  });
+  const baseInvoke = backend.handlers["openbitfun.invoke"];
+  backend.handlers["openbitfun.invoke"] = (data: unknown) => {
+    const action = asRecord(data).action;
+    // fleetObpHost records the call just before dispatching it. Both hosts use the same connection id.
+    const peer = wire.fleetCalls.at(-1)?.target === "dev-b";
+    if (action === "ssh_list_saved_connections") {
+      if (peer && options.peerUnavailable) return { ok: false, error: "Peer inventory unavailable" };
+      return {
+        ok: true,
+        value: [{
+          id: "conn-ssh-1",
+          name: peer ? "Peer profile" : "Local profile",
+          host: peer ? "prod.example" : "local.example",
+          port: 22,
+          username: "deploy",
+          authType: { type: "Agent" },
+        }],
+      };
+    }
+    if (action === "device_records_overview") {
+      return { ok: true, value: { sshNeedsSecrets: peer ? [{ id: "conn-ssh-1", missing: ["key"] }] : [] } };
+    }
+    if (action === "ssh_is_connected") return { ok: true, value: true };
+    if (action === "ssh_get_config") return { ok: true, value: { found: false } };
+    if (action === "ssh_get_server_info") return { ok: true, value: { homeDir: "/srv/app" } };
+    if (action === "remote_read_dir") return { ok: true, value: [] };
+    if (action === "open_remote_workspace") return { ok: true, value: { id: "ws-peer-ssh" } };
+    if (action === "remote_open_workspace") return { ok: true, value: null };
+    if (action === "remote_workspace_ensure_connected") {
+      return { ok: true, value: { link: { connectionId: "conn-ssh-1", state: "connected", revision: 1 } } };
+    }
+    if (action === "ssh_save_connection" || action === "ssh_disconnect") return { ok: true, value: null };
+    if (action === "ssh_list_config_hosts") {
+      return { ok: true, value: [{ host: peer ? "peer-alias" : "local-alias" }] };
+    }
+    if (action === "ssh_list_port_forwards" || action === "ssh_list_remote_listening_ports") {
+      return { ok: true, value: [] };
+    }
+    return baseInvoke(data);
+  };
+  const delayed: string[] = [];
+  if (options.delayLocalConfig) {
+    const send = wire.handlers["openbitfun.obpSend"];
+    wire.handlers["openbitfun.obpSend"] = data => {
+      const request = JSON.parse((data as { frame: string }).frame).params?.args?.request;
+      const replies = send(data);
+      if (request?.target !== "dev-a" || request.command !== "ssh_list_config_hosts") return replies;
+      delayed.push(...replies as string[]);
+      return [];
+    };
+  }
+  const app = await open(HARNESS, { ...DESKTOP, host: { handlers: wire.handlers } });
+  await app.waitFor("id:session-header >> text:Local task");
+  const calls = (command: string) => wire.fleetCalls.filter(call => call.command === command);
+  return { app, calls, delayed };
+}
+
+test("Manage SSH from a peer workspace reads and saves that device's profile without switching sessions", async () => {
+  const { app, calls } = await openSshFleet();
+  await openPeerSshMenu(app);
+  await app.press("workspace-menu-ssh-ws-peer-ssh");
+  await app.waitFor("ssh-saved-conn-ssh-1");
+  await app.waitUntil(() => calls("ssh_is_connected").length > 0);
+  for (const command of ["ssh_list_saved_connections", "ssh_list_config_hosts", "ssh_is_connected", "device_records_overview"]) {
+    expect(calls(command).at(-1)).toMatchObject({ command, target: "dev-b" });
+  }
+  expect(app.shows("ssh-saved-conn-ssh-1 >> text:Peer profile")).toBe(true);
+  expect(app.shows("Local profile")).toBe(false);
+  expect(app.shows("On Raing5Days_1")).toBe(true);
+  expect(app.shows("Needs a key on this device")).toBe(true);
+  await app.press("ssh-saved-more-conn-ssh-1");
+  await app.press("ssh-edit-conn-ssh-1");
+  await app.waitFor("ssh-form-host");
+  expect(app.value("ssh-form-host")).toBe("prod.example");
+  await app.press("ssh-save-btn");
+  await app.waitFor("Connection profile saved.");
+  expect(calls("ssh_get_config").at(-1)).toMatchObject({ target: "dev-b", args: { host: "prod.example" } });
+  expect(calls("ssh_save_connection")).toHaveLength(1);
+  expect(calls("ssh_save_connection")[0]).toMatchObject({ target: "dev-b", args: { config: { host: "prod.example" } } });
+  expect(calls("ssh_list_saved_connections").at(-1)?.target).toBe("dev-b");
+  await app.press("modal-close");
+  expect(app.shows("id:session-header >> text:Local task")).toBe(true);
+});
+
+test("A delayed SSH config response cannot replace the new device's host aliases", async () => {
+  const { app, delayed } = await openSshFleet({ delayLocalConfig: true });
+  await app.hover("id:sidebar-device-row-dev-a");
+  await app.press("sidebar-device-actions-dev-a");
+  await app.press("device-ssh-dev-a");
+  await app.waitUntil(() => delayed.length > 0);
+  await app.press("modal-close");
+  await app.hover("id:sidebar-device-row-dev-b");
+  await app.press("sidebar-device-actions-dev-b");
+  await app.press("device-ssh-dev-b");
+  await app.waitFor("ssh-saved-conn-ssh-1 >> text:Peer profile");
+  await app.press("ssh-new-connection-btn");
+  await app.waitFor("ssh-config-import");
+  await app.host.send("openbitfun.obpFrames", delayed);
+  await app.press("ssh-config-import");
+  await app.waitFor("ssh-config-host-peer-alias");
+  expect(app.shows("ssh-config-host-local-alias")).toBe(false);
+  expect(app.shows("id:session-header >> text:Local task")).toBe(true);
+});
+
+test("An unavailable SSH peer never shows the previously loaded local profile", async () => {
+  const { app, calls } = await openSshFleet({ peerUnavailable: true });
+  await app.waitUntil(() => calls("ssh_list_saved_connections").some(call => call.target === "dev-a"));
+  await openPeerSshMenu(app);
+  await app.press("workspace-menu-ssh-ws-peer-ssh");
+  await app.waitFor("Peer inventory unavailable");
+  expect(app.shows("ssh-saved-conn-ssh-1")).toBe(false);
+  expect(app.shows("Local profile")).toBe(false);
+  expect(calls("ssh_list_saved_connections").at(-1)?.target).toBe("dev-b");
+});
+
+test("Browsing an SSH profile stays on its peer and only opening the folder changes the session", async () => {
+  const { app, calls } = await openSshFleet();
+  await openPeerSshMenu(app);
+  await app.press("workspace-menu-ssh-ws-peer-ssh");
+  await app.waitFor("ssh-browse-conn-ssh-1");
+  await app.press("ssh-browse-conn-ssh-1");
+  await app.waitFor("remote-file-browser-modal");
+  await app.waitUntil(() => app.enabled("remote-browser-open"));
+  expect(calls("ssh_get_server_info")[0]?.target).toBe("dev-b");
+  expect(calls("remote_read_dir")[0]).toMatchObject({ target: "dev-b", args: { path: "/srv/app" } });
+  expect(calls("remote_workspace_ensure_connected")).toHaveLength(0);
+  await app.press("remote-browser-open");
+  await app.waitFor("id:session-header >> text:SSH task");
+  for (const command of ["open_remote_workspace", "remote_open_workspace", "remote_workspace_ensure_connected"]) {
+    expect(calls(command)[0]).toMatchObject({ command, target: "dev-b" });
+  }
+  // A later revision from A belongs to a different link and must not hide B's failure.
+  const linkEvent = (origin: string, revision: number, state: string) => JSON.stringify({
+    jsonrpc: "2.0", method: "event", params: {
+      origin, seq: 1, event: "remote://link-state",
+      payload: { connectionId: "conn-ssh-1", state, revision },
+    },
+  });
+  await app.host.send("openbitfun.obpFrames", [
+    linkEvent("dev-a", 100, "connected"), linkEvent("dev-b", 2, "failed"),
+  ]);
+  await app.waitFor("remote-link-offline");
+});
+
+test("SSH status and disconnect on a peer workspace are isolated from a local connection with the same id", async () => {
+  const { app, calls } = await openSshFleet();
+  await app.hover("id:sidebar-device-row-dev-a");
+  await app.press("sidebar-device-actions-dev-a");
+  await app.press("device-ssh-dev-a");
+  await app.waitFor("ssh-saved-conn-ssh-1 >> text:Local profile");
+  await app.waitFor("ssh-saved-conn-ssh-1 >> text:Browse");
+  await app.press("modal-close");
+  await openPeerSshMenu(app);
+  expect(app.shows("id:sidebar-workspace-row-ws-peer-ssh >> text:· Local profile")).toBe(false);
+  expect(app.shows("Manage SSH connection…")).toBe(true);
+  await app.press("workspace-menu-ssh-ws-peer-ssh");
+  await app.waitFor("ssh-saved-conn-ssh-1 >> text:Peer profile");
+  await app.waitFor("ssh-saved-conn-ssh-1 >> text:Browse");
+  await app.press("modal-close");
+  await openPeerSshMenu(app);
+  await app.waitFor("Disconnect SSH");
+  await app.press("workspace-menu-ssh-ws-peer-ssh");
+  await app.waitUntil(() => calls("ssh_disconnect").length === 1);
+  expect(calls("ssh_disconnect")[0]).toMatchObject({ target: "dev-b", args: { connectionId: "conn-ssh-1" } });
+  expect(app.shows("id:session-header >> text:Local task")).toBe(true);
+});
+
+test("Port forwarding from an unselected peer workspace reads ports on its owner", async () => {
+  const { app, calls } = await openSshFleet();
+  await openPeerSshMenu(app);
+  await app.press("workspace-menu-port-forward-ws-peer-ssh");
+  await app.waitFor("port-forward-modal");
+  for (const command of ["ssh_list_port_forwards", "ssh_list_remote_listening_ports"]) {
+    expect(calls(command)[0]).toMatchObject({ command, target: "dev-b", args: { connectionId: "conn-ssh-1" } });
+  }
+  await app.press("modal-close");
+  expect(app.shows("id:session-header >> text:Local task")).toBe(true);
+});
+
 test("Peer desktop SSH workspace exposes Upload/Download transfer with peer host directory browser", async () => {
   const backend = createBackend();
   const baseInvoke = backend.handlers["openbitfun.invoke"] as (data: unknown) => unknown;
@@ -457,27 +745,9 @@ test("Peer desktop SSH workspace exposes Upload/Download transfer with peer host
     return baseInvoke(data);
   };
 
-  const nav = createPeerFleetNavigator({
-    peerWorkspaces: [
-      {
-        workspaceId: "ws-peer-ssh",
-        name: "ProdBox",
-        rootPath: "/srv/app",
-        kind: "remote_ssh",
-        sshHost: "prod.example",
-        connectionId: "conn-ssh-1",
-        isHostCurrent: true,
-        sessions: [fleetSessionRow("dev-b", "ws-peer-ssh", "session-ssh-1", "SSH task")],
-      },
-    ],
-  });
-  const wire = nativeFleetWire(backend, nav);
+  const wire = nativeFleetWire(backend, peerSshNavigator());
   const app = await open(NATIVE_HARNESS, { ...DESKTOP, host: { handlers: wire.handlers } });
-  await app.waitFor("id:sidebar-workspace-row-ws-peer-ssh");
-
-  await app.hover("id:sidebar-workspace-row-ws-peer-ssh");
-  await app.waitFor("sidebar-workspace-actions-ws-peer-ssh");
-  await app.press("sidebar-workspace-actions-ws-peer-ssh");
+  await openPeerSshMenu(app);
   await app.waitFor("workspace-menu-upload-ws-peer-ssh");
   await app.press("workspace-menu-upload-ws-peer-ssh");
   await app.waitFor("workspace-transfer-modal");

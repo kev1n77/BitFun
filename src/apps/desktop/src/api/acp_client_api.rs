@@ -224,6 +224,8 @@ pub struct CancelAcpDialogTurnRequest {
 pub struct GetAcpSessionOptionsRequest {
     #[serde(default)]
     pub observe_only: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handoff_from_client_id: Option<String>,
     pub session_id: String,
     pub client_id: String,
     /// Workspace identity; authoritative when present.
@@ -503,13 +505,13 @@ pub(crate) async fn dispatch_acp_dialog_turn(
             // `create_session` + `update_session_mode("acp:<id>")`) on its
             // first turn without ever spawning the ACP process beforehand.
             service
-                .ensure_flow_session_record(
+                .prepare_dialog_scope(
                     &scope.session_storage_path,
                     &scope.workspace_id,
                     &scope.workspace_path,
                     &session_id,
                     &request.client_id,
-                    None,
+                    request.user_message_metadata.as_ref(),
                 )
                 .await
                 .map_err(|error| error.to_string())?;
@@ -895,6 +897,21 @@ pub async fn get_acp_session_options(
         request.remote_ssh_host.as_deref(),
     )
     .await?;
+    if let Some(from) = request.handoff_from_client_id.as_deref() {
+        let scope =
+            scope.ok_or("An ACP agent handoff requires a workspace-backed conversation.")?;
+        let options = service
+            .handoff_options(
+                &scope.session_storage_path,
+                &scope.workspace_id,
+                &request.session_id,
+                from,
+                &request.client_id,
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+        return Ok(options);
+    }
     let (workspace_path, remote_connection_id, session_storage_path) = match scope {
         Some(scope) => (
             Some(scope.workspace_path),
@@ -1128,8 +1145,30 @@ pub async fn submit_acp_permission_response(
 
 #[cfg(test)]
 mod tests {
-    use super::CancelAcpDialogTurnRequest;
+    use super::{CancelAcpDialogTurnRequest, GetAcpSessionOptionsRequest};
     use serde_json::json;
+
+    #[test]
+    fn acp_handoff_request_preserves_legacy_options() {
+        let legacy = json!({"sessionId":"chat", "clientId":"claude", "workspaceId":"project"});
+        let request: GetAcpSessionOptionsRequest = serde_json::from_value(legacy.clone()).unwrap();
+        let encoded = serde_json::to_value(request).unwrap();
+        assert!(encoded.get("handoffFromClientId").is_none());
+        for (key, value) in legacy.as_object().unwrap() {
+            assert_eq!(&encoded[key], value);
+        }
+        let request: GetAcpSessionOptionsRequest = serde_json::from_value(json!({
+            "sessionId":"chat", "clientId":"codex", "handoffFromClientId":"claude",
+            "workspaceId":"project", "observeOnly":true
+        }))
+        .unwrap();
+        assert_eq!(request.client_id, "codex");
+        assert_eq!(request.handoff_from_client_id.as_deref(), Some("claude"));
+        assert_eq!(
+            serde_json::to_value(request).unwrap()["handoffFromClientId"],
+            "claude"
+        );
+    }
 
     #[test]
     fn acp_cancel_request_preserves_legacy_payload_round_trip() {

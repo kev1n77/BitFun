@@ -36,7 +36,7 @@ import {
   type SceneId,
 } from "./state";
 import { openFileAt } from "./fileStore";
-import { computed, signal } from "nsh";
+import { batch, computed, signal } from "nsh";
 
 export type SearchItemKind =
   | "command"
@@ -128,12 +128,12 @@ export function searchWorkspaceItems(query: string): SearchItem[] {
   const opened = workspaces().map(ws => ({ ws, recent: false }));
   const openedIds = new Set(opened.map(({ ws }) => ws.id));
   const recent = recentWorkspaces().filter(ws => !openedIds.has(ws.id)).map(ws => ({ ws, recent: true }));
+  // The overview limits each group separately and needs the full counts for Show all.
   return [...opened, ...recent]
     .filter(({ ws }) => {
       const name = workspaceName(ws).toLowerCase();
       return name.includes(needle) || ws.rootPath.toLowerCase().includes(needle);
     })
-    .slice(0, 10)
     .map(({ ws, recent: isRecent }) => ({
       id: `${isAssistant(ws) ? "assistant" : "workspace"}:${ws.id}`,
       kind: isAssistant(ws) ? ("assistant" as const) : ("workspace" as const),
@@ -250,14 +250,18 @@ onWorkspaceChanged(() => {
 });
 
 export function setSearchQuery(text: string): void {
-  searchQuery.set(text);
-  refreshGlobalSearch();
+  batch(() => {
+    searchQuery.set(text);
+    refreshGlobalSearch();
+  });
 }
 
 export function setSearchScope(scope: SearchScope): void {
   if (searchActionPrefix() || scope === searchScope()) return;
-  searchScope.set(scope);
-  refreshGlobalSearch();
+  batch(() => {
+    searchScope.set(scope);
+    refreshGlobalSearch();
+  });
 }
 
 export interface SearchTriggerOrigin {
@@ -294,6 +298,12 @@ export function closeGlobalSearch(): void {
   debounceTimer = null;
   runTicket += 1;
   searchOpen.set(false);
+}
+
+// Leave the last query and its results intact for the pointer exit. A fast
+// reopen owns the next query, even if the former dialog is still disposing.
+export function clearClosedSearch(): void {
+  if (searchOpen()) return;
   searchQuery.set("");
   searchItems.set([]);
   searchNotice.set("");

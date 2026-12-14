@@ -359,6 +359,13 @@ impl ConfigProvider for AppearanceConfigProvider {
                     "Appearance selection must not be empty".to_string(),
                 ));
             }
+            if let Some(items) = appearance_config.sidebar_pinned_items.as_ref() {
+                if items.iter().any(|item| item.trim().is_empty()) {
+                    return Err(OpenBitFunError::validation(
+                        "Appearance sidebar pinned item id must not be empty".to_string(),
+                    ));
+                }
+            }
         } else {
             return Err(OpenBitFunError::validation(
                 "Invalid appearance config format".to_string(),

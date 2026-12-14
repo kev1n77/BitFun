@@ -4,6 +4,7 @@ use chrono::Local;
 use openbitfun_core::infrastructure::get_path_manager_arc;
 use serde::Serialize;
 use serde_json::Value;
+use std::fmt::{self, Write as _};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -705,6 +706,23 @@ pub fn install_native_runtime_logging(config: &LogConfig) -> Result<(), String> 
     Ok(())
 }
 
+// fern appends its newline after the formatter returns.
+struct BoundedLogLine(String);
+
+impl fmt::Write for BoundedLogLine {
+    fn write_str(&mut self, value: &str) -> fmt::Result {
+        let remaining = MAX_RECORD_BYTES - 1 - self.0.len();
+        if value.len() <= remaining {
+            self.0.push_str(value);
+            return Ok(());
+        }
+
+        self.0
+            .push_str(&value[..value.floor_char_boundary(remaining)]);
+        Err(fmt::Error)
+    }
+}
+
 fn format_log_plain(
     out: fern::FormatCallback,
     message: &std::fmt::Arguments,
@@ -717,14 +735,27 @@ fn format_log_plain(
         target
     };
 
-    out.finish(format_args!(
+    // Evaluate user Display/Debug implementations before fern takes any output lock.
+    let mut line = BoundedLogLine(String::new());
+    if write!(
+        line,
         "[{}][tid:{}][{}][{}] {}",
         chrono::Local::now().format("%Y-%m-%dT%H:%M:%S%.3f"),
         get_thread_id(),
         record.level(),
         simplified_target,
         message
-    ))
+    )
+    .is_err()
+    {
+        const MARKER: &str = " [truncated]";
+        let end = line
+            .0
+            .floor_char_boundary(MAX_RECORD_BYTES - 1 - MARKER.len());
+        line.0.truncate(end);
+        line.0.push_str(MARKER);
+    }
+    out.finish(format_args!("{}", line.0));
 }
 
 pub async fn cleanup_old_log_sessions() {
@@ -880,5 +911,94 @@ mod tests {
         let text = fs::read_to_string(path).unwrap();
         assert!(text.len() <= MAX_RECORD_BYTES);
         assert!(text.ends_with(" [truncated]\n"));
+    }
+
+    #[test]
+    fn runtime_log_stops_formatting_oversized_records() {
+        use std::cell::Cell;
+
+        struct ChunkedMessage(Cell<usize>);
+
+        impl fmt::Display for ChunkedMessage {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                for _ in 0..100_000 {
+                    self.0.set(self.0.get() + 1);
+                    f.write_str("測")?;
+                }
+                Ok(())
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("app.log");
+        let writer = RuntimeLogWriter::open(path.clone(), LOG_MAX_FILE_SIZE).unwrap();
+        let (_, logger) = fern::Dispatch::new()
+            .format(format_log_plain)
+            .chain(Box::new(writer) as Box<dyn Write + Send>)
+            .into_log();
+        let message = ChunkedMessage(Cell::new(0));
+        logger.log(
+            &log::Record::builder()
+                .args(format_args!("{message}"))
+                .build(),
+        );
+
+        assert!(message.0.get() <= MAX_RECORD_BYTES / "測".len() + 1);
+        let text = fs::read_to_string(path).unwrap();
+        assert!(text.contains("測"));
+        assert!(text.len() <= MAX_RECORD_BYTES);
+        assert!(text.ends_with(" [truncated]\n"));
+    }
+
+    #[test]
+    fn runtime_log_formats_records_before_locking_writer() {
+        use std::fmt;
+        use std::sync::{mpsc, Arc};
+        use std::time::Duration;
+
+        struct ReentrantDisplay(Arc<Box<dyn log::Log>>);
+
+        impl fmt::Display for ReentrantDisplay {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                self.0.log(
+                    &log::Record::builder()
+                        .level(log::Level::Info)
+                        .target("openbitfun_desktop::logging_test")
+                        .args(format_args!("inner reentrant record"))
+                        .build(),
+                );
+                f.write_str("outer formatted record")
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("app.log");
+        let writer = RuntimeLogWriter::open(path.clone(), LOG_MAX_FILE_SIZE).unwrap();
+        let (_, logger) = fern::Dispatch::new()
+            .format(format_log_plain)
+            .chain(Box::new(writer) as Box<dyn Write + Send>)
+            .into_log();
+        let logger = Arc::new(logger);
+
+        let (tx, rx) = mpsc::channel();
+        let worker_logger = logger.clone();
+        thread::spawn(move || {
+            let value = ReentrantDisplay(worker_logger.clone());
+            worker_logger.log(
+                &log::Record::builder()
+                    .level(log::Level::Info)
+                    .target("openbitfun_desktop::logging_test")
+                    .args(format_args!("{value}"))
+                    .build(),
+            );
+            let _ = tx.send(());
+        });
+
+        rx.recv_timeout(Duration::from_secs(2))
+            .expect("formatting a record must not hold the fern writer lock");
+
+        let text = fs::read_to_string(path).unwrap();
+        assert!(text.contains("inner reentrant record"));
+        assert!(text.contains("outer formatted record"));
     }
 }

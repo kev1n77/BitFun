@@ -11,8 +11,8 @@
 //! `<os>-<arch>-nsh` platform entry (for example `darwin-aarch64-nsh`), keeps
 //! its cache apart from the Tauri build's (`app-updates-nsh`), and only an
 //! archive that carries the native runner and UI can replace it. The feed can
-//! serve a signed macOS bundle, Windows setup executable or portable ZIP,
-//! and Linux portable tarball under their native platform keys.
+//! serve a signed macOS bundle, Windows installer or portable ZIP, and Linux
+//! portable tarball under their respective native platform keys.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -28,13 +28,13 @@ use crate::api::update_api::{
 };
 use crate::host::NativeHost;
 
-mod schedule;
+const WINDOWS_SETUP_KIND: &str = "nsh-setup";
 
 /// `package_kind` of a staged native bundle.
 fn package_kind() -> Result<&'static str, String> {
     #[cfg(windows)]
     if crate::update_maintenance::windows_setup_managed()? {
-        return Ok("nsh-setup");
+        return Ok(WINDOWS_SETUP_KIND);
     }
     Ok(match std::env::consts::OS {
         "windows" => "nsh-zip",
@@ -47,109 +47,43 @@ fn local_update_supported() -> bool {
     cfg!(any(target_os = "macos", windows, target_os = "linux"))
 }
 
-fn is_v2_beta(version: &semver::Version) -> bool {
-    (version.major, version.minor, version.patch) == (2, 0, 0)
-        && version.build.is_empty()
-        && version
-            .pre
-            .as_str()
-            .strip_prefix("beta.")
-            .is_some_and(|number| {
-                !number.is_empty()
-                    && !number.starts_with('0')
-                    && number.bytes().all(|byte| byte.is_ascii_digit())
-            })
-}
-
 pub(crate) fn start_automatic_updates(host: &Arc<NativeHost>) {
-    if !local_update_supported() || release_pubkey().is_none() || cfg!(debug_assertions) {
+    if !local_update_supported() || release_pubkey().is_none() {
         return;
     }
-    use openbitfun_core::service::config::{subscribe_config_updates, ConfigUpdateEvent};
-    let mut foreground = host.shell().update_foreground();
     let host = Arc::downgrade(host);
     tokio::spawn(async move {
-        let mut config_events = subscribe_config_updates();
-        let mut started = None;
-        let mut startup = true;
-        let mut previous_foreground = false;
-        let mut previous_enabled = None;
-        let mut force_check = false;
+        use std::time::Duration;
+        let mut delay = Duration::from_secs(5);
         loop {
+            tokio::time::sleep(delay).await;
             let Some(host) = host.upgrade() else { return };
-            let active = *foreground.borrow_and_update();
-            let enabled = automatic_updates_enabled(&host).await;
-            force_check |= previous_enabled == Some(false) && enabled;
-            if previous_foreground != active || previous_enabled != Some(enabled) {
-                let _ = host.emit("update://state", Value::Null);
-            }
-            previous_foreground = active;
-            previous_enabled = Some(enabled);
-            let mut delay = 60_000;
-            if active && enabled {
-                let now = schedule::now();
-                let first_check = *started.get_or_insert_with(|| {
-                    tokio::time::Instant::now() + std::time::Duration::from_secs(5)
-                });
-                let remaining = first_check.saturating_duration_since(tokio::time::Instant::now());
-                if !remaining.is_zero() {
-                    delay = remaining.as_millis().max(1) as u64;
-                } else if let Ok((kind, dir)) =
-                    package_kind().and_then(|kind| cache_dir(kind).map(|dir| (kind, dir)))
-                {
-                    let due = schedule::policy(&dir).due(crate::VERSION, now, startup);
-                    if force_check || due <= now {
-                        delay = 1_000;
-                        if let Ok(_update) = UPDATE.get_or_init(Default::default).try_lock() {
-                            if let Ok(_check) = schedule::CHECK.try_lock() {
-                                force_check = false;
-                                startup = false;
-                                if let Err(error) = check_and_record(&host, &dir, kind).await {
-                                    log::warn!("Automatic desktop update check failed: {error}");
-                                }
-                                delay = 0;
-                            }
-                        }
-                    } else {
-                        startup = false;
-                        delay = schedule::policy(&dir)
-                            .due(crate::VERSION, now, false)
-                            .saturating_sub(now);
-                    }
+            // Discovery records availability for a shell that attaches after startup.
+            delay = match check_automatic_update(&host).await {
+                Ok(true) => Duration::from_secs(6 * 60 * 60),
+                Ok(false) => Duration::from_secs(60),
+                Err(error) => {
+                    log::warn!("Automatic desktop update check failed: {error}");
+                    Duration::from_secs(30 * 60)
                 }
-            }
-            drop(host);
-            tokio::select! {
-                _ = schedule::wait(&mut foreground, delay) => {},
-                _ = async {
-                    if let Some(events) = &mut config_events {
-                        loop {
-                            match events.recv().await {
-                                Ok(ConfigUpdateEvent::AppUpdated | ConfigUpdateEvent::ConfigReloaded)
-                                | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => return,
-                                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
-                                Ok(_) => {}
-                            }
-                        }
-                        config_events = None;
-                    }
-                    std::future::pending::<()>().await;
-                } => {},
-            }
+            };
         }
     });
 }
 
-async fn automatic_updates_enabled(host: &NativeHost) -> bool {
-    let Ok(state) = host.command_state::<crate::api::app_state::AppState>("automatic update")
-    else {
-        return false;
-    };
-    state
+async fn check_automatic_update(host: &NativeHost) -> Result<bool, String> {
+    let state = host.command_state::<crate::api::app_state::AppState>("automatic update")?;
+    let enabled: bool = state
         .config_service
-        .get_config::<bool>(Some("app.auto_update"))
+        .get_config(Some("app.auto_update"))
         .await
-        .unwrap_or(false)
+        .map_err(|error| error.to_string())?;
+    if !enabled {
+        return Ok(false);
+    }
+    discover_update().await?;
+    let _ = host.emit("update://availability", Value::Null);
+    Ok(true)
 }
 
 /// The release key the build was signed for. Packaging passes the public key
@@ -192,16 +126,27 @@ fn current_version() -> Result<semver::Version, String> {
     semver::Version::parse(crate::VERSION).map_err(|error| error.to_string())
 }
 
+fn is_v2_beta(version: &semver::Version) -> bool {
+    (version.major, version.minor, version.patch) == (2, 0, 0)
+        && version.build.is_empty()
+        && version
+            .pre
+            .as_str()
+            .strip_prefix("beta.")
+            .is_some_and(|number| {
+                !number.is_empty()
+                    && !number.starts_with('0')
+                    && number.bytes().all(|byte| byte.is_ascii_digit())
+            })
+}
+
 fn cache_dir(kind: &str) -> Result<PathBuf, String> {
-    let cache_name = if current_version().is_ok_and(|version| is_v2_beta(&version)) {
-        "app-updates-nsh-v2-beta"
-    } else {
-        "app-updates-nsh"
-    };
-    let cache_name = if kind == "nsh-setup" {
-        format!("{cache_name}-setup")
-    } else {
-        cache_name.to_string()
+    let beta = current_version().is_ok_and(|version| is_v2_beta(&version));
+    let cache_name = match (beta, kind == WINDOWS_SETUP_KIND) {
+        (true, true) => "app-updates-nsh-v2-beta-setup",
+        (true, false) => "app-updates-nsh-v2-beta",
+        (false, true) => "app-updates-nsh-setup",
+        (false, false) => "app-updates-nsh",
     };
     if crate::e2e_storage_guard_enabled() {
         return Ok(openbitfun_core::infrastructure::get_path_manager_arc()
@@ -214,17 +159,17 @@ fn cache_dir(kind: &str) -> Result<PathBuf, String> {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-struct ManifestPlatform {
-    #[serde(flatten)]
-    package: DownloadAsset,
-    #[serde(default)]
-    setup: Option<DownloadAsset>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
 struct DownloadAsset {
     url: String,
     signature: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct ManifestPlatform {
+    #[serde(flatten)]
+    primary: DownloadAsset,
+    #[serde(default)]
+    setup: Option<DownloadAsset>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -268,10 +213,17 @@ fn release_from_manifest(
         notes: manifest.notes,
         date: manifest.pub_date,
         platform: manifest.platforms.get(platform).and_then(|entry| {
-            if kind == "nsh-setup" {
+            if kind == WINDOWS_SETUP_KIND {
                 entry.setup.clone()
+            } else if kind == "nsh-zip"
+                && entry
+                    .setup
+                    .as_ref()
+                    .is_some_and(|setup| setup.url == entry.primary.url)
+            {
+                None
             } else {
-                Some(entry.package.clone())
+                Some(entry.primary.clone())
             }
         }),
     }))
@@ -296,7 +248,6 @@ async fn latest_release(client: &reqwest::Client, kind: &str) -> Result<Option<R
         let response = match client
             .get(&endpoint)
             .header(reqwest::header::ACCEPT, "application/json")
-            .timeout(std::time::Duration::from_secs(20))
             .send()
             .await
             .and_then(reqwest::Response::error_for_status)
@@ -321,7 +272,7 @@ async fn latest_release(client: &reqwest::Client, kind: &str) -> Result<Option<R
     Err(format!("Could not reach the update service: {last_error}"))
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct CheckResponse {
     update_available: bool,
@@ -350,46 +301,55 @@ fn check_response(release: Option<&Release>) -> CheckResponse {
     }
 }
 
-async fn check_and_record(
-    host: &NativeHost,
-    dir: &std::path::Path,
-    kind: &str,
-) -> Result<CheckResponse, String> {
-    let started = schedule::now();
-    let result = match http_client() {
-        Ok(client) => latest_release(&client, kind)
-            .await
-            .map(|release| check_response(release.as_ref())),
-        Err(error) => Err(error),
-    };
-    schedule::policy(dir).record(dir, started, &result);
-    schedule::WAKE.notify_one();
-    let _ = host.emit("update://state", Value::Null);
-    result
+static AVAILABLE_UPDATE: std::sync::Mutex<Option<CheckResponse>> = std::sync::Mutex::new(None);
+
+async fn discover_update() -> Result<CheckResponse, String> {
+    static CHECK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _check = CHECK.lock().await;
+    let release = latest_release(&http_client()?, package_kind()?).await?;
+    if let Some(release) = release
+        .as_ref()
+        .filter(|release| release.platform.is_none())
+    {
+        log::info!(
+            "A newer release has no native desktop package yet: version={}, platform={}",
+            release.version,
+            platform_key()
+        );
+    }
+    let response = check_response(release.as_ref());
+    *AVAILABLE_UPDATE
+        .lock()
+        .unwrap_or_else(|error| error.into_inner()) =
+        response.update_available.then(|| response.clone());
+    Ok(response)
+}
+
+fn available_after(
+    available: Option<CheckResponse>,
+    pending: Option<&str>,
+) -> Option<CheckResponse> {
+    let available = available?;
+    let latest = semver::Version::parse(available.latest_version.as_deref()?).ok()?;
+    if pending
+        .and_then(|version| semver::Version::parse(version).ok())
+        .is_some_and(|version| version >= latest)
+    {
+        return None;
+    }
+    Some(available)
 }
 
 pub(in crate::backend_protocol) fn check_for_updates(
     host: &Arc<NativeHost>,
     args: Value,
 ) -> DispatchFuture<'_> {
-    let _ = args;
+    let _ = (host, args);
     Box::pin(async move {
         if release_pubkey().is_none() {
             return Err(NO_RELEASE_KEY.to_string());
         }
-        let kind = package_kind()?;
-        let dir = cache_dir(kind)?;
-        let response = if let Ok(_check) = schedule::CHECK.try_lock() {
-            check_and_record(host, &dir, kind).await?
-        } else {
-            let _check = schedule::CHECK.lock().await;
-            let previous = schedule::policy(&dir).last_result();
-            match previous {
-                Some(result) => result?,
-                None => check_and_record(host, &dir, kind).await?,
-            }
-        };
-        serde_json::to_value(response).map_err(|error| error.to_string())
+        serde_json::to_value(discover_update().await?).map_err(|error| error.to_string())
     })
 }
 
@@ -397,6 +357,7 @@ pub(in crate::backend_protocol) fn get_pending_update(
     host: &Arc<NativeHost>,
     args: Value,
 ) -> DispatchFuture<'_> {
+    let _ = host;
     Box::pin(async move {
         #[derive(Default, Deserialize)]
         #[serde(rename_all = "camelCase")]
@@ -422,66 +383,18 @@ pub(in crate::backend_protocol) fn get_pending_update(
         .await
         .map_err(|error| error.to_string())??;
         if request.include_download {
-            let enabled = automatic_updates_enabled(host).await;
-            let dir = cache_dir(kind)?;
-            let policy = schedule::policy(&dir);
-            let now = schedule::now();
-            let available = policy.available(crate::VERSION, now);
-            let reminder_at = match &pending {
-                Some(pending) if pending.install_error.is_none() => {
-                    policy.reminder(schedule::Stage::Ready, &pending.version, now)
-                }
-                None if enabled && !cfg!(debug_assertions) => available
-                    .and_then(|version| policy.reminder(schedule::Stage::Available, version, now)),
-                _ => None,
-            };
-            Ok(
-                json!({ "pending": pending, "download": null, "available": available.map(|version| json!({ "version": version })), "reminderAt": reminder_at }),
-            )
+            let available = AVAILABLE_UPDATE
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .clone();
+            let available = available_after(
+                available,
+                pending.as_ref().map(|record| record.version.as_str()),
+            );
+            Ok(json!({ "pending": pending, "download": null, "available": available }))
         } else {
             serde_json::to_value(pending).map_err(|error| error.to_string())
         }
-    })
-}
-
-pub(in crate::backend_protocol) fn app_update_reminder(
-    host: &Arc<NativeHost>,
-    args: Value,
-) -> DispatchFuture<'_> {
-    Box::pin(async move {
-        #[derive(Deserialize)]
-        struct Request {
-            stage: schedule::Stage,
-            version: String,
-            action: schedule::Action,
-        }
-        let request: Request = super::arg(&args, "request", "app_update_reminder")?;
-        let kind = package_kind()?;
-        let dir = cache_dir(kind)?;
-        let now = schedule::now();
-        let current = current_version()?;
-        let applicable = match request.stage {
-            schedule::Stage::Available => {
-                schedule::policy(&dir).available(crate::VERSION, now)
-                    == Some(request.version.as_str())
-            }
-            schedule::Stage::Ready => {
-                update_api::read_record_for_kind(&dir, &current, &update_api::platform(), kind)?
-                    .is_some_and(|pending| pending.version == request.version)
-            }
-        };
-        if !applicable {
-            return Err("This update is no longer available".into());
-        }
-        schedule::policy(&dir).update_reminder(
-            &dir,
-            request.stage,
-            request.version,
-            request.action,
-            now,
-        )?;
-        let _ = host.emit("update://state", Value::Null);
-        Ok(Value::Null)
     })
 }
 
@@ -547,8 +460,8 @@ async fn download(
         return Err(UNSUPPORTED_IN_PLACE_UPDATE.to_string());
     }
     let pubkey = release_pubkey().ok_or_else(|| NO_RELEASE_KEY.to_string())?;
-    let kind = package_kind()?;
     let _operation = UPDATE.get_or_init(Default::default).lock().await;
+    let kind = package_kind()?;
     let dir = cache_dir(kind)?;
     // A second request may have waited for the first download to finish.
     // Reuse the staged version even if the feed advances or goes offline.
@@ -569,7 +482,7 @@ async fn download(
     })
     .await
     .map_err(|error| error.to_string())?;
-    // A manual retry can replace an unreadable record after verifying a fresh download.
+    // A requested download replaces an unreadable record only after verification.
     let cached = cached.ok().flatten();
     if let (Some(record), Some(expected)) = (&cached, &expected) {
         if staged_version_satisfies(record, expected) {
@@ -589,19 +502,11 @@ async fn download(
     let platform = release.platform.ok_or_else(|| {
         format!("Version {version} has no package for this installation format yet")
     })?;
-    schedule::policy(&dir).update_reminder(
-        &dir,
-        schedule::Stage::Available,
-        version.clone(),
-        schedule::Action::Restore,
-        schedule::now(),
-    )?;
     let activity = DownloadActivity { host, version };
     activity.report(DownloadPhase::Downloading, 0, None);
     let result = stage_download(&activity, platform, dir, pubkey, kind).await;
     let version = activity.version.clone();
     drop(activity);
-    schedule::WAKE.notify_one();
     match &result {
         Ok(pending) => {
             let _ = host.emit("openbitfun-update-ready", pending);
@@ -724,14 +629,14 @@ async fn stage_download(
         validate_native_archive_reader(std::io::BufReader::new(
             temp_file.reopen().map_err(|error| error.to_string())?,
         ))?;
-        #[cfg(target_os = "linux")]
-        crate::update_maintenance::validate_portable_update(temp_file.path())?;
         #[cfg(windows)]
-        if kind == "nsh-setup" {
+        if kind == WINDOWS_SETUP_KIND {
             crate::update_maintenance::validate_windows_setup(temp_file.path())?;
         } else {
             crate::update_maintenance::validate_portable_update(temp_file.path())?;
         }
+        #[cfg(target_os = "linux")]
+        crate::update_maintenance::validate_portable_update(temp_file.path())?;
         update_api::commit_package_file(&dir, &record, temp_file)?;
         Ok::<_, String>(record.response())
     })
@@ -848,11 +753,6 @@ async fn install(host: &NativeHost, version: String) -> Result<(), String> {
         if record.version != version {
             return Err("The downloaded update has changed; reopen About before installing".into());
         }
-        if update_api::pending_response(&dir, record.clone())
-            .is_ok_and(|pending| pending.reboot_required == Some(true))
-        {
-            return Err("Restart Windows to finish installing the OpenBitFun update.".into());
-        }
         let path = dir.join(record.package_name()?);
         update_api::verify_package_file(&path, &record, pubkey)?;
         #[cfg(target_os = "macos")]
@@ -863,7 +763,7 @@ async fn install(host: &NativeHost, version: String) -> Result<(), String> {
         #[cfg(any(windows, target_os = "linux"))]
         {
             #[cfg(windows)]
-            if kind == "nsh-setup" {
+            if kind == WINDOWS_SETUP_KIND {
                 return crate::update_maintenance::handoff_windows_setup_update(
                     &path,
                     &record,
@@ -921,27 +821,6 @@ mod tests {
             "futureField": true,
         }))
         .unwrap()
-    }
-
-    #[test]
-    fn v2_beta_only_accepts_newer_numbered_betas() {
-        let current = semver::Version::parse("2.0.0-beta.1").unwrap();
-        let platforms = json!({
-            "windows-x86_64-nsh": { "url": "https://example.test/update.zip", "signature": "s" },
-        });
-        let check = |version| {
-            release_from_manifest(
-                manifest(version, platforms.clone()),
-                &current,
-                "windows-x86_64-nsh",
-                "nsh-zip",
-            )
-        };
-        assert!(check("2.0.0-beta.2").unwrap().unwrap().platform.is_some());
-        assert!(check("2.0.0-beta.1").unwrap().is_none());
-        for version in ["1.0.13", "2.0.0", "2.0.0-beta.2+other", "2.0.1-beta.1"] {
-            assert!(check(version).is_err(), "{version}");
-        }
     }
 
     #[test]
@@ -1014,39 +893,60 @@ mod tests {
     }
 
     #[test]
-    fn windows_setup_and_portable_installations_select_their_own_signed_payload() {
-        let version = semver::Version::parse("2.0.0-beta.2").unwrap();
-        let platform = "windows-x86_64-nsh";
-        let mut assets = json!({
-            "windows-x86_64-nsh": {
-                "url": "https://example.test/update.zip",
-                "signature": "portable-signature",
-            },
+    fn a_newer_discovery_takes_precedence_over_a_staged_update() {
+        let release = release_from_manifest(
+            manifest("2.0.0-beta.10", json!({
+                "darwin-aarch64-nsh": { "url": "https://example.test/update.tar.gz", "signature": "s" },
+            })),
+            &semver::Version::parse("2.0.0-beta.8").unwrap(),
+            "darwin-aarch64-nsh",
+            "nsh-app",
+        ).unwrap().unwrap();
+        let available = check_response(Some(&release));
+        assert!(available_after(Some(available.clone()), None).is_some());
+        assert!(available_after(Some(available.clone()), Some("2.0.0-beta.9")).is_some());
+        assert!(available_after(Some(available.clone()), Some("2.0.0-beta.10")).is_none());
+        assert!(available_after(Some(available), Some("2.0.0-beta.11")).is_none());
+    }
+
+    #[test]
+    fn windows_installer_and_portable_updates_use_separately_signed_assets() {
+        let current = semver::Version::parse("2.0.0-beta.1").unwrap();
+        let key = "windows-x86_64-nsh";
+        let mut platforms = json!({
+            key: { "url": "https://example.test/update.zip", "signature": "zip-signature" },
         });
-        let release = |assets: &Value, kind| {
+        let asset = |platforms: &Value, kind| {
             release_from_manifest(
-                manifest("2.0.0-beta.3", assets.clone()),
-                &version,
-                platform,
+                manifest("2.0.0-beta.2", platforms.clone()),
+                &current,
+                key,
                 kind,
             )
             .unwrap()
             .unwrap()
             .platform
         };
-        assert!(release(&assets, "nsh-setup").is_none());
-        assets[platform]["setup"] = json!({
-            "url": "https://example.test/update.exe",
+        assert!(asset(&platforms, WINDOWS_SETUP_KIND).is_none());
+        platforms[key]["setup"] = json!({
+            "url": "https://example.test/update-windows-installer.exe",
             "signature": "setup-signature",
         });
         assert_eq!(
-            release(&assets, "nsh-setup").unwrap().signature,
+            asset(&platforms, WINDOWS_SETUP_KIND).unwrap().signature,
             "setup-signature"
         );
         assert_eq!(
-            release(&assets, "nsh-zip").unwrap().signature,
-            "portable-signature"
+            asset(&platforms, "nsh-zip").unwrap().signature,
+            "zip-signature"
         );
+        platforms[key]["url"] = platforms[key]["setup"]["url"].clone();
+        platforms[key]["signature"] = platforms[key]["setup"]["signature"].clone();
+        assert_eq!(
+            asset(&platforms, WINDOWS_SETUP_KIND).unwrap().signature,
+            "setup-signature"
+        );
+        assert!(asset(&platforms, "nsh-zip").is_none());
     }
 
     #[test]
@@ -1112,7 +1012,7 @@ mod tests {
             platform: update_api::platform(),
             signature: "sig".into(),
             sha256: format!("{:x}", Sha256::digest(bytes)),
-            package_kind: Some("nsh-app".into()),
+            package_kind: Some(package_kind().unwrap().into()),
         };
         update_api::save_package(dir.path(), &record, bytes).unwrap();
         let current = semver::Version::parse("1.0.0").unwrap();
@@ -1120,7 +1020,7 @@ mod tests {
             dir.path(),
             &current,
             &update_api::platform(),
-            "nsh-app"
+            package_kind().unwrap()
         )
         .unwrap()
         .is_some());
@@ -1128,5 +1028,26 @@ mod tests {
             update_api::read_record_for_kind(dir.path(), &current, &update_api::platform(), "app")
                 .unwrap_err();
         assert!(error.contains("installation format"), "{error}");
+    }
+
+    #[test]
+    fn v2_beta_only_accepts_newer_numbered_betas() {
+        let current = semver::Version::parse("2.0.0-beta.1").unwrap();
+        let platforms = json!({
+            "windows-x86_64-nsh": { "url": "https://example.test/update.zip", "signature": "s" },
+        });
+        let check = |version| {
+            release_from_manifest(
+                manifest(version, platforms.clone()),
+                &current,
+                "windows-x86_64-nsh",
+                "nsh-zip",
+            )
+        };
+        assert!(check("2.0.0-beta.2").unwrap().unwrap().platform.is_some());
+        assert!(check("2.0.0-beta.1").unwrap().is_none());
+        for version in ["1.0.13", "2.0.0", "2.0.0-beta.2+other", "2.0.1-beta.1"] {
+            assert!(check(version).is_err(), "{version}");
+        }
     }
 }

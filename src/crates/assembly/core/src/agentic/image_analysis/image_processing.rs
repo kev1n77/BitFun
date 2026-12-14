@@ -97,17 +97,17 @@ pub fn resolve_vision_model_from_ai_config_with_preferred(
             .iter()
             .find(|m| m.id == id)
             .cloned()
-            .ok_or_else(|| OpenBitFunError::service(format!("Model not found: {}", id)))?;
+            .ok_or_else(|| OpenBitFunError::config(format!("Model not found: {}", id)))?;
 
         if !model.enabled {
-            return Err(OpenBitFunError::service(format!(
+            return Err(OpenBitFunError::config(format!(
                 "Model is disabled: {}",
                 id
             )));
         }
 
         if !model_accepts_images(&model) {
-            return Err(OpenBitFunError::service(format!(
+            return Err(OpenBitFunError::config(format!(
                 "Model does not support image understanding: {}",
                 id
             )));
@@ -155,7 +155,7 @@ pub fn resolve_vision_model_from_ai_config_with_preferred(
         }
     }
 
-    Err(OpenBitFunError::service(
+    Err(OpenBitFunError::config(
         "Image understanding model is not configured.\nPlease select a model in Settings."
             .to_string(),
     ))
@@ -265,10 +265,14 @@ mod input_model_tests {
         let mut config = ServiceAIConfig::default();
         config.models = vec![native, text];
         assert!(validate_image_input_model(&config, "native", false).is_ok());
-        assert!(validate_image_input_model(&config, "text", true)
-            .unwrap_err()
-            .to_string()
-            .contains("not configured"));
+        let assert_config_error = |config: &ServiceAIConfig, reason: &str| {
+            let error = validate_image_input_model(config, "text", true).unwrap_err();
+            assert!(
+                matches!(&error, OpenBitFunError::Configuration(message) if message.contains(reason)),
+                "Model configuration failures must not be retryable service failures: {error}"
+            );
+        };
+        assert_config_error(&config, "not configured");
         config.default_models.image_understanding = Some("native".into());
         assert!(validate_image_input_model(&config, "text", true).is_ok());
         assert!(validate_image_input_model(&config, "text", false).is_err());
@@ -289,21 +293,12 @@ mod input_model_tests {
             .capabilities
             .push(ModelCapability::FunctionCalling);
         config.default_models.image_understanding = Some("missing".into());
-        assert!(validate_image_input_model(&config, "text", true)
-            .unwrap_err()
-            .to_string()
-            .contains("Model not found"));
+        assert_config_error(&config, "Model not found");
         config.default_models.image_understanding = Some("native".into());
         config.models[0].enabled = false;
-        assert!(validate_image_input_model(&config, "text", true)
-            .unwrap_err()
-            .to_string()
-            .contains("disabled"));
+        assert_config_error(&config, "disabled");
         config.default_models.image_understanding = Some("text".into());
-        assert!(validate_image_input_model(&config, "text", true)
-            .unwrap_err()
-            .to_string()
-            .contains("does not support"));
+        assert_config_error(&config, "does not support");
     }
 
     #[test]

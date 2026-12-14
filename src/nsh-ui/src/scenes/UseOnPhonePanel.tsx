@@ -8,7 +8,7 @@
 import { Clipboard, openUrl, Text, View } from "nsh";
 import { tr } from "../i18n";
 import { WEB_CONTROLLER_URL, webControllerLabel } from "../phoneStore";
-import { compactLayout, controlHeight, palette, radii, space, textStyle } from "../theme";
+import { compactLayout, layout, palette, radii, space, textStyle } from "../theme";
 import { Icon } from "../ui/icons";
 import { pushToast } from "../ui/overlays";
 import { Button } from "../ui/primitives";
@@ -27,7 +27,7 @@ function open(url: string): void {
   void openUrl(url).catch(() => pushToast(tr("phone.openFailed", { url }), "danger"));
 }
 
-/** The address in one quiet field with its two actions. */
+/** Keep the complete address selectable, even with longer action labels. */
 function AddressRow() {
   return (
     <View
@@ -36,12 +36,11 @@ function AddressRow() {
         boxSizing: "border-box",
         width: "100%",
         maxWidth: 360,
-        minHeight: controlHeight.md,
-        flexDirection: "row",
         alignItems: "center",
         gap: space.xs,
-        paddingLeft: space.md,
-        paddingRight: space.xs,
+        paddingTop: space.md,
+        paddingHorizontal: space.sm,
+        paddingBottom: space.xs,
         borderRadius: radii.md,
         borderCurve: "continuous",
         borderWidth: 1,
@@ -53,31 +52,33 @@ function AddressRow() {
         accessibilityLabel="phone-url"
         style={{
           ...textStyle("mono", { color: palette().text }),
-          flex: 1,
-          minWidth: 0,
+          maxWidth: "100%",
+          textAlign: "center",
           userSelect: "text",
-          numberOfLines: 1,
-          textOverflow: "ellipsis",
         }}
       >
         {WEB_CONTROLLER_URL}
       </Text>
-      <Button
-        label={tr("phone.copy")}
-        variant="ghost"
-        size="sm"
-        leadingIcon="copy"
-        accessibilityLabel="phone-copy-url"
-        onPress={() => void copy(WEB_CONTROLLER_URL)}
-      />
-      <Button
-        label={tr("phone.open")}
-        variant="ghost"
-        size="sm"
-        leadingIcon="external-link"
-        accessibilityLabel="phone-open-url"
-        onPress={() => open(WEB_CONTROLLER_URL)}
-      />
+      <View style={{ width: "100%", flexDirection: "row", gap: space.xs }}>
+        <Button
+          label={tr("phone.copy")}
+          variant="ghost"
+          size="sm"
+          style={{ flex: 1, minHeight: compactLayout() ? layout.touchTarget : undefined }}
+          leadingIcon="copy"
+          accessibilityLabel="phone-copy-url"
+          onPress={() => void copy(WEB_CONTROLLER_URL)}
+        />
+        <Button
+          label={tr("phone.open")}
+          variant="ghost"
+          size="sm"
+          style={{ flex: 1, minHeight: compactLayout() ? layout.touchTarget : undefined }}
+          leadingIcon="external-link"
+          accessibilityLabel="phone-open-url"
+          onPress={() => open(WEB_CONTROLLER_URL)}
+        />
+      </View>
     </View>
   );
 }

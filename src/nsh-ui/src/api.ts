@@ -17,6 +17,8 @@ import {
 
 export interface WorkspaceRecord {
   id: string;
+  /** Owner of a fleet workspace, including a session in the secondary pane. */
+  deviceId?: string;
   name?: string;
   rootPath: string;
   workspaceKind?: string;
@@ -46,10 +48,7 @@ export interface SessionSummary {
   persistedStatus?: string;
   /** The model the session is bound to, as the catalog names it. */
   modelName?: string;
-  /**
-   * The agent this session runs as. A session keeps the agent it started with, so
-   * this is also the proof that the binding can no longer change.
-   */
+  /** Active binding. In an ACP conversation earlier turns may have different authors. */
   agentType?: string;
   /** The host's unread receipt (`completed` / `error` / `interrupted`). */
   unreadCompletion?: string;
@@ -143,8 +142,6 @@ export interface TerminalSession {
 
 export const getOpenedWorkspaces = () => invokeCommand<WorkspaceRecord[]>("get_opened_workspaces");
 
-export const getRecentWorkspaces = () => invokeCommand<WorkspaceRecord[]>("get_recent_workspaces");
-
 /**
  * The host's workspace navigator (view models, wave 4): opened and recent lists
  * already deduplicated, and the workspace a surface should show. `selection`
@@ -163,8 +160,8 @@ export interface WorkspaceNavigatorView {
 export const getWorkspaceNavigator = (selectedId: string | null) =>
   invokeCommand<WorkspaceNavigatorView>("get_workspace_navigator", selectedId ? { selectedId } : {});
 
-export const openWorkspace = (rootPath: string) =>
-  invokeCommand<WorkspaceRecord>("open_workspace", { path: rootPath });
+export const openWorkspace = (rootPath: string, route?: InvokeCommandOptions) =>
+  invokeCommand<WorkspaceRecord>("open_workspace", { path: rootPath }, route);
 
 export const setActiveWorkspace = (workspaceId: string) =>
   invokeCommand<unknown>("set_active_workspace", { workspaceId });
@@ -180,14 +177,14 @@ export const openWorkspaceById = (record: { id: string }) =>
 export const removeRecentWorkspace = (workspaceId: string) =>
   invokeCommand<unknown>("remove_recent_workspace", { workspaceId });
 
-export const updateWorkspaceInfo = (workspaceId: string, name: string) =>
-  invokeCommand<WorkspaceRecord>("update_workspace_info", { workspaceId, name });
+export const updateWorkspaceInfo = (workspaceId: string, name: string, route?: InvokeCommandOptions) =>
+  invokeCommand<WorkspaceRecord>("update_workspace_info", { workspaceId, name }, route);
 
-export const revealInExplorer = (path: string, workspaceId?: string) =>
+export const revealInExplorer = (path: string, workspaceId?: string, route?: InvokeCommandOptions) =>
   invokeCommand<unknown>("reveal_in_explorer", {
     path,
     ...(workspaceId ? { workspaceId } : {}),
-  });
+  }, route);
 
 export const listSessions = async (
   workspaceId: string,
@@ -294,6 +291,7 @@ export interface TranscriptPublishedFigure {
 
 export interface TranscriptTurnView {
   turnId: string;
+  agentType?: string;
   turnIndex: number;
   /** `user_dialog` or `manual_compaction`. */
   kind: string;
@@ -331,6 +329,7 @@ export interface TranscriptContextUsage {
 }
 
 export interface SessionTranscriptView {
+  agentType?: string;
   isSubagent?: boolean;
   /** Last measured context size, when the session owner has a persisted reading. */
   contextUsage?: TranscriptContextUsage;
@@ -1170,6 +1169,7 @@ export interface SubmitUserMessageResult {
   turnId: string;
   forkedSessionId?: string;
   error?: string;
+  /** On a steered receipt this is the successor turn. Older inline-only hosts omit it. */
   queueItemId?: string;
   steeringId?: string;
 }
@@ -1251,7 +1251,17 @@ export type AcpSessionConfigOption =
       currentValue: boolean;
     };
 
+export interface AcpHandoffExcerpt {
+  turnId: string;
+  clientId: string;
+  question: string;
+  answer: string;
+}
+
 export interface AcpSessionOptions {
+  supportsAgentHandoff?: boolean;
+  handoffExcerpts?: AcpHandoffExcerpt[];
+  handoffRevision?: string;
   agentDisconnected?: boolean;
   needsInitialOptions?: boolean;
   availableCommands?: AcpAvailableCommand[];
@@ -1264,6 +1274,7 @@ export interface AcpSessionOptions {
 export const getAcpSessionOptions = (request: {
   sessionId: string;
   clientId: string;
+  handoffFromClientId?: string;
   observeOnly?: boolean;
   workspaceId?: string;
   workspacePath?: string;

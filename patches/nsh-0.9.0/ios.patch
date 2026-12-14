@@ -40,3 +40,22 @@
  }
  
  #[cfg(test)]
+--- a/src/keymap.rs
++++ b/src/keymap.rs
+@@ -149,7 +149,15 @@
+ /// the Control, Shift, Option and Command keys).
+ fn keyboard_input(target: &EventTarget, presses: &NSSet<UIPress>, mtm: MainThreadMarker) {
+     let modifier = |code: isize| code == 0x39 || (0xE0..=0xE7).contains(&code);
+-    if keys(presses, mtm).iter().any(|key| !modifier(code(key))) {
++    let command = Modifiers {
++        cmd: true,
++        ..Default::default()
++    };
++    if keys(presses, mtm).iter().any(|key| {
++        !modifier(code(key))
++            && !(modifiers(key) == command
++                && keystroke(key).is_some_and(|stroke| stroke.key == Key::Char('c')))
++    }) {
+         target.input_with(nsh_core::platform::InputModality::Keyboard);
+     }
+ }

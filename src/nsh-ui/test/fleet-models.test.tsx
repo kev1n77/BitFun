@@ -527,3 +527,115 @@ test("split-pane new session routes create_session to its workspace device and r
   // dev-b's own primary model ("Big model"), not dev-a's ("Primary model").
   await app.waitFor("label:secondary-bot-capsule-trigger >> text:Big model");
 });
+
+test("single-device picker hides its device header, multi-device strips .local, and reasoning rail deduplicates auto", async () => {
+  const reasoningCatalog = {
+    status: "known",
+    presets: [
+      { id: "off", label: "Off", order: 0, actions: [{ type: "toggle", enabled: false }], source: "models_dev" },
+      { id: "auto", label: "Auto", order: 1, actions: [{ type: "effort", value: "auto" }], source: "models_dev" },
+      { id: "low", label: "Low", order: 2, actions: [{ type: "effort", value: "low" }], source: "models_dev" },
+      { id: "medium", label: "Medium", order: 3, actions: [{ type: "effort", value: "medium" }], source: "models_dev" },
+      { id: "high", label: "High", order: 4, actions: [{ type: "effort", value: "high" }], source: "models_dev" },
+    ],
+  };
+
+  // Single local device omits the redundant device header completely.
+  const singleCatalog = {
+    "": {
+      revision: 1,
+      devices: [
+        {
+          deviceId: "dev-a",
+          name: "GCWingdeMacBook-Air.local",
+          hostKind: "desktop",
+          state: "online",
+          online: true,
+          isThisDevice: true,
+          models: [
+            model("cfg-primary", "Primary model", "cfg-primary", true, true),
+            model("cfg-fast", "Fast model", "cfg-fast"),
+          ],
+        },
+      ],
+    },
+  };
+  const single = await openFleet(singleCatalog, { reasoningCatalog });
+  await openSession(single.app, "Fix flaky test");
+  await single.app.press("bot-capsule-trigger");
+  await single.app.waitFor("label:model-option-cfg-fast");
+  expect(single.app.shows("id:model-device-toggle-dev-a")).toBe(false);
+  expect(single.app.shows("text:GCWingdeMacBook-Air.local")).toBe(false);
+
+  // Hovering opens the secondary submenu with deduplicated reasoning options (no duplicate Default + Auto).
+  await single.app.hover("label:model-option-cfg-fast");
+  await single.app.waitFor("id:model-config-side-panel");
+  await single.app.waitFor("reasoning-option-high");
+  expect(single.app.shows("reasoning-option-off")).toBe(true);
+  expect(single.app.shows("reasoning-option-default")).toBe(true);
+  expect(single.app.shows("reasoning-option-auto")).toBe(false);
+  expect(single.app.shows("id:model-config-side-panel >> text:Default")).toBe(false);
+
+  // Custom context toggles in-place cleanly without keeping preset buttons visible simultaneously.
+  await single.app.press("context-option-custom");
+  await single.app.waitFor("context-custom-input");
+  expect(single.app.shows("context-option-300000")).toBe(false);
+  await single.app.press("context-option-custom");
+  await single.app.waitFor("context-option-300000");
+
+  // Multi-device Fleet shows simplified device headers with `.local` stripped.
+  const multiCatalog = {
+    "": {
+      revision: 2,
+      devices: [
+        {
+          deviceId: "dev-a",
+          name: "GCWingdeMacBook-Air.local",
+          hostKind: "desktop",
+          state: "online",
+          online: true,
+          isThisDevice: true,
+          models: [model("cfg-primary", "Primary model", "cfg-primary", true, true)],
+        },
+        {
+          deviceId: "dev-b",
+          name: "dev-gpu-01.local",
+          hostKind: "cli",
+          state: "online",
+          online: true,
+          isThisDevice: false,
+          models: [model("big", "Big model", "fleet:dev-b/big", true, true)],
+        },
+      ],
+    },
+  };
+  const multi = await openFleet(multiCatalog);
+  await openSession(multi.app, "Fix flaky test");
+  await multi.app.press("bot-capsule-trigger");
+  await multi.app.waitFor("id:model-device-toggle-dev-b");
+  expect(multi.app.shows("text:GCWingdeMacBook-Air · This device")).toBe(true);
+  expect(multi.app.shows("id:model-device-dev-b >> text:dev-gpu-01")).toBe(true);
+  expect(multi.app.shows("text:dev-gpu-01.local")).toBe(false);
+});
+
+test("the model search field stays put as a phone or desktop query narrows to no matches", async () => {
+  for (const size of [DESKTOP, { width: 320, height: 630, platform: "ios" as const }]) {
+    const backend = createBackend();
+    const host = fleetObpHost(backend, { fleet: ENTRY, navigator: navigator(), fleetModels: CATALOG });
+    const app = await open("./fixtures/obpApp.tsx", { ...size, host: { handlers: host.handlers } });
+    await openSession(app, "Fix flaky test");
+    await app.press("bot-capsule-trigger");
+    await app.waitFor("label:model-option-cfg-primary");
+    const fieldY = () => app.layout("model-picker-search")!.y;
+    const original = fieldY();
+    await app.type("model-picker-search", "linux-box");
+    await app.waitFor("label:model-option-fleet:dev-b/big");
+    expect(Math.abs(fieldY() - original)).toBeLessThanOrEqual(1);
+    await app.type("model-picker-search", "-missing");
+    await app.waitFor("text:No matching models");
+    expect(Math.abs(fieldY() - original)).toBeLessThanOrEqual(1);
+    await app.clear("model-picker-search");
+    await app.waitFor("label:model-option-cfg-primary");
+    expect(Math.abs(fieldY() - original)).toBeLessThanOrEqual(1);
+  }
+});

@@ -19,7 +19,7 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -167,13 +167,33 @@ export function planDesktopWebBuild({
   }
 }
 
-export function swapBundleDirectory(stagedBundleDir, targetOutDir) {
+// A LAN tab that opened before a background rebuild still imports the previous
+// scene URLs. Carry only that generation of verified lazy chunks, after writing
+// the new manifest so they never enter its bundle id or the next refresh.
+function retainPreviousDevChunks(previousDir, stagedDir, nextManifest) {
+  let previous;
+  try {
+    previous = readUiBundleManifest(previousDir).manifest;
+  } catch {
+    // A corrupt or incomplete bundle must not block a clean rebuild.
+    return;
+  }
+  if (previous.product !== nextManifest.product) return;
+  for (const file of previous.files) {
+    if (file.boot || !/^[a-zA-Z0-9_-]+\.[0-9a-f]{10}\.js$/.test(file.path)) continue;
+    const target = path.join(stagedDir, file.path);
+    if (!existsSync(target)) copyFileSync(path.join(previousDir, file.path), target);
+  }
+}
+
+export function swapBundleDirectory(stagedBundleDir, targetOutDir, { devManifest } = {}) {
   const bundleDirName = path.basename(stagedBundleDir);
   const finalBundleDir = path.join(targetOutDir, bundleDirName);
   const backupDir = path.join(targetOutDir, `.${bundleDirName}.prev-${process.pid}-${Date.now()}`);
   mkdirSync(targetOutDir, { recursive: true });
   const hadExisting = existsSync(finalBundleDir);
   if (hadExisting) {
+    if (devManifest) retainPreviousDevChunks(finalBundleDir, stagedBundleDir, devManifest);
     renameSync(finalBundleDir, backupDir);
   }
   try {
@@ -200,11 +220,13 @@ function prepareDesktopRendererAssets(rootDir) {
 }
 
 function finalizeStagedWebBundle({ rootDir, outDir, stagingDir, fingerprint, nsh, product }) {
-  const { bundleDir: stagedBundleDir, bundleId } = writeUiBundleManifest(stagingDir, {
+  const { bundleDir: stagedBundleDir, bundleId, manifest } = writeUiBundleManifest(stagingDir, {
     nsh,
     ...(product ? { product } : {}),
   });
-  const { bundleDirName, finalBundleDir } = swapBundleDirectory(stagedBundleDir, outDir);
+  const { bundleDirName, finalBundleDir } = swapBundleDirectory(stagedBundleDir, outDir, {
+    devManifest: path.resolve(outDir) === DEFAULT_OUT_DIR ? manifest : undefined,
+  });
   writeFileSync(
     path.join(outDir, STAMP_FILE),
     `${JSON.stringify({ schema: STAMP_SCHEMA, fingerprint, bundleDirName, bundleId, nsh, ...(product ? { product } : {}) }, null, 2)}\n`,

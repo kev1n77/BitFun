@@ -17,6 +17,15 @@ test("the web controller address and its QR, no join values or pairing", async (
   await app.waitFor("label:use-on-phone");
   await app.waitFor("label:phone-qr");
   await app.waitFor("text:https://super.openbitfun.com/");
+  const checkAddressLayout = () => {
+    const url = app.layout("label:phone-url")!;
+    const copy = app.layout("label:phone-copy-url")!;
+    const open = app.layout("label:phone-open-url")!;
+    expect(url.y + url.height).toBeLessThanOrEqual(copy.y);
+    expect(copy.x + copy.width).toBeLessThanOrEqual(open.x);
+    expect(open.y).toBe(copy.y);
+  };
+  checkAddressLayout();
   await app.waitFor("text:Scan with your phone, or open super.openbitfun.com");
   await app.waitFor("text:End-to-end encrypted to this computer");
   expect(app.shows("label:phone-controllers")).toBe(false);
@@ -38,6 +47,7 @@ test("the web controller address and its QR, no join values or pairing", async (
   await app.waitFor("label:phone-qr");
   expect(app.shows("label:phone-copy-url")).toBe(true);
   expect(app.shows("label:phone-open-url")).toBe(true);
+  checkAddressLayout();
 });
 
 test("the open-on-phone sheet omits signed-in controller status rows", async () => {

@@ -56,8 +56,7 @@ impl ViewImageTool {
     }
 
     fn supports_multimodal_tool_output(ctx: &ToolUseContext) -> bool {
-        ctx.primary_model_supports_image_understanding()
-            && ctx.primary_model_facts().multimodal_tool_output_supported()
+        ctx.image_observation_unavailable_reason().is_none()
     }
 
     fn prompt_from_input(input: &Value) -> String {
@@ -176,6 +175,23 @@ impl ViewImageTool {
         )])
     }
 
+    fn vision_resolution_error(
+        mut error: OpenBitFunError,
+        context: &ToolUseContext,
+    ) -> OpenBitFunError {
+        if context.agent_type.as_deref() == Some("ComputerUse")
+            && !context.is_remote()
+            && context
+                .runtime_tool_restrictions
+                .is_tool_allowed("ComputerUse")
+        {
+            if let OpenBitFunError::Configuration(message) = &mut error {
+                message.push_str("\nFor live desktop control, if ComputerUse is available, use describe_screen or get_app_state on the authorized target and act on observed node_idx or ocr_text. Do not retry image analysis for click coordinates.");
+            }
+        }
+        error
+    }
+
     async fn call_delegated_vision_analysis(
         path: &ResolvedImagePath,
         bytes: Vec<u8>,
@@ -183,16 +199,11 @@ impl ViewImageTool {
         prompt: String,
         context: &ToolUseContext,
     ) -> OpenBitFunResult<Vec<ToolResult>> {
-        let preferred_model_id = context
-            .primary_model_facts()
-            .model_id
-            .trim()
-            .is_empty()
-            .then_some(())
-            .is_none()
-            .then_some(context.primary_model_facts().model_id.as_str());
-        let vision_model =
-            resolve_vision_model_from_global_config_with_preferred(preferred_model_id).await?;
+        let vision_model = resolve_vision_model_from_global_config_with_preferred(Some(
+            context.primary_model_facts().model_id.as_str(),
+        ))
+        .await
+        .map_err(|error| Self::vision_resolution_error(error, context))?;
         let processed = optimize_image_with_size_limit(
             bytes,
             &vision_model.provider,
@@ -252,7 +263,7 @@ impl ViewImageTool {
             "size": processed.data.len(),
             "summary": summary,
             "analysis": analysis,
-            "coordinate_note": "Any position or size mentioned in `analysis` is the vision model's estimate, in the frame of the image it was shown (`width`x`height`). It is not a measurement and not a click target. To act on something on screen, use `ComputerUse` `get_app_state` / `describe_screen` and `app_click` (with `node_idx` or `ocr_text`).",
+            "coordinate_note": format!("Positions are estimates in the {}x{} image shown to the model (source {}x{}). Never use them as click targets. For live desktop control, use current AX/OCR targets from ComputerUse get_app_state or describe_screen when available.", processed.width, processed.height, processed.original_width, processed.original_height),
         });
         if processed.was_resized() {
             if let Some(obj) = data.as_object_mut() {
@@ -272,14 +283,18 @@ Divide by that factor to map anything in `analysis` back to source pixels — bu
             }
         }
 
-        Ok(vec![ToolResult::ok(
-            data,
-            Some(format!(
-                "Image analysis for {}:\n{}",
-                path.display_path(),
-                analysis
-            )),
-        )])
+        // The provider receives the assistant text instead of the card JSON.
+        let assistant_note = Self::delegated_assistant_note(&data);
+        Ok(vec![ToolResult::ok(data, Some(assistant_note))])
+    }
+
+    fn delegated_assistant_note(data: &Value) -> String {
+        let analysis = data["analysis"].as_str().unwrap_or_default();
+        let Some(note) = data["coordinate_note"].as_str() else {
+            return analysis.to_owned();
+        };
+        let path = data["path"].as_str().unwrap_or("image");
+        format!("Image analysis for {path}:\n{analysis}\n\n{note}")
     }
 
     fn mime_type_for_image(bytes: &[u8]) -> OpenBitFunResult<&'static str> {
@@ -641,12 +656,11 @@ impl Tool for ViewImageTool {
     }
 
     fn render_result_for_assistant(&self, output: &Value) -> String {
-        output
-            .get("analysis")
-            .and_then(Value::as_str)
-            .or_else(|| output.get("summary").and_then(Value::as_str))
-            .unwrap_or("Image inspected")
-            .to_string()
+        if output["analysis"].is_string() {
+            Self::delegated_assistant_note(output)
+        } else {
+            self.render_tool_result_message(output)
+        }
     }
 
     async fn call_impl(
@@ -984,6 +998,52 @@ mod tests {
             !message.contains("does not accept image inputs"),
             "text-only models should route to delegated vision fallback instead of rejecting natively: {message}"
         );
+    }
+
+    #[test]
+    fn computer_use_vision_failure_preserves_error_and_points_to_authorized_text_observations() {
+        let mut ctx = context("openai", false);
+        let failure = |ctx: &ToolUseContext| {
+            ViewImageTool::vision_resolution_error(
+                crate::util::errors::OpenBitFunError::config(
+                    "Image understanding model is not configured.",
+                ),
+                ctx,
+            )
+            .to_string()
+        };
+        let ordinary = failure(&ctx);
+        assert!(!ordinary.contains("describe_screen"));
+        ctx.agent_type = Some("ComputerUse".into());
+        let recovery = failure(&ctx);
+        assert!(recovery.starts_with(&ordinary));
+        assert!(recovery.contains("describe_screen"));
+        assert!(recovery.contains("ocr_text"));
+        ctx.runtime_tool_restrictions
+            .denied_tool_names
+            .insert("ComputerUse".into());
+        assert_eq!(failure(&ctx), ordinary);
+        let mut remote = remote_context("openai", false);
+        remote.agent_type = Some("ComputerUse".into());
+        assert_eq!(failure(&remote), ordinary);
+    }
+
+    #[test]
+    fn delegated_analysis_keeps_coordinate_warning_in_model_text_and_reads_legacy_results() {
+        let tool = ViewImageTool::new();
+        let mut output =
+            json!({"path":"example.png", "analysis": "Entry at (200,100)", "summary":"Entry"});
+        assert_eq!(
+            tool.render_result_for_assistant(&output),
+            "Entry at (200,100)"
+        );
+        output["coordinate_note"] =
+            json!("Estimates in the 400x200 frame. Never use them as click targets.");
+        let text = tool.render_result_for_assistant(&output);
+        assert!(text.contains("Entry at (200,100)"));
+        assert!(text.contains("400x200"));
+        assert!(text.contains("Never use them as click targets"));
+        assert_eq!(tool.render_tool_result_message(&output), "Entry");
     }
 
     #[tokio::test]

@@ -12,7 +12,7 @@
 //
 // A host without the command has no account records: nothing extra draws.
 
-import { signal } from "nsh";
+import { computed, signal } from "nsh";
 import { invokeCommand, listenEvent } from "./bridge";
 import { loadCompanionPets, loadCompanionSettings } from "./companionStore";
 import { refreshFleetBots } from "./connectorsStore";
@@ -21,6 +21,7 @@ import { loadMcpDocument, refreshMcpServers } from "./mcpStore";
 import { loadQuickActions } from "./quickActionStore";
 import { loadRoutines } from "./routinesStore";
 import { loadSavedConnections } from "./sshRemoteStore";
+import { deviceContext } from "./state";
 
 export const RECORDS_APPLIED_EVENT = "account://records-applied";
 
@@ -50,7 +51,8 @@ export interface AccountRecordsOverview {
   skillMarketsNeedToken?: string[];
 }
 
-export const accountRecords = signal<AccountRecordsOverview | null>(null);
+const recordsByDevice = signal<Record<string, AccountRecordsOverview | null>>({});
+export const accountRecords = computed(() => recordsByDevice()[deviceContext()] ?? null);
 
 const appliedListeners = new Set<(collection: string) => void>();
 
@@ -65,7 +67,7 @@ let subscribed = false;
 function subscribe(): void {
   if (subscribed) return;
   subscribed = true;
-  listenEvent<{ collection?: unknown }>(RECORDS_APPLIED_EVENT, payload => {
+  listenEvent<{ collection?: unknown }>(RECORDS_APPLIED_EVENT, (payload, meta) => {
     const collection = typeof payload?.collection === "string" ? payload.collection : "";
     for (const listener of appliedListeners) {
       try {
@@ -74,19 +76,21 @@ function subscribe(): void {
         console.warn(`Applying account records failed: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
-    void loadAccountRecords();
+    void loadAccountRecords(meta.origin || deviceContext());
   });
 }
 
 /** Reads the overview (and follows applies once). A host without it draws nothing extra. */
-export async function loadAccountRecords(): Promise<void> {
+export async function loadAccountRecords(deviceId = deviceContext()): Promise<void> {
   subscribe();
+  let records: AccountRecordsOverview | null = null;
   try {
-    const overview = await invokeCommand<AccountRecordsOverview>("device_records_overview", {});
-    accountRecords.set(overview && typeof overview === "object" ? overview : null);
+    const overview = await invokeCommand<AccountRecordsOverview>("device_records_overview", {}, { target: deviceId });
+    if (overview && typeof overview === "object") records = overview;
   } catch {
-    accountRecords.set(null);
+    // An older host has no overview.
   }
+  recordsByDevice.update(prev => ({ ...prev, [deviceId]: records }));
 }
 
 /** The account's routines that run on another device, as the backend lists them. */
@@ -113,8 +117,8 @@ export function mcpSecretsNote(serverId: string): string {
 }
 
 /** The note under an SSH profile that still needs its password or key here ("" when none). */
-export function sshSecretNote(connectionId: string): string {
-  const missing = missingFor(accountRecords()?.sshNeedsSecrets, connectionId);
+export function sshSecretNote(connectionId: string, deviceId = deviceContext()): string {
+  const missing = missingFor(recordsByDevice()[deviceId]?.sshNeedsSecrets, connectionId);
   if (missing.includes("password")) return tr("accountRecords.ssh.needsPassword");
   if (missing.includes("key")) return tr("accountRecords.ssh.needsKey");
   return "";

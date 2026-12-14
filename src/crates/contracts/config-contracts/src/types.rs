@@ -915,6 +915,11 @@ pub struct AppearanceConfig {
     /// default). Absent from documents that never set it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_width: Option<u32>,
+    /// Ordered IDs of pinned top-level entries in the left navigation bar
+    /// (`None`: the UI's default). Absent from documents that never set it.
+    /// Unknown non-empty IDs are preserved across versions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sidebar_pinned_items: Option<Vec<String>>,
 }
 
 impl Default for AppearanceConfig {
@@ -922,6 +927,7 @@ impl Default for AppearanceConfig {
         Self {
             selection: "system".to_string(),
             content_width: None,
+            sidebar_pinned_items: None,
         }
     }
 }
@@ -1615,10 +1621,6 @@ impl Default for ModelRoutingConfig {
     }
 }
 
-fn default_ai_tool_presentation_mode() -> ToolPresentationMode {
-    ToolPresentationMode::Ptc
-}
-
 /// AI configuration.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -1632,7 +1634,7 @@ pub struct AIConfig {
 
     /// Default tool presentation bound when an ordinary session accepts its first message.
     /// Existing sessions retain their persisted presentation mode.
-    #[serde(default = "default_ai_tool_presentation_mode")]
+    #[serde(default)]
     pub tool_presentation_mode: ToolPresentationMode,
 
     #[serde(default)]
@@ -1823,6 +1825,8 @@ impl Default for WebSearchConfig {
 pub struct WebSearchProviderConfigs {
     pub exa_search_api: WebSearchCredentialProviderConfig,
     pub tavily: WebSearchCredentialProviderConfig,
+    pub parallel: WebSearchCredentialProviderConfig,
+    pub octen: WebSearchCredentialProviderConfig,
     pub deepseek: WebSearchCredentialProviderConfig,
     pub keenable: WebSearchCredentialProviderConfig,
     pub openbitfun_search_http: OpenBitFunSearchHttpConfig,
@@ -1839,6 +1843,14 @@ impl Default for WebSearchProviderConfigs {
             },
             tavily: WebSearchCredentialProviderConfig {
                 credential_id: default_tavily_credential_id(),
+                unknown: serde_json::Map::new(),
+            },
+            parallel: WebSearchCredentialProviderConfig {
+                credential_id: "parallel-search-api".to_string(),
+                unknown: serde_json::Map::new(),
+            },
+            octen: WebSearchCredentialProviderConfig {
+                credential_id: "octen-search-api".to_string(),
                 unknown: serde_json::Map::new(),
             },
             deepseek: WebSearchCredentialProviderConfig {
@@ -2748,7 +2760,7 @@ impl Default for AIConfig {
             decision_model: DecisionModelConfig::default(),
             model_pools: crate::model_pool::ModelPoolDocument::default(),
             models: vec![],
-            tool_presentation_mode: default_ai_tool_presentation_mode(),
+            tool_presentation_mode: ToolPresentationMode::default(),
             task_models: TaskModelsConfig::default(),
             btw: crate::btw::default_btw_config(),
             default_models: DefaultModelsConfig::default(),
@@ -2985,24 +2997,47 @@ mod tests {
         let mut legacy = serde_json::to_value(super::GlobalConfig::default()).unwrap();
         let app = legacy["app"].as_object_mut().unwrap();
         assert!(app.remove("account_sync").is_some());
-        // An older document has no content width either.
+        // An older document has no content width or sidebar pins either.
         assert!(legacy["appearance"].get("content_width").is_none());
+        assert!(legacy["appearance"].get("sidebar_pinned_items").is_none());
         legacy["appearance"] = serde_json::json!({ "selection": "openbitfun-dark" });
         let read: super::GlobalConfig = serde_json::from_value(legacy).unwrap();
         assert!(read.app.account_sync.enabled);
         assert_eq!(read.appearance.content_width, None);
+        assert_eq!(read.appearance.sidebar_pinned_items, None);
         assert_eq!(read.appearance.selection, "openbitfun-dark");
 
         let mut saved = serde_json::to_value(&read).unwrap();
+        assert!(saved["appearance"].get("sidebar_pinned_items").is_none());
         assert_eq!(
             saved["app"]["account_sync"],
             serde_json::json!({ "enabled": true })
         );
         saved["app"]["account_sync"] = serde_json::json!({ "enabled": false, "future": 1 });
         saved["appearance"]["content_width"] = serde_json::json!(880);
+        saved["appearance"]["sidebar_pinned_items"] =
+            serde_json::json!(["builtin.task-board", "builtin.future-scene"]);
         let read: super::GlobalConfig = serde_json::from_value(saved).unwrap();
         assert!(!read.app.account_sync.enabled);
         assert_eq!(read.appearance.content_width, Some(880));
+        assert_eq!(
+            read.appearance.sidebar_pinned_items,
+            Some(vec![
+                "builtin.task-board".to_string(),
+                "builtin.future-scene".to_string(),
+            ])
+        );
+
+        // An explicit empty list round-trips as `Some([])` rather than unset `None`.
+        let mut empty_pins = serde_json::to_value(&read).unwrap();
+        empty_pins["appearance"]["sidebar_pinned_items"] = serde_json::json!([]);
+        let read_empty: super::GlobalConfig = serde_json::from_value(empty_pins).unwrap();
+        assert_eq!(read_empty.appearance.sidebar_pinned_items, Some(vec![]));
+        let saved_empty = serde_json::to_value(&read_empty).unwrap();
+        assert_eq!(
+            saved_empty["appearance"]["sidebar_pinned_items"],
+            serde_json::json!([])
+        );
     }
 
     #[test]
@@ -4279,18 +4314,22 @@ mod tests {
     }
 
     #[test]
-    fn ai_tool_presentation_defaults_to_ptc_and_round_trips_native() {
+    fn ai_tool_presentation_defaults_to_native_and_round_trips_ptc() {
         let default_cfg: super::AIConfig = serde_json::from_value(serde_json::json!({
             "models": []
         }))
         .expect("AI config without tool presentation should deserialize");
         assert_eq!(
             default_cfg.tool_presentation_mode,
-            openbitfun_core_types::ToolPresentationMode::Ptc
+            openbitfun_core_types::ToolPresentationMode::Native
         );
         assert_eq!(
             serde_json::to_value(&default_cfg).unwrap()["tool_presentation_mode"],
-            "ptc"
+            "native"
+        );
+        assert_eq!(
+            super::AIConfig::default().tool_presentation_mode,
+            openbitfun_core_types::ToolPresentationMode::Native
         );
 
         let native: super::AIConfig = serde_json::from_value(serde_json::json!({
@@ -5354,6 +5393,11 @@ mod tests {
             config.providers.deepseek.credential_id,
             "deepseek-search-api"
         );
+        assert_eq!(
+            config.providers.parallel.credential_id,
+            "parallel-search-api"
+        );
+        assert_eq!(config.providers.octen.credential_id, "octen-search-api");
         let round_trip = serde_json::to_value(&config).unwrap();
         assert_eq!(round_trip["provider"], legacy["provider"]);
         assert_eq!(

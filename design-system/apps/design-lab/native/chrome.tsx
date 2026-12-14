@@ -33,7 +33,7 @@ export const icons = {
   panels: "sidebar-left",
   terminal: "square-terminal",
   chat: "message-square",
-  bot: "bot",
+  bot: "agent",
   pointer: "mouse-pointer",
   switch: "switch",
   play: "play",

@@ -19,7 +19,11 @@ import {
   modelDraft,
   modelFormOpen,
   modelSettingsNotice,
+  modelTestOutcomes,
   upsertModels,
+  type ConnectionTestOutcome,
+  type ModelCatalogModel,
+  type ModelCatalogProvider,
   type ModelDraft,
   modelUnavailableReason,
   type StoredModel,
@@ -60,14 +64,6 @@ export interface ConnectionTestResult {
   error_category?: string;
   http_status?: number;
   error_details?: string;
-  errorDetails?: string;
-}
-
-export interface ConnectionTestOutcome {
-  status: "idle" | "testing" | "success" | "error";
-  success?: boolean;
-  message?: string;
-  responseTimeMs?: number;
   errorDetails?: string;
 }
 
@@ -163,7 +159,6 @@ export const discoverySearchQuery = signal("");
 export const selectedDiscoveredIds = signal<string[]>([]);
 
 export const draftTestOutcome = signal<ConnectionTestOutcome>({ status: "idle" });
-export const modelTestOutcomes = signal<Record<string, ConnectionTestOutcome>>({});
 
 export function resetRemoteDiscovery(): void {
   discoveryCoordinator.reset();
@@ -298,43 +293,33 @@ function advertisedMaxTokens(rawOutput?: number): number | undefined {
   return rawOutput && rawOutput > 0 ? rawOutput : undefined;
 }
 
-function findCatalogMetadata(
-  modelId: string,
-  baseUrl: string,
-  providerFormat: string,
-): { context?: number; output?: number; label?: string; providerName?: string } | null {
-  const needle = modelId.trim().toLowerCase();
-  if (!needle) return null;
-  const normalizedBase = baseUrl.trim().replace(/\/+$/, "").toLowerCase();
-  const providers = modelCatalog();
-
-  // Prefer providers whose configured endpoint matches baseUrl/format.
-  const ordered = [...providers].sort((a, b) => {
-    const aMatch = a.endpoints.some(
-      ep =>
-        (normalizedBase && ep.baseUrl.replace(/\/+$/, "").toLowerCase() === normalizedBase) ||
-        ep.format.toLowerCase() === providerFormat.toLowerCase(),
+/** Keep the first match in provider order, preferring the endpoint or format of this draft. */
+function discoveredMetadata(draft: ModelDraft, remotes: RemoteModelOption[]): Map<string, ModelCatalogModel> {
+  const matches = new Map<string, ModelCatalogModel>();
+  if (!remotes.length) return matches;
+  const wanted = new Set(remotes.map(item => item.id.trim().toLowerCase()));
+  const base = draft.baseUrl.trim().replace(/\/+$/, "").toLowerCase();
+  const format = draft.provider.toLowerCase();
+  const preferred: ModelCatalogProvider[] = [];
+  const others: ModelCatalogProvider[] = [];
+  for (const provider of modelCatalog()) {
+    const matchesEndpoint = provider.endpoints.some(ep =>
+      (base && ep.baseUrl.replace(/\/+$/, "").toLowerCase() === base) || ep.format.toLowerCase() === format,
     );
-    const bMatch = b.endpoints.some(
-      ep =>
-        (normalizedBase && ep.baseUrl.replace(/\/+$/, "").toLowerCase() === normalizedBase) ||
-        ep.format.toLowerCase() === providerFormat.toLowerCase(),
-    );
-    return Number(bMatch) - Number(aMatch);
-  });
+    if (matchesEndpoint) preferred.push(provider);
+    else others.push(provider);
+  }
 
-  for (const prov of ordered) {
-    const match = prov.models.find(m => m.id.trim().toLowerCase() === needle);
-    if (match) {
-      return {
-        context: match.context,
-        output: match.output,
-        label: match.label,
-        providerName: prov.name,
-      };
+  // Walk the catalog at most once for the whole response. Only retain requested IDs.
+  for (const provider of [...preferred, ...others]) {
+    for (const model of provider.models) {
+      const key = model.id.trim().toLowerCase();
+      if (!wanted.delete(key)) continue;
+      matches.set(key, model);
+      if (!wanted.size) return matches;
     }
   }
-  return null;
+  return matches;
 }
 
 /** Merge remote `/models` discoveries with local models.dev catalog metadata. */
@@ -342,12 +327,13 @@ export function mergedDiscoveredOptions(draft: ModelDraft): MergedDiscoveredMode
   const result: MergedDiscoveredModel[] = [];
   const seen = new Set<string>();
   const remotes = remoteDiscoveredModels();
+  const metadata = discoveredMetadata(draft, remotes);
 
   for (const remote of remotes) {
     const key = remote.id.trim().toLowerCase();
     if (!key || seen.has(key)) continue;
     seen.add(key);
-    const catalogMeta = findCatalogMetadata(remote.id, draft.baseUrl, draft.provider);
+    const catalogMeta = metadata.get(key);
     const ctx = remote.context_window ?? catalogMeta?.context;
     const out = advertisedMaxTokens(remote.max_tokens ?? catalogMeta?.output);
     const label = remote.display_name || remote.name || catalogMeta?.label || remote.id;
@@ -435,10 +421,10 @@ export async function addSelectedModels(draft: ModelDraft): Promise<boolean> {
     modelEditorError.set(tr("settings.models.invalidLimit"));
     return false;
   }
-  const options = mergedDiscoveredOptions(draft);
   if (draft.action === "create" || draft.action === "addModels") {
     return saveProviderModels(draft, chosenIds.map(modelName => ({ modelName, ...modelOptions })));
   }
+  const options = mergedDiscoveredOptions(draft);
   if (chosenIds.length === 1) {
     // An older host stores one entry with the whole connection, headers included.
     const match = options.find(opt => opt.id === chosenIds[0]);
@@ -459,8 +445,9 @@ export async function addSelectedModels(draft: ModelDraft): Promise<boolean> {
 
   // One batch intent: the host mints the ids, derives each request URL and
   // clamps each output limit to its window, in one write.
+  const byId = new Map(options.map(option => [option.id, option]));
   const additions = chosenIds.map(id => {
-    const match = options.find(opt => opt.id === id);
+    const match = byId.get(id);
     return {
       name: match?.label || id,
       provider,
@@ -559,27 +546,24 @@ export async function testDraftConnection(draft: ModelDraft): Promise<void> {
 }
 
 export async function testSavedModelConnection(model: StoredModel): Promise<void> {
-  const key = JSON.stringify([deviceContext(), model.id]);
-  const reason = modelUnavailableReason(model);
-  if (reason) {
-    modelTestOutcomes.update(current => ({ ...current, [key]: { status: "error", success: false, errorDetails: reason } }));
-    return;
-  }
-  modelTestOutcomes.update(current => ({ ...current, [key]: { status: "testing" } }));
+  if (model.enabled === false || modelUnavailableReason(model)) return;
+  const testing: ConnectionTestOutcome = { status: "testing" };
+  modelTestOutcomes.update(current => new Map(current).set(model.id, testing));
+  let outcome: ConnectionTestOutcome;
   try {
     const result = await invokeCommand<ConnectionTestResult>("test_ai_config_connection", {
       config: model,
     });
-    const outcome = outcomeFromResult(result);
-    modelTestOutcomes.update(current => ({ ...current, [key]: outcome }));
+    outcome = outcomeFromResult(result);
   } catch (error) {
-    modelTestOutcomes.update(current => ({
-      ...current,
-      [key]: {
-        status: "error",
-        success: false,
-        errorDetails: localizeHostError(error, "model") || tr("settings.models.testFailed"),
-      },
-    }));
+    outcome = {
+      status: "error",
+      success: false,
+      errorDetails: localizeHostError(error, "model") || tr("settings.models.testFailed"),
+    };
+  }
+  // An old host can finish after disable, re-enable or a new test on the same row.
+  if (modelTestOutcomes().get(model.id) === testing) {
+    modelTestOutcomes.update(current => new Map(current).set(model.id, outcome));
   }
 }

@@ -1085,13 +1085,6 @@ function NativeTabs(props: { stateKey: string; spec: Record<string, unknown>; ca
 
 // --- Calendar (`kind: "calendar"`) --------------------------------------------
 
-function calendarEventTone(tone: string) {
-  if (tone === "green" || tone === "success") return "success";
-  if (tone === "red" || tone === "danger") return "danger";
-  if (tone === "orange" || tone === "yellow" || tone === "warning") return "warning";
-  return "accent";
-}
-
 function shiftCalendarDate(iso: string, view: string, step: number): string {
   const base = /^\d{4}-\d{2}-\d{2}/.test(iso) ? new Date(iso.slice(0, 10) + "T12:00:00Z") : new Date();
   if (view === "month") base.setUTCMonth(base.getUTCMonth() + step);
@@ -1166,7 +1159,6 @@ function NativeCalendar(props: { stateKey: string; spec: Record<string, unknown>
           <Text style={{ color: palette().danger, fontSize: textSize(11), fontFamily: fontMono(), fontWeight: "600" }}>
             {`Now ${nowClock}`}
           </Text>
-          <View style={{ flex: 1, height: 1, backgroundColor: palette().danger, opacity: 0.35 }} />
         </View>
       ) : null}
       {events.length ? (
@@ -1179,7 +1171,6 @@ function NativeCalendar(props: { stateKey: string; spec: Record<string, unknown>
                 time: end ? `${start} – ${end.split(" ").pop()}` : start,
                 title: `${text(event.title)}${event.video ? " ▷" : ""}`,
                 description: text(event.detail),
-                tone: calendarEventTone(text(event.tone)),
                 past: Boolean(nowClock && end && end <= nowClock),
               }} />;
             })}

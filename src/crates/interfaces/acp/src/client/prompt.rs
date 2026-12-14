@@ -16,6 +16,7 @@ const PROMPT_CANCEL_GRACE: Duration = Duration::from_secs(5);
 #[derive(Clone)]
 pub(super) struct AcpCancelHandle {
     pub(super) session_id: String,
+    pub(super) openbitfun_session_id: String,
     pub(super) connection: ConnectionTo<Agent>,
     stop_requested: watch::Sender<()>,
 }
@@ -23,10 +24,12 @@ pub(super) struct AcpCancelHandle {
 impl AcpCancelHandle {
     pub(super) fn new(
         active: &ActiveSession<'_, Agent>,
+        openbitfun_session_id: &str,
         stop_requested: watch::Sender<()>,
     ) -> Self {
         Self {
             session_id: active.session_id().to_string(),
+            openbitfun_session_id: openbitfun_session_id.into(),
             connection: active.connection(),
             stop_requested,
         }

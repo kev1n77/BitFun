@@ -1245,11 +1245,11 @@ mod tests {
             .register(PermissionRequest {
                 request_id: "request-child".to_string(),
                 session_id: "child-session".to_string(),
-                delegation: Some(obf_agent_core::ports::PermissionDelegation {
+                delegation: Some(obf_agent_core::ports::PermissionDelegationContext {
                     parent_session_id: "session-1".to_string(),
-                    parent_agent_id: "agent-1".to_string(),
-                    child_session_id: "child-session".to_string(),
-                    child_agent_id: "subagent".to_string(),
+                    parent_dialog_turn_id: None,
+                    parent_tool_call_id: "spawn-1".to_string(),
+                    subagent_type: "subagent".to_string(),
                 }),
                 ..request()
             })

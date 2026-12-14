@@ -1,8 +1,7 @@
-import { Text, View, signal, type JSX } from "nsh";
-import { focusPaint, sizeToken, space, token, useAppearance } from "./appearance";
+import { Text, View, signal, type JSX, type StyleProp, type ViewStyle } from "nsh";
+import { sizeToken, space, token, useAppearance } from "./appearance";
 import { Button, IconButton, type ButtonSize, type ButtonVariant } from "./controls";
 import type { LibraryIconName } from "./icon";
-import { MOTION_DURATION, pressTransition, tactileActiveStyle } from "./motion";
 
 const colorTokens = {
   actionPrimaryFg: "color.action.primary.content",
@@ -86,6 +85,7 @@ export function InlineConfirmBar(props: InlineConfirmBarProps) {
           label={props.cancelLabel}
           variant="ghost"
           size="sm"
+          pill
           hitSlop={touchSlop("sm", props.compact)}
           onPress={props.onCancel}
         />
@@ -113,6 +113,8 @@ export interface InlineDeleteConfirmProps {
   label?: string;
   icon?: LibraryIconName;
   variant?: ButtonVariant | "danger";
+  pill?: boolean;
+  buttonStyle?: StyleProp<ViewStyle>;
   appearance?: InlineConfirmationAppearance;
   compact?: boolean;
   size?: ButtonSize;
@@ -129,8 +131,8 @@ export interface InlineDeleteConfirmProps {
 
 /**
  * In-place delete secondary confirmation: transforms the delete button at its
- * exact location into a compact "Cancel | Confirm" control without opening a
- * detached popup or banner.
+ * exact location into matching Cancel + Confirm controls without opening a
+ * detached popup or changing the trigger's button style.
  */
 export function InlineDeleteConfirm(props: InlineDeleteConfirmProps) {
   const localConfirming = signal(false);
@@ -139,12 +141,34 @@ export function InlineDeleteConfirm(props: InlineDeleteConfirmProps) {
     if (props.confirming === undefined) localConfirming.set(next);
     props.onConfirmingChange?.(next);
   };
-  const controlH = () => {
-    if (props.compact) return 44;
-    if (props.size === "xs") return 24;
-    if (props.size === "md") return sizeToken("control.height.md");
-    return sizeToken("control.height.sm");
+  const buttonSize = (): ButtonSize => props.size ?? "sm";
+  const iconButtonSize = (): "xs" | "sm" | "md" =>
+    props.size === "md" ? "md" : props.size === "xs" ? "xs" : "sm";
+  const isIconOnly = () => !props.trigger && !props.label;
+  const idleVariant = (): ButtonVariant =>
+    props.variant === "danger" ? "fill" : props.variant ?? "fill";
+  const idleTone = (): "danger" | undefined =>
+    props.variant === undefined || props.variant === "danger" ? "danger" : undefined;
+  const confirmVariant = (): ButtonVariant => {
+    const base = idleVariant();
+    return base === "text" ? "ghost" : base;
   };
+  const resolvedPill = (): boolean => {
+    if (props.pill !== undefined) return props.pill;
+    if (isIconOnly()) return false;
+    const base = idleVariant();
+    return base !== "quiet" && base !== "ghost" && base !== "field-save" && base !== "text";
+  };
+  const iconRadiusStyle = (): ViewStyle | undefined =>
+    isIconOnly() && iconButtonSize() === "xs" ? { borderRadius: sizeToken("radius.sm") } : undefined;
+  const cancelStyle = (): StyleProp<ViewStyle> => [
+    iconRadiusStyle(),
+    buttonSize() === "xs" ? { paddingHorizontal: sizeToken("control.button.xsPaddingInline") } : undefined,
+    props.buttonStyle,
+  ];
+  const confirmStyle = (): StyleProp<ViewStyle> => [iconRadiusStyle(), props.buttonStyle];
+  const hitSlop = () => touchSlop(buttonSize(), props.compact);
+  const surfaceHeight = () => props.compact ? sizeToken("control.height.sm") : undefined;
   return (
     <If
       when={isConfirming()}
@@ -157,25 +181,29 @@ export function InlineDeleteConfirm(props: InlineDeleteConfirmProps) {
           <Button
             label={props.label}
             leadingIcon={props.icon}
-            variant={props.variant === "danger" ? "fill" : props.variant ?? "fill"}
-            tone={props.variant === undefined || props.variant === "danger" ? "danger" : undefined}
-            size={props.size ?? "sm"}
-            hitSlop={touchSlop(props.size ?? "sm", props.compact)}
+            variant={idleVariant()}
+            tone={idleTone()}
+            size={buttonSize()}
+            surfaceHeight={surfaceHeight()}
+            pill={resolvedPill()}
+            hitSlop={hitSlop()}
             disabled={props.disabled}
             loading={props.loading}
             accessibilityLabel={props.accessibilityLabel}
+            style={props.buttonStyle}
             onPress={() => setConfirming(true)}
           />
         ) : (
           <IconButton
             name={props.icon ?? "trash"}
             label={props.accessibilityLabel ?? props.confirmLabel}
-            size={props.size === "md" ? "md" : props.size === "xs" ? "xs" : "sm"}
+            size={iconButtonSize()}
             tone="danger"
-            hitSlop={touchSlop(props.size === "md" ? "md" : props.size === "xs" ? "xs" : "sm", props.compact)}
+            hitSlop={touchSlop(iconButtonSize(), props.compact)}
             disabled={props.disabled}
             tooltip={props.tooltip}
             accessibilityLabel={props.accessibilityLabel}
+            style={props.buttonStyle}
             onPress={() => setConfirming(true)}
           />
         )
@@ -189,85 +217,44 @@ export function InlineDeleteConfirm(props: InlineDeleteConfirmProps) {
           flexDirection: "row",
           alignItems: "center",
           flexShrink: 0,
-          height: controlH(),
-          paddingHorizontal: 2,
-          gap: 3,
-          borderRadius: sizeToken("radius.md"),
-          borderCurve: "continuous",
-          borderWidth: 1,
-          borderColor: paint("dangerBorder", props.appearance),
-          backgroundColor: paint("dangerSoft", props.appearance),
+          gap: buttonSize() === "xs" ? space(1) : space(2),
         }}
       >
-        <View
-          role="button"
+        <Button
+          label={props.cancelLabel}
           accessibilityLabel={
             props.cancelAccessibilityLabel ??
             (props.accessibilityLabel ? `${props.accessibilityLabel}-cancel` : "delete-inline-cancel")
           }
+          variant="ghost"
+          size={buttonSize()}
+          surfaceHeight={surfaceHeight()}
+          pill={resolvedPill()}
+          hitSlop={hitSlop()}
+          disabled={Boolean(props.disabled || props.loading)}
+          style={cancelStyle()}
           onPress={() => setConfirming(false)}
-          style={{
-            height: Math.max(20, controlH() - 6),
-            paddingHorizontal: space(2),
-            borderRadius: sizeToken("radius.sm"),
-            alignItems: "center",
-            justifyContent: "center",
-            cursor: "pointer",
-            userSelect: "none",
-            ...pressTransition(MOTION_DURATION.fast),
-          }}
-          hoverStyle={{ backgroundColor: paint("panelHover", props.appearance) }}
-          activeStyle={tactileActiveStyle(0.96)}
-          focusVisibleStyle={{ ...focusPaint(), outlineOffset: -1 }}
-        >
-          <Text
-            style={{
-              color: paint("text", props.appearance),
-              fontSize: textSize(12),
-              lineHeight: textLineHeight(12, 1.2),
-              fontWeight: "500",
-            }}
-          >
-            {props.cancelLabel}
-          </Text>
-        </View>
-        <View style={{ width: 1, height: 12, backgroundColor: paint("borderSubtle", props.appearance) }} />
-        <View
-          role="button"
+        />
+        <Button
+          label={props.confirmLabel}
           accessibilityLabel={
             props.confirmAccessibilityLabel ??
             (props.accessibilityLabel ? `${props.accessibilityLabel}-confirm` : "delete-inline-confirm-ok")
           }
+          variant={confirmVariant()}
+          tone="danger"
+          size={buttonSize()}
+          surfaceHeight={surfaceHeight()}
+          pill={resolvedPill()}
+          hitSlop={hitSlop()}
+          disabled={props.disabled}
+          loading={props.loading}
+          style={confirmStyle()}
           onPress={() => {
             setConfirming(false);
             props.onConfirm();
           }}
-          style={{
-            height: Math.max(20, controlH() - 6),
-            paddingHorizontal: space(2),
-            borderRadius: sizeToken("radius.sm"),
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: paint("danger", props.appearance),
-            cursor: "pointer",
-            userSelect: "none",
-            ...pressTransition(MOTION_DURATION.fast),
-          }}
-          hoverStyle={{ opacity: 0.92 }}
-          activeStyle={tactileActiveStyle(0.96)}
-          focusVisibleStyle={{ ...focusPaint(), outlineOffset: -1 }}
-        >
-          <Text
-            style={{
-              color: paint("actionPrimaryFg", props.appearance),
-              fontSize: textSize(12),
-              lineHeight: textLineHeight(12, 1.2),
-              fontWeight: "600",
-            }}
-          >
-            {props.confirmLabel}
-          </Text>
-        </View>
+        />
       </View>
     </If>
   );

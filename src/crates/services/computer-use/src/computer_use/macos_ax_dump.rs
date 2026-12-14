@@ -25,8 +25,9 @@ use super::macos_ax_dispatch::{
     set_attribute_value as AXUIElementSetAttributeValue,
 };
 use core_foundation::array::{CFArray, CFArrayRef};
-use core_foundation::base::{CFGetTypeID, CFTypeRef, TCFType};
+use core_foundation::base::{CFGetTypeID, CFRange, CFType, CFTypeRef, TCFType};
 use core_foundation::boolean::{CFBoolean, CFBooleanGetTypeID, CFBooleanRef};
+use core_foundation::number::CFNumber;
 use core_foundation::string::{CFString, CFStringRef};
 use core_graphics::geometry::{CGPoint, CGSize};
 use openbitfun_agent_tools::computer_use_host::error::{OpenBitFunError, OpenBitFunResult};
@@ -51,6 +52,7 @@ unsafe extern "C" {
     fn AXUIElementGetPid(element: AXUIElementRef, pid: *mut i32) -> i32;
     fn AXUIElementSetMessagingTimeout(element: AXUIElementRef, timeout: f32) -> i32;
     fn AXValueGetType(value: AXValueRef) -> u32;
+    fn AXValueGetTypeID() -> CFTypeID;
     fn AXValueGetValue(value: AXValueRef, the_type: u32, ptr: *mut c_void) -> bool;
     fn AXUIElementGetTypeID() -> CFTypeID;
 }
@@ -68,6 +70,7 @@ unsafe extern "C" {
 
 const K_AX_VALUE_CGPOINT: u32 = 1;
 const K_AX_VALUE_CGSIZE: u32 = 2;
+pub(super) const K_AX_VALUE_CF_RANGE: u32 = 4;
 
 // ── Wrappers around raw pointers so we can stash them in `Send`-able caches ─
 
@@ -171,6 +174,31 @@ impl RetainedCachedTarget {
 
     pub(crate) fn is_focused(&self) -> bool {
         (unsafe { read_cf_bool_attr(self.0 .0, "AXFocused") }) == Some(true)
+    }
+
+    /// Read the native range in UTF-16 units without retrieving the field value.
+    pub(super) fn text_selection(&self) -> Option<(isize, CFRange)> {
+        unsafe {
+            let count =
+                CFType::wrap_under_create_rule(ax_copy_attr(self.0 .0, "AXNumberOfCharacters")?);
+            let count = isize::try_from(count.downcast::<CFNumber>()?.to_i64()?).ok()?;
+            let value =
+                CFType::wrap_under_create_rule(ax_copy_attr(self.0 .0, "AXSelectedTextRange")?);
+            let raw = value.as_CFTypeRef();
+            let mut range = CFRange::init(0, 0);
+            if count < 0
+                || CFGetTypeID(raw) != AXValueGetTypeID()
+                || AXValueGetType(raw) != K_AX_VALUE_CF_RANGE
+                || !AXValueGetValue(
+                    raw,
+                    K_AX_VALUE_CF_RANGE,
+                    std::ptr::addr_of_mut!(range).cast(),
+                )
+            {
+                return None;
+            }
+            Some((count, range))
+        }
     }
 
     pub(crate) fn is_text_input(&self) -> bool {
@@ -554,15 +582,13 @@ pub(crate) fn retained_target_at_point(
     }
 }
 
-/// Evidence check after a visual focus attempt. `false` means no proven
-/// mismatch, not verified delivery: custom canvases may expose no AX focus.
-pub(crate) fn focused_text_target_mismatch(pid: i32, x: f64, y: f64) -> OpenBitFunResult<bool> {
+/// Caller must check window ownership before using this destination.
+pub(super) fn focused_text_target(pid: i32) -> OpenBitFunResult<Option<RetainedCachedTarget>> {
     super::control_session::input_allowed().map_err(OpenBitFunError::tool)?;
-    let bound = super::macos_capture::bound_window_id(pid).map_err(OpenBitFunError::tool)?;
     unsafe {
         let app = AXUIElementCreateApplication(pid);
         if app.is_null() {
-            return Ok(false);
+            return Ok(None);
         }
         let attr = CFString::new("AXFocusedUIElement");
         let mut value: CFTypeRef = std::ptr::null();
@@ -571,30 +597,38 @@ pub(crate) fn focused_text_target_mismatch(pid: i32, x: f64, y: f64) -> OpenBitF
         if status != 0 {
             ax_release(value);
             return if matches!(status, -25205 | -25208 | -25212) {
-                Ok(false)
+                Ok(None)
             } else {
                 Err(OpenBitFunError::tool(format!("AX_FOCUS_CHECK_FAILED: Cannot inspect the current text destination (status={status})")))
             };
         }
-        if value.is_null() {
-            return Ok(false);
+        if value.is_null() || CFGetTypeID(value) != AXUIElementGetTypeID() {
+            ax_release(value);
+            return Ok(None);
         }
         let target = RetainedCachedTarget(AxRef(value as AXUIElementRef));
-        if !target.is_text_input() {
-            return Ok(false);
-        }
-        if element_window_id(target.reference())
-            .is_some_and(|window| !window_belongs_to_capture(pid, bound, window))
-        {
-            return Ok(true);
-        }
-        if let Some((left, top, width, height)) = target.frame_global() {
-            if width > 0.0 && height > 0.0 {
-                return Ok(x < left || y < top || x >= left + width || y >= top + height);
-            }
-        }
-        Ok(false)
+        Ok(target.is_text_input().then_some(target))
     }
+}
+
+/// Evidence check after a visual focus attempt. `false` means no proven
+/// mismatch, not verified delivery: custom canvases may expose no AX focus.
+pub(crate) fn focused_text_target_mismatch(pid: i32, x: f64, y: f64) -> OpenBitFunResult<bool> {
+    let bound = super::macos_capture::bound_window_id(pid).map_err(OpenBitFunError::tool)?;
+    let Some(target) = focused_text_target(pid)? else {
+        return Ok(false);
+    };
+    if element_window_id(target.reference())
+        .is_some_and(|window| !window_belongs_to_capture(pid, bound, window))
+    {
+        return Ok(true);
+    }
+    if let Some((left, top, width, height)) = target.frame_global() {
+        if width > 0.0 && height > 0.0 {
+            return Ok(x < left || y < top || x >= left + width || y >= top + height);
+        }
+    }
+    Ok(false)
 }
 
 // ── Low-level CF / AX helpers (intentionally separate from macos_ax_ui.rs

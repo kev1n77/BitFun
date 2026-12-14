@@ -64,6 +64,8 @@ export function ComposerSurface(props: {
     borderless?: boolean;
   };
   style?: StyleProp<ViewStyle>;
+  bodyStyle?: StyleProp<ViewStyle>;
+  editorStyle?: StyleProp<ViewStyle>;
   surfaceRef?: (view: ViewRef | null) => void;
   testID?: string;
 }) {
@@ -105,18 +107,18 @@ export function ComposerSurface(props: {
         boxShadow: props.paint?.focusShadow ?? (props.paint ? undefined : token("shadow.lg")),
       }}>
     {props.header}
-    <View style={{
+    <View style={[{
       width: "100%", minWidth: 0, minHeight: minimumHeight(), boxSizing: "border-box",
       display: "grid", alignItems: "center", gap: gap(),
       gridTemplateColumns: `${leading() ? "auto " : ""}minmax(0, 1fr)${props.compact ? " auto" : ""}`,
       gridTemplateRows: props.compact ? `minmax(${trackHeight()}px, auto)` : `minmax(${editorHeight()}px, 1fr) auto`,
       paddingHorizontal: paddingInline(), paddingVertical: paddingBlock(),
-    }}>
+    }, props.bodyStyle]}>
       {/* The editor stays mounted when the controls move to the second row. */}
-      <View style={{ minWidth: 0, gridRow: 1, gridColumn: leading() ? props.compact ? 2 : "1 / 3" : 1,
+      <View style={[{ minWidth: 0, gridRow: 1, gridColumn: leading() ? props.compact ? 2 : "1 / 3" : 1,
         alignSelf: props.compact ? "center" : "stretch", justifyContent: props.compact ? "center" : "flex-start",
         padding: props.compact ? undefined : sizeToken("control.composer.editorPadding"),
-        minHeight: props.compact ? trackHeight() : editorHeight() }}>
+        minHeight: props.compact ? trackHeight() : editorHeight() }, props.editorStyle]}>
         {props.attachmentStrip}
         {props.editor}
       </View>

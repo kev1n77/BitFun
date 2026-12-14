@@ -56,9 +56,6 @@ const BUILD_CACHE_BACKOFF_MS: u64 = 40;
 /// are created and released on the dedicated UIA worker apartment.
 #[derive(Clone)]
 pub(super) struct UiaNode {
-    /// Dense index assigned only to actionable elements (`[N]` in the tree
-    /// text). `None` for non-actionable content-only nodes.
-    pub element_index: Option<usize>,
     pub control_type: String,
     pub name: Option<String>,
     pub value: Option<String>,
@@ -67,17 +64,14 @@ pub(super) struct UiaNode {
     pub actions: Vec<String>,
     /// UIA or legacy MSAA interface retained without leaking a raw pointer.
     pub element: Option<windows::core::IUnknown>,
-    /// Screen-coordinate center, captured at walk time to avoid later COM calls.
-    pub center_x: i32,
-    pub center_y: i32,
     /// Full screen-coord rect `(left, top, right, bottom)`.
     pub rect: Option<(i32, i32, i32, i32)>,
     /// MSAA role code; `None` on the UIA primary path.
     pub msaa_role: Option<i32>,
     /// Depth in the rendered tree (matches indent level).
     pub depth: usize,
-    /// `element_index` of the nearest actionable ancestor, if any.
-    pub parent_element_index: Option<usize>,
+    /// Nearest rendered ancestor in the same dense observation.
+    pub parent_idx: Option<u32>,
     /// Cached `UIA_IsEnabled`. Feeds [`AxNode::enabled`] on conversion.
     pub enabled: bool,
     pub focused: bool,
@@ -86,20 +80,13 @@ pub(super) struct UiaNode {
 }
 
 impl UiaNode {
-    /// Convert to OpenBitFun's [`AxNode`] for `get_app_state` integration.
-    ///
-    /// `idx` / `parent_idx` are supplied by the caller because `AxNode` uses a
-    /// dense `u32` index over the *rendered* tree (including content-only
-    /// nodes), whereas [`UiaNode::element_index`] only numbers actionable
-    /// elements. The integration wiring is responsible for the dense
-    /// re-indexing when `get_app_state` is connected on Windows.
-    fn to_ax_node(&self, idx: u32, parent_idx: Option<u32>) -> AxNode {
+    fn to_ax_node(&self, idx: u32) -> AxNode {
         let frame_global = self
             .rect
-            .map(|(l, t, r, b)| (l as f64, t as f64, (r - l) as f64, (b - t) as f64));
+            .map(|(l, t, r, b)| (l as f64, t as f64, r as f64 - l as f64, b as f64 - t as f64));
         AxNode {
             idx,
-            parent_idx,
+            parent_idx: self.parent_idx,
             role: self.control_type.clone(),
             title: self.name.clone(),
             value: self.value.clone(),
@@ -312,21 +299,9 @@ fn read_cached_is_offscreen(element: &IUIAutomationElement) -> bool {
     }
 }
 
-/// Read bounding rect as `(center_x, center_y, Some((l, t, r, b)))`. Returns
-/// `rect=None` when the element has no meaningful `BoundingRectangle`.
-type CachedBoundingRect = (i32, i32, Option<(i32, i32, i32, i32)>);
-
-fn read_cached_bounding_rect_full(element: &IUIAutomationElement) -> CachedBoundingRect {
-    unsafe {
-        match element.CachedBoundingRectangle() {
-            Ok(r) if r.right > r.left && r.bottom > r.top => (
-                (r.left + r.right) / 2,
-                (r.top + r.bottom) / 2,
-                Some((r.left, r.top, r.right, r.bottom)),
-            ),
-            _ => (0, 0, None),
-        }
-    }
+fn read_cached_rect(element: &IUIAutomationElement) -> Option<(i32, i32, i32, i32)> {
+    let r = unsafe { element.CachedBoundingRectangle() }.ok()?;
+    (r.right > r.left && r.bottom > r.top).then_some((r.left, r.top, r.right, r.bottom))
 }
 
 /// Probe cached patterns to enumerate the actions an element supports. Each
@@ -424,13 +399,40 @@ fn control_type_name(id: i32) -> String {
 
 // ── Tree walk ───────────────────────────────────────────────────────────────
 
-/// Core walk: COM init → cache request → `ElementFromHandle` →
-/// `BuildUpdatedCache` (retried) → recursive cached traversal → render.
+/// Bound work at child acquisition, including failed lookups and queued siblings.
+/// A root is already present. A node at the depth limit has no child budget.
+pub(super) struct TreeBudget {
+    remaining: usize,
+    max_depth: usize,
+}
+
+impl TreeBudget {
+    pub(super) fn new(max_elements: usize, max_depth: usize) -> Self {
+        Self {
+            remaining: max_elements.saturating_sub(1),
+            max_depth,
+        }
+    }
+
+    pub(super) fn can_descend(&self, depth: usize) -> bool {
+        depth < self.max_depth && self.remaining > 0
+    }
+
+    pub(super) fn take_child(&mut self, depth: usize) -> bool {
+        if !self.can_descend(depth) {
+            return false;
+        }
+        self.remaining -= 1;
+        true
+    }
+}
+
+/// Read an authorized HWND. Only a published observation assigns public indices.
 unsafe fn walk_tree_full(
-    hwnd: windows::Win32::Foundation::HWND,
+    hwnd: HWND,
     max_elements: usize,
     max_depth: usize,
-) -> OpenBitFunResult<(String, Vec<UiaNode>)> {
+) -> OpenBitFunResult<Vec<UiaNode>> {
     let automation = create_automation()?;
 
     let cache_req = unsafe { build_cache_request(&automation) }?;
@@ -444,48 +446,20 @@ unsafe fn walk_tree_full(
 
     let root_elem = unsafe { build_updated_cache_with_retry(&uncached, &cache_req) }?;
 
-    let mut nodes: Vec<UiaNode> = Vec::new();
-    let mut lines: Vec<(usize, String)> = Vec::new();
-    let mut counter = 0usize;
-    let mut total = 0usize;
-    unsafe {
-        walk_cached_bounded(
-            &root_elem,
-            0,
-            None,
-            &mut nodes,
-            &mut lines,
-            &mut counter,
-            &mut total,
-            max_elements,
-            max_depth,
-        )
-    };
-
-    let tree_text = render_lines(&lines);
-    Ok((tree_text, nodes))
+    let mut nodes = Vec::new();
+    let mut budget = TreeBudget::new(max_elements, max_depth);
+    walk_cached_bounded(&root_elem, 0, None, &mut nodes, &mut budget)?;
+    Ok(nodes)
 }
 
-#[allow(clippy::too_many_arguments)]
-unsafe fn walk_cached_bounded(
+fn walk_cached_bounded(
     element: &IUIAutomationElement,
     depth: usize,
-    parent_index: Option<usize>,
+    parent_idx: Option<u32>,
     nodes: &mut Vec<UiaNode>,
-    lines: &mut Vec<(usize, String)>,
-    counter: &mut usize,
-    total: &mut usize,
-    max_elements: usize,
-    max_depth: usize,
-) {
-    if depth > max_depth
-        || *total >= max_elements
-        || request_checkpoint("walk_cached_tree").is_err()
-    {
-        return;
-    }
-    *total += 1;
-
+    budget: &mut TreeBudget,
+) -> OpenBitFunResult<()> {
+    request_checkpoint("walk_cached_tree")?;
     let control_type = read_cached_control_type(element);
     let name = read_cached_name(element);
     let value = read_cached_value(element).or_else(|| unsafe {
@@ -526,7 +500,15 @@ unsafe fn walk_cached_bounded(
             .GetCachedPatternAs::<IUIAutomationExpandCollapsePattern>(UIA_ExpandCollapsePatternId)
             .ok()
             .and_then(|p| p.CachedExpandCollapseState().ok())
-            .map(|v| v == ExpandCollapseState_Expanded)
+            .and_then(|v| {
+                if v == ExpandCollapseState_Expanded {
+                    Some(true)
+                } else if v == ExpandCollapseState_Collapsed {
+                    Some(false)
+                } else {
+                    None
+                }
+            })
     };
     let automation_id = read_cached_automation_id(element);
     let help_text = read_cached_help_text(element);
@@ -544,151 +526,104 @@ unsafe fn walk_cached_bounded(
             .map(|s| !s.trim().is_empty())
             .unwrap_or(false);
 
-    let mut emitted_parent = parent_index;
-    if is_actionable || has_content {
-        // Read the bounding rect for content-only nodes too, so text/role
-        // locate-by-filter can still resolve a click center (cua only reads it
-        // for actionable nodes; OpenBitFun's `locate_ui_element_center` needs it).
-        let (center_x, center_y, rect) = read_cached_bounding_rect_full(element);
-
-        let node = if is_actionable {
-            let idx = *counter;
-            *counter += 1;
-            emitted_parent = Some(idx);
-            UiaNode {
-                element_index: Some(idx),
-                control_type: control_type.clone(),
-                name: name.clone(),
-                value: value.clone(),
-                automation_id: automation_id.clone(),
-                help_text: help_text.clone(),
-                actions: actions.clone(),
-                element: element.cast().ok(),
-                center_x,
-                center_y,
-                rect,
-                msaa_role: None,
-                depth,
-                parent_element_index: parent_index,
-                enabled,
-                focused,
-                selected,
-                expanded,
-            }
-        } else {
-            UiaNode {
-                element_index: None,
-                control_type: control_type.clone(),
-                name: name.clone(),
-                value: value.clone(),
-                automation_id: automation_id.clone(),
-                help_text: help_text.clone(),
-                actions: vec![],
-                element: element.cast().ok(),
-                center_x,
-                center_y,
-                rect,
-                msaa_role: None,
-                depth,
-                parent_element_index: parent_index,
-                enabled,
-                focused,
-                selected,
-                expanded,
-            }
-        };
-
-        lines.push((depth, format_node_line(&node)));
-        nodes.push(node);
+    let mut emitted_parent = parent_idx;
+    if is_actionable || has_content || focused {
+        let rect = read_cached_rect(element);
+        emitted_parent = Some(nodes.len() as u32);
+        nodes.push(UiaNode {
+            control_type,
+            name,
+            value,
+            automation_id,
+            help_text,
+            actions: if is_actionable { actions } else { vec![] },
+            element: element.cast().ok(),
+            rect,
+            msaa_role: None,
+            depth,
+            parent_idx,
+            enabled,
+            focused,
+            selected,
+            expanded,
+        });
     }
 
-    // Recurse using cached children — zero additional cross-process RPCs.
-    // SAFETY: `element` is a live cached UIA element, and child indices are
-    // bounded by the array length returned by UI Automation.
+    if !budget.can_descend(depth) {
+        return Ok(());
+    }
+    // SAFETY: this is a cached UIA element and its own array bounds the indices.
     if let Ok(children) = unsafe { element.GetCachedChildren() } {
         let len = unsafe { children.Length() }.unwrap_or(0);
         for i in 0..len {
+            if !budget.take_child(depth) {
+                break;
+            }
+            request_checkpoint("walk_cached_child")?;
             if let Ok(child) = unsafe { children.GetElement(i) } {
-                unsafe {
-                    walk_cached_bounded(
-                        &child,
-                        depth + 1,
-                        emitted_parent,
-                        nodes,
-                        lines,
-                        counter,
-                        total,
-                        max_elements,
-                        max_depth,
-                    )
-                };
+                walk_cached_bounded(&child, depth + 1, emitted_parent, nodes, budget)?;
             }
         }
     }
+    Ok(())
 }
 
 // ── Rendering ──────────────────────────────────────────────────────────────
 
-/// Format one node as a cua-style tree line:
-///   `- [N] ControlType "Name" [value="…" id=… help="…" actions=[…]]`
-///   `- ControlType "Name" = "Value"` (non-indexed read-only elements)
-pub(crate) fn format_node_line(node: &UiaNode) -> String {
-    let mut s = String::new();
-    if let Some(idx) = node.element_index {
-        s.push_str(&format!("- [{}] {}", idx, node.control_type));
-        if let Some(n) = &node.name {
-            s.push_str(&format!(" \"{}\"", n));
-        }
-        let mut attrs = Vec::new();
-        if let Some(v) = &node.value {
-            attrs.push(format!("value=\"{}\"", v));
-        }
-        if let Some(id) = &node.automation_id {
-            attrs.push(format!("id={}", id));
-        }
-        if let Some(h) = &node.help_text {
-            attrs.push(format!("help=\"{}\"", h));
-        }
-        if !node.actions.is_empty() {
-            attrs.push(format!("actions=[{}]", node.actions.join(",")));
-        }
-        if !attrs.is_empty() {
-            s.push_str(&format!(" [{}]", attrs.join(" ")));
-        }
-    } else {
-        s.push_str(&format!("- {}", node.control_type));
-        if let Some(n) = &node.name {
-            s.push_str(&format!(" \"{}\"", n));
-        }
-        if let Some(v) = &node.value {
-            s.push_str(&format!(" = \"{}\"", v));
-        }
+/// Escape provider strings so an embedded newline cannot introduce a fake row.
+/// Ad-hoc filter diagnostics do not have a reusable observation index.
+fn format_node_line(node: &UiaNode, idx: Option<usize>) -> String {
+    let mut s = match idx {
+        Some(idx) => format!("- [{idx}] {}", node.control_type),
+        None => format!("- {}", node.control_type),
+    };
+    if let Some(name) = &node.name {
+        s.push_str(&format!(" {name:?}"));
+    }
+    let mut attrs = Vec::new();
+    if let Some(value) = &node.value {
+        attrs.push(format!("value={value:?}"));
+    }
+    if let Some(id) = &node.automation_id {
+        attrs.push(format!("id={id:?}"));
+    }
+    if let Some(help) = &node.help_text {
+        attrs.push(format!("help={help:?}"));
+    }
+    if !node.enabled {
+        attrs.push("enabled=false".to_string());
+    }
+    if node.focused {
+        attrs.push("focused=true".to_string());
+    }
+    if let Some(selected) = node.selected {
+        attrs.push(format!("selected={selected}"));
+    }
+    if let Some(expanded) = node.expanded {
+        attrs.push(format!("expanded={expanded}"));
+    }
+    if !node.actions.is_empty() {
+        attrs.push(format!("actions=[{}]", node.actions.join(",")));
+    }
+    if !attrs.is_empty() {
+        s.push_str(&format!(" [{}]", attrs.join(" ")));
     }
     s
 }
 
-fn render_lines(lines: &[(usize, String)]) -> String {
-    let mut out = String::new();
-    for (depth, line) in lines {
-        for _ in 0..*depth {
-            out.push_str("  ");
+/// The COM cache, DTO and model text use one address space, including static text.
+fn project_observation(nodes: &[UiaNode]) -> (Vec<AxNode>, String) {
+    let mut tree = String::new();
+    let mut rows = Vec::with_capacity(nodes.len());
+    for (idx, node) in nodes.iter().enumerate() {
+        rows.push(node.to_ax_node(idx as u32));
+        for _ in 0..node.depth {
+            tree.push_str("  ");
         }
-        out.push_str(line);
-        out.push('\n');
+        tree.push_str(&format_node_line(node, Some(idx)));
+        tree.push('\n');
     }
-    out
-}
-
-/// Render tree text directly from a `UiaNode` vector (used by the MSAA
-/// fallback, which returns nodes without a pre-rendered line list). Indents by
-/// each node's `depth` and reuses [`format_node_line`] for parity with the UIA
-/// primary path.
-pub(crate) fn render_nodes_text(nodes: &[UiaNode]) -> String {
-    let lines: Vec<(usize, String)> = nodes
-        .iter()
-        .map(|n| (n.depth, format_node_line(n)))
-        .collect();
-    render_lines(&lines)
+    (rows, tree)
 }
 
 // ── Locate (cached approach) ────────────────────────────────────────────────
@@ -705,12 +640,12 @@ fn center_result_from_node(
             node.name.as_deref().unwrap_or(node.control_type.as_str())
         ))
     })?;
-    let gx = (l + r) as f64 / 2.0;
-    let gy = (t + b) as f64 / 2.0;
+    let gx = (l as f64 + r as f64) / 2.0;
+    let gy = (t as f64 + b as f64) / 2.0;
     let bl = l as f64;
     let bt = t as f64;
-    let bw = (r - l) as f64;
-    let bh = (b - t) as f64;
+    let bw = r as f64 - l as f64;
+    let bh = b as f64 - t as f64;
     ui_locate_common::ok_result_with_context_full(
         gx,
         gy,
@@ -729,12 +664,7 @@ fn center_result_from_node(
     )
 }
 
-/// Foreground window root, then a cached control-view UIA tree walk.
-///
-/// Uses the batched cache path internally (one `BuildUpdatedCache` RPC for the
-/// whole subtree, then in-process cached reads). `node_idx` is now supported
-/// because the cached walk produces a real indexed tree (previously
-/// Windows-only-`text_contains`/`title_contains`+`role_substring`).
+/// Locate in the foreground window using the same scoped lookup as a bound target.
 pub(super) fn locate_ui_element_center(
     query: &UiElementLocateQuery,
 ) -> OpenBitFunResult<UiElementLocateResult> {
@@ -746,7 +676,7 @@ pub(super) fn locate_ui_element_center(
     locate_ui_element_center_for_window(hwnd.0 as isize, pid, query)
 }
 
-fn target_window_matches(hwnd: HWND, expected_pid: u32) -> bool {
+pub(super) fn target_window_matches(hwnd: HWND, expected_pid: u32) -> bool {
     if expected_pid == 0 || hwnd.is_invalid() || !unsafe { IsWindow(Some(hwnd)) }.as_bool() {
         return false;
     }
@@ -764,19 +694,58 @@ pub(super) fn locate_ui_element_center_for_window(
     expected_pid: u32,
     query: &UiElementLocateQuery,
 ) -> OpenBitFunResult<UiElementLocateResult> {
+    ui_locate_common::validate_query(query)?;
     let query = query.clone();
-    run_read("locate", move || {
-        locate_ui_element_center_for_window_native(hwnd_raw, expected_pid, &query)
+    run_uia("locate", move |state| {
+        if let Some(idx) = query.node_idx {
+            let observed = state.observed.as_ref().ok_or_else(|| {
+                OpenBitFunError::tool(
+                    "[AX_IDX_STALE] Observe the target window before locating a node index",
+                )
+            })?;
+            if observed.pid != expected_pid {
+                return Err(OpenBitFunError::tool(
+                    "[AX_IDX_STALE] The observed application changed",
+                ));
+            }
+            let node = observed_node(
+                &observed.nodes,
+                &observed.digest,
+                idx,
+                query.app_state_digest.as_deref(),
+            )?;
+            // Revalidate the retained element's root, generation, response fence,
+            // enabled state and exact rectangle. Center never submits input.
+            apply_semantic(observed, hwnd_raw, SemanticAction::Center(idx))?;
+            return center_result_from_node(node, Some(idx), "node_idx");
+        }
+        locate_by_filters(hwnd_raw, expected_pid, &query)
     })
 }
 
-fn locate_ui_element_center_for_window_native(
+fn observed_node<'a>(
+    nodes: &'a [UiaNode],
+    digest: &str,
+    idx: u32,
+    requested_digest: Option<&str>,
+) -> OpenBitFunResult<&'a UiaNode> {
+    if requested_digest.is_some_and(|requested| requested != digest) {
+        return Err(OpenBitFunError::tool(
+            "[AX_IDX_STALE] The observation digest changed. Observe the target again.",
+        ));
+    }
+    nodes.get(idx as usize).ok_or_else(|| {
+        OpenBitFunError::tool(format!(
+            "[AX_IDX_STALE] No node_idx={idx} in the current observation"
+        ))
+    })
+}
+
+fn locate_by_filters(
     hwnd_raw: isize,
     expected_pid: u32,
     query: &UiElementLocateQuery,
 ) -> OpenBitFunResult<UiElementLocateResult> {
-    ui_locate_common::validate_query(query)?;
-
     let max_depth = query.max_depth.unwrap_or(48).clamp(1, 200) as usize;
     let max_elements = 12_000usize;
 
@@ -788,31 +757,27 @@ fn locate_ui_element_center_for_window_native(
         ));
     }
 
-    let (_tree_text, nodes) = unsafe { walk_tree_full(hwnd, max_elements, max_depth) }?;
+    let nodes = unsafe { walk_tree_full(hwnd, max_elements, max_depth) }?;
     if !target_window_matches(hwnd, expected_pid) {
         return Err(OpenBitFunError::tool(
             "[TARGET_WINDOW_UNAVAILABLE] Target changed during UIA observation",
         ));
     }
 
-    // node_idx fast-path: address an actionable element by its `[N]` index.
-    if let Some(idx) = query.node_idx {
-        if let Some(node) = nodes.iter().find(|n| n.element_index == Some(idx as usize)) {
-            return center_result_from_node(node, Some(idx), "node_idx");
-        }
-        return Err(OpenBitFunError::tool(format!(
-            "[AX_IDX_NOT_FOUND] No UI element with node_idx={} in the target window tree \
-             ({} nodes walked).",
-            idx,
-            nodes.len()
-        )));
-    }
+    // This fresh scan does not replace the observation. Its local offsets
+    // must never be advertised as node_idx for subsequent input.
+    let node = filter_match(&nodes, query)?;
+    center_result_from_node(node, None, "filters")
+}
 
-    // Filter path: first node whose attrs match the query and that has a
-    // usable bounding rect.
+fn filter_match<'a>(
+    nodes: &'a [UiaNode],
+    query: &UiElementLocateQuery,
+) -> OpenBitFunResult<&'a UiaNode> {
+    // Keep the first matching node with a usable rectangle.
     let mut total_matches = 0u32;
     let mut other_matches: Vec<String> = Vec::new();
-    for node in &nodes {
+    for node in nodes {
         let attrs = ui_locate_common::NodeAttrs {
             role: Some(node.control_type.as_str()),
             subrole: None,
@@ -827,12 +792,11 @@ fn locate_ui_element_center_for_window_native(
         }
         total_matches += 1;
         if node.rect.is_some() {
-            let idx = node.element_index.map(|i| i as u32);
-            return center_result_from_node(node, idx, "filters");
+            return Ok(node);
         }
         // Matched but no usable rect — record for diagnostics, keep scanning.
         if other_matches.len() < 5 {
-            other_matches.push(format_node_line(node));
+            other_matches.push(format_node_line(node, None));
         }
     }
 
@@ -889,7 +853,7 @@ fn accessibility_hit_at_global_point_for_window_native(
     if !gx.is_finite() || !gy.is_finite() || !target_window_matches(hwnd, expected_pid) {
         return Ok(None);
     }
-    let (_, nodes) = unsafe { walk_tree_full(hwnd, 12_000, 64) }?;
+    let nodes = unsafe { walk_tree_full(hwnd, 12_000, 64) }?;
     let Some(node) = nodes
         .iter()
         .filter(|node| {
@@ -913,17 +877,14 @@ fn accessibility_hit_at_global_point_for_window_native(
     }
     // Parent context, when present, comes from this same bounded observation;
     // never follow a top-level window's parent into the desktop tree.
-    let parent_context = node.parent_element_index.and_then(|idx| {
-        nodes
-            .iter()
-            .find(|parent| parent.element_index == Some(idx))
-            .map(|parent| {
-                format!(
-                    "{}: {}",
-                    parent.control_type,
-                    parent.name.as_deref().unwrap_or("")
-                )
-            })
+    let parent_context = node.parent_idx.and_then(|idx| {
+        nodes.get(idx as usize).map(|parent| {
+            format!(
+                "{}: {}",
+                parent.control_type,
+                parent.name.as_deref().unwrap_or("")
+            )
+        })
     });
     Ok(Some(OcrAccessibilityHit {
         role: Some(node.control_type.clone()),
@@ -976,12 +937,13 @@ fn element_belongs_to_window(
 /// the caller.
 fn snapshot_and_nodes(
     hwnd: windows::Win32::Foundation::HWND,
+    expected_pid: u32,
     max_depth: u32,
     focus_window_only: bool,
 ) -> OpenBitFunResult<(AppStateSnapshot, Vec<UiaNode>)> {
-    if hwnd.is_invalid() {
+    if !target_window_matches(hwnd, expected_pid) {
         return Err(OpenBitFunError::tool(
-            "No target window (invalid HWND).".to_string(),
+            "[TARGET_WINDOW_UNAVAILABLE] The observed window no longer belongs to this application.",
         ));
     }
     let _ = focus_window_only; // Windows UIA walk is always rooted at the given HWND.
@@ -992,17 +954,18 @@ fn snapshot_and_nodes(
     // (LibreOffice / OpenOffice) whose UIA provider hangs on
     // `BuildUpdatedCache(Subtree)` or returns an empty tree, OR whenever the
     // UIA walk errors / yields nothing on a SAL/VCL class.
-    let (_tree_text, mut uia_nodes) = match unsafe { walk_tree_full(hwnd, 500, max_depth as usize) }
-    {
-        Ok((text, nodes)) if !nodes.is_empty() => (text, nodes),
+    let uia_nodes = match unsafe { walk_tree_full(hwnd, 500, max_depth as usize) } {
+        Ok(nodes) if !nodes.is_empty() => nodes,
         primary => {
             checkpoint("legacy_observation_fallback")?;
-            if crate::computer_use::windows_msaa::is_sal_vcl_window(hwnd_raw) {
-                match crate::computer_use::windows_msaa::walk_msaa_tree(hwnd_raw) {
-                    Ok(msaa_nodes) if !msaa_nodes.is_empty() => {
-                        let text = render_nodes_text(&msaa_nodes);
-                        (text, msaa_nodes)
-                    }
+            if !target_window_matches(hwnd, expected_pid) {
+                return Err(OpenBitFunError::tool(
+                    "[TARGET_WINDOW_UNAVAILABLE] The target changed before legacy observation.",
+                ));
+            }
+            if super::windows_msaa::is_sal_vcl_window(hwnd_raw) {
+                match super::windows_msaa::walk_msaa_tree(hwnd_raw, max_depth as usize) {
+                    Ok(nodes) if !nodes.is_empty() => nodes,
                     _ => primary?,
                 }
             } else {
@@ -1011,42 +974,18 @@ fn snapshot_and_nodes(
         }
     };
 
-    // Dense re-index: assign idx to every node (including content-only),
-    // remap parent_element_index to the dense space.
-    let mut nodes: Vec<AxNode> = Vec::with_capacity(uia_nodes.len());
-    let mut uia_idx_to_dense: std::collections::HashMap<usize, u32> =
-        std::collections::HashMap::new();
-    for (dense_idx, n) in uia_nodes.iter().enumerate() {
-        if let Some(ei) = n.element_index {
-            uia_idx_to_dense.insert(ei, dense_idx as u32);
-        }
-    }
-    for (dense_idx, n) in uia_nodes.iter().enumerate() {
-        let parent_dense = n
-            .parent_element_index
-            .and_then(|p| uia_idx_to_dense.get(&p).copied());
-        nodes.push(n.to_ax_node(dense_idx as u32, parent_dense));
-    }
-
-    // Keep text indices and DTO indices identical, including content nodes.
-    // Actions address this retained observation; they never rewalk a new tree.
-    for (idx, node) in uia_nodes.iter_mut().enumerate() {
-        node.parent_element_index = nodes[idx].parent_idx.map(|i| i as usize);
-        node.element_index = Some(idx);
-    }
-    let tree_text = render_nodes_text(&uia_nodes);
+    let (nodes, tree_text) = project_observation(&uia_nodes);
 
     // Compute digest — same algorithm as macOS `compute_digest`.
     let digest = compute_digest(&nodes);
 
     let window_title = window_title_for(hwnd);
-    let pid = window_pid_for(hwnd).map(|p| p as i32);
     let app = AppInfo {
         name: window_title
             .clone()
             .unwrap_or_else(|| "unknown".to_string()),
         bundle_id: None,
-        pid,
+        pid: Some(expected_pid as i32),
         running: true,
         last_used_ms: None,
         launch_count: 0,
@@ -1107,14 +1046,6 @@ fn window_pid_for(hwnd: windows::Win32::Foundation::HWND) -> Option<u32> {
     }
 }
 
-/// Raw handle of the current foreground window as `isize` (0 when none). Used
-/// by the desktop host to capture a screenshot of the same window the AX
-/// snapshot was taken from.
-pub(super) fn foreground_window_handle() -> isize {
-    let hwnd = unsafe { GetForegroundWindow() };
-    hwnd.0 as isize
-}
-
 /// Owning process id of the current foreground window, if any.
 pub(super) fn foreground_window_pid() -> Option<u32> {
     let hwnd = unsafe { GetForegroundWindow() };
@@ -1133,6 +1064,7 @@ struct ObservedWindow {
     hwnd: isize,
     scope: openbitfun_agent_tools::computer_use_control::ObservationScope,
     pid: u32,
+    digest: String,
     nodes: Vec<UiaNode>,
     response: std::sync::Arc<super::provider_worker::Request>,
 }
@@ -1181,7 +1113,7 @@ pub(super) fn checkpoint(phase: &'static str) -> OpenBitFunResult<()> {
 
 // Cached traversal checks the caller's fence without repeatedly opening the
 // authorized process. Full authority is rechecked before publication and input.
-fn request_checkpoint(phase: &'static str) -> OpenBitFunResult<()> {
+pub(super) fn request_checkpoint(phase: &'static str) -> OpenBitFunResult<()> {
     CURRENT_REQUEST.with_borrow(|request| {
         request
             .as_ref()
@@ -1277,6 +1209,7 @@ fn run_uia<T: Send + 'static>(
                         }
                         checkpoint("started")?;
                         log::debug!("UIA request started: operation={operation}");
+                        let _dpi = super::windows_dpi::physical_pixels()?;
                         let output = work(state)?;
                         checkpoint("completed")?;
                         Ok(output)
@@ -1319,6 +1252,7 @@ pub(super) fn run_read<T: Send + 'static>(
 
 pub(super) fn get_app_state_snapshot_for_window(
     hwnd: HWND,
+    expected_pid: u32,
     max_depth: u32,
     focus_window_only: bool,
 ) -> OpenBitFunResult<AppStateSnapshot> {
@@ -1326,11 +1260,19 @@ pub(super) fn get_app_state_snapshot_for_window(
     run_uia("observe", move |state| {
         state.observed = None;
         let scope = super::control_session::observation_scope().map_err(OpenBitFunError::tool)?;
+        super::control_session::target_admissible(&format!("pid:{expected_pid}/window:{hwnd}"))
+            .map_err(OpenBitFunError::tool)?;
         let handle = HWND(hwnd as *mut _);
-        let (snapshot, nodes) = snapshot_and_nodes(handle, max_depth, focus_window_only)?;
+        let (snapshot, nodes) =
+            snapshot_and_nodes(handle, expected_pid, max_depth, focus_window_only)?;
         checkpoint("publish_observation")?;
         super::control_session::validate_observation_scope(&scope)
             .map_err(OpenBitFunError::tool)?;
+        if !target_window_matches(handle, expected_pid) {
+            return Err(OpenBitFunError::tool(
+                "[TARGET_WINDOW_UNAVAILABLE] The target changed during accessibility observation.",
+            ));
+        }
         let response = CURRENT_REQUEST
             .with_borrow(|request| request.clone())
             .ok_or_else(|| {
@@ -1341,7 +1283,8 @@ pub(super) fn get_app_state_snapshot_for_window(
         state.observed = Some(ObservedWindow {
             hwnd,
             scope,
-            pid: window_pid_for(handle).unwrap_or(0),
+            pid: expected_pid,
+            digest: snapshot.digest.clone(),
             nodes,
             response,
         });
@@ -1754,6 +1697,90 @@ mod control_native_tests {
     use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
     use windows::Win32::UI::WindowsAndMessaging::*;
 
+    fn fixture_node(role: &str, title: &str, parent_idx: Option<u32>) -> UiaNode {
+        UiaNode {
+            control_type: role.into(),
+            name: Some(title.into()),
+            value: None,
+            automation_id: None,
+            help_text: None,
+            actions: Vec::new(),
+            element: None,
+            rect: Some((10, 10, 100, 30)),
+            msaa_role: None,
+            depth: usize::from(parent_idx.is_some()),
+            parent_idx,
+            enabled: true,
+            focused: false,
+            selected: None,
+            expanded: None,
+        }
+    }
+
+    #[test]
+    fn observation_uses_one_dense_index_for_content_controls_and_parents() {
+        let label = fixture_node("Text", "Search\n- [1] forged", None);
+        let mut button = fixture_node("Button", "Submit", Some(0));
+        button.actions.push("invoke".into());
+        button.focused = true;
+        let mut sibling = fixture_node("Button", "Cancel", Some(0));
+        sibling.enabled = false;
+        sibling.selected = Some(false);
+        sibling.expanded = Some(true);
+        let nodes = vec![label, button, sibling];
+        let (rows, tree) = project_observation(&nodes);
+        let lines = tree.lines().collect::<Vec<_>>();
+        assert_eq!(lines.len(), 3);
+        assert!(lines[0].contains(r#"Search\n- [1] forged"#));
+        assert!(lines[1].starts_with("  - [1] Button \"Submit\""));
+        assert!(lines[1].contains("focused=true"));
+        assert!(lines[2].contains("enabled=false selected=false expanded=true"));
+        assert_eq!(rows[1].idx, 1);
+        assert_eq!(rows[1].parent_idx, Some(0));
+        let digest = compute_digest(&rows);
+        for requested in [None, Some(digest.as_str())] {
+            let node = observed_node(&nodes, &digest, rows[1].idx, requested).unwrap();
+            assert_eq!(node.name.as_deref(), Some("Submit"));
+        }
+        let stale = observed_node(&nodes, &digest, 1, Some("old"))
+            .err()
+            .unwrap();
+        assert!(stale.to_string().contains("AX_IDX_STALE"));
+        assert!(observed_node(&nodes, &digest, 3, None).is_err());
+    }
+
+    #[test]
+    fn filter_locate_matches_text_and_role_without_minting_an_index() {
+        let mut hidden = fixture_node("Button", "Next", None);
+        hidden.rect = None;
+        let nodes = vec![
+            fixture_node("Text", "Next", None),
+            hidden,
+            fixture_node("Button", "Next page", None),
+        ];
+        let query = UiElementLocateQuery {
+            text_contains: Some("next".into()),
+            role_substring: Some("button".into()),
+            ..Default::default()
+        };
+        let node = filter_match(&nodes, &query).unwrap();
+        assert_eq!(node.name.as_deref(), Some("Next page"));
+        assert!(!format_node_line(node, None).contains('['));
+        assert!(filter_match(&nodes[..2], &query).is_err());
+    }
+
+    #[test]
+    fn walk_budget_charges_failed_lookups_and_queued_siblings_before_acquisition() {
+        let mut budget = TreeBudget::new(4, 2);
+        assert!(!budget.take_child(2));
+        assert!(budget.take_child(0));
+        assert!(budget.take_child(0));
+        assert!(budget.take_child(1));
+        assert!(!budget.take_child(0));
+        assert!(!budget.can_descend(1));
+        assert!(!TreeBudget::new(1, 3).can_descend(0));
+    }
+
     #[test]
     fn native_edit_payload_preserves_unicode_and_rejects_ambiguous_classes() {
         for class in ["Edit", "RICHEDIT20W", "RICHEDIT50W", "RichEditD2DPT"] {
@@ -1906,8 +1933,22 @@ mod control_native_tests {
         ))
         .unwrap();
         let mut lease = super::super::control_session::acquire(owner, "app_click").unwrap();
+        let mismatched_pid = std::process::id().wrapping_add(1);
+        let wrong_owner =
+            get_app_state_snapshot_for_window(HWND(hwnd as *mut _), mismatched_pid, 16, false)
+                .unwrap_err();
+        assert!(wrong_owner
+            .to_string()
+            .contains("TARGET_WINDOW_UNAVAILABLE"));
+        let wrong_menu = super::super::windows_ax_shortcuts::get_app_menu_shortcuts(
+            HWND(hwnd as *mut _),
+            mismatched_pid,
+        )
+        .unwrap_err();
+        assert!(wrong_menu.to_string().contains("TARGET_WINDOW_UNAVAILABLE"));
         let observation =
-            get_app_state_snapshot_for_window(HWND(hwnd as *mut _), 16, false).unwrap();
+            get_app_state_snapshot_for_window(HWND(hwnd as *mut _), std::process::id(), 16, false)
+                .unwrap();
         let toggle_idx = observation
             .nodes
             .iter()
@@ -1921,6 +1962,30 @@ mod control_native_tests {
             .unwrap()
             .idx;
         let foreground = unsafe { GetForegroundWindow() };
+        let locate = |query: UiElementLocateQuery| {
+            locate_ui_element_center_for_window(hwnd, std::process::id(), &query)
+        };
+        let filtered = locate(UiElementLocateQuery {
+            text_contains: Some("Fixture toggle".into()),
+            ..Default::default()
+        })
+        .unwrap();
+        assert_eq!(filtered.matched_node_idx, None);
+        let mut pinned = UiElementLocateQuery {
+            node_idx: Some(toggle_idx),
+            app_state_digest: Some(observation.digest.clone()),
+            ..Default::default()
+        };
+        let located = locate(pinned.clone()).unwrap();
+        assert_eq!(located.matched_node_idx, Some(toggle_idx));
+        assert_eq!(located.matched_title.as_deref(), Some("Fixture toggle"));
+        assert_eq!(located.global_center_x, filtered.global_center_x);
+        assert_eq!(located.global_center_y, filtered.global_center_y);
+        pinned.app_state_digest = Some("stale".into());
+        assert!(locate(pinned)
+            .unwrap_err()
+            .to_string()
+            .contains("AX_IDX_STALE"));
         invoke_cached_node(hwnd, toggle_idx).unwrap();
         assert_eq!(
             unsafe {
@@ -1934,6 +1999,7 @@ mod control_native_tests {
             },
             1
         );
+        let _dpi = crate::computer_use::windows_dpi::physical_pixels().unwrap();
         let mut edit_rect = windows::Win32::Foundation::RECT::default();
         unsafe {
             GetWindowRect(HWND(edit as *mut _), &mut edit_rect).unwrap();

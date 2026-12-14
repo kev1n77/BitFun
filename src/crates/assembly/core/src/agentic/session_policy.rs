@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 /// What a user message written while a turn runs does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UserMessageRoute {
-    /// Inject the message into the running turn at its next model round.
+    /// Hand the running turn over to the submitted user turn at the next round boundary.
     Steer { turn_id: String },
     /// Submit as a new turn: it starts now when the session is idle, or waits
     /// in the host queue behind the running turn.
@@ -136,10 +136,7 @@ pub fn is_assistant_mode_id(id: &str) -> bool {
 /// Extracts the external ACP client id from an `acp:<client_id>` mode id.
 pub fn acp_client_id_from_mode_id(id: &str) -> Option<&str> {
     let trimmed = id.trim();
-    if trimmed.len() <= ACP_MODE_PREFIX.len() {
-        return None;
-    }
-    let (prefix, rest) = trimmed.split_at(ACP_MODE_PREFIX.len());
+    let (prefix, rest) = trimmed.split_at_checked(ACP_MODE_PREFIX.len())?;
     if prefix.eq_ignore_ascii_case(ACP_MODE_PREFIX) {
         let client_id = rest.trim();
         if !client_id.is_empty() {
@@ -962,6 +959,13 @@ mod tests {
         let mut live = unread_metadata(None);
         assert!(!acknowledge_session_unread(&mut live, Some(u64::MAX)));
         assert!(acknowledge_session_unread(&mut live, None));
+    }
+
+    #[test]
+    fn acp_agent_lookup_accepts_unicode_in_native_and_external_ids() {
+        assert_eq!(acp_client_id_from_mode_id("设计"), None);
+        assert_eq!(acp_client_id_from_mode_id(" ACP:设计 "), Some("设计"));
+        assert_eq!(acp_client_id_from_mode_id("acp:"), None);
     }
 
     #[test]

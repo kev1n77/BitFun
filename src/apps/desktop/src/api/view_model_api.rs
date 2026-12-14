@@ -164,8 +164,7 @@ pub async fn get_personal_overview(
                 }
             }
         };
-        let connections = manager
-            .get_saved_connections()
+        let connections = super::account_records_ssh::visible_profiles(&manager)
             .await
             .iter()
             .filter_map(|connection| serde_json::to_value(connection).ok())

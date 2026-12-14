@@ -80,7 +80,7 @@ pub struct PendingUpdateResponse {
     pub reboot_required: Option<bool>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PendingUpdateRecord {
     pub(crate) version: String,
@@ -194,7 +194,7 @@ pub(crate) fn read_record_for_kind(
     Ok(Some(record))
 }
 
-pub(crate) fn atomic_write(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
+fn atomic_write(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let mut file = tempfile::NamedTempFile::new_in(dir).map_err(|e| e.to_string())?;
     file.write_all(bytes).map_err(|e| e.to_string())?;

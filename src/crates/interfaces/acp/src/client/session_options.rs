@@ -89,6 +89,13 @@ impl From<agent_client_protocol::schema::PlanEntry> for AcpPlanEntry {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpSessionOptions {
+    /// A host capability. Missing from replies produced before per-agent bindings.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub supports_agent_handoff: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handoff_excerpts: Option<Vec<super::handoff_context::AcpHandoffExcerpt>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handoff_revision: Option<String>,
     /// A passive read from local history. Sending is available even when the
     /// agent has never advertised a selectable model.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

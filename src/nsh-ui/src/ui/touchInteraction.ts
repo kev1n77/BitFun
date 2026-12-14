@@ -28,16 +28,25 @@ export function createContextMenuTrigger(onOpen: (position: Point) => void): {
   onContextMenu: (event: ContextMenuEvent) => void;
   onLongPress: (event: PressEvent) => void;
 } {
-  let lastOpenedAt = -Infinity;
-  const openAt = (position: Point | undefined, fromLongPress: boolean) => {
+  let pending: { time: number; position?: Point; fromLongPress: boolean } | undefined;
+  const openAt = (position: Point | undefined, fromLongPress: boolean, keyboard = false) => {
     const now = Date.now();
-    if (now - lastOpenedAt < CONTEXT_MENU_DEDUPE_MS) return;
-    lastOpenedAt = now;
+    // Only consume the other half of a hold. Pointer coordinates can drift
+    // slightly while holding, but another click or a distant target is new.
+    if (
+      !keyboard && pending && pending.fromLongPress !== fromLongPress &&
+      now - pending.time < CONTEXT_MENU_DEDUPE_MS &&
+      (!pending.position || !position || Math.hypot(position.x - pending.position.x, position.y - pending.position.y) <= 8)
+    ) {
+      pending = undefined;
+      return;
+    }
+    pending = keyboard ? undefined : { time: now, position, fromLongPress };
     if (fromLongPress) triggerTouchHaptic("medium");
     onOpen(position ?? { x: 0, y: 0 });
   };
   return {
-    onContextMenu: event => openAt(event.pagePosition, false),
+    onContextMenu: event => openAt(event.pagePosition, false, event.pointerType === null),
     onLongPress: event => openAt(event?.pagePosition, true),
   };
 }

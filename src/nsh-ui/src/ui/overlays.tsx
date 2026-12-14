@@ -1,5 +1,5 @@
 // Workspace labels, theme selection and native shell adapters for shared overlays.
-import { Clipboard, cleanup, effect, signal, untracked, type Point, type ViewStyle } from "nsh";
+import { Clipboard, effect, signal, type Point, type ViewStyle } from "nsh";
 import { UiTheme } from "../../../../design-system/packages/nsh-ui/src/appearance";
 import {
   DropdownMenu as SharedDropdownMenu, ListRowContent as SharedListRowContent, popoverWidth as sharedPopoverWidth,
@@ -15,7 +15,7 @@ import { SelectDropdown as SharedSelectDropdown, type SelectDropdownProps as Sha
 import { ToastHost as SharedToastHost, pushToast } from "../../../../design-system/packages/nsh-ui/src/notifications";
 import { overlayFrameStyle } from "../../../../design-system/packages/nsh-ui/src/surfaces";
 import { tr } from "../i18n";
-import { compactLayout, componentAppearance, controlHeight, designControlColors, inputFontSans, layout, palette, textLineHeight, touchSlop } from "../theme";
+import { compactLayout, componentAppearance, componentFilterAppearance, controlHeight, designControlColors, inputFontSans, layout, palette, textLineHeight, touchSlop } from "../theme";
 import { isHeadlessMotionSync } from "./motion";
 import { openPhoneActionSheet } from "./phone/PhoneActionSheet";
 import { nativeIOSPhone } from "./phone/phoneTokens";
@@ -54,10 +54,7 @@ export function ListRowContent(props: ListRowContentProps) {
 export type ModalHeaderProps = Omit<SharedModalHeaderProps, "compact" | "closeHitSlop">;
 export type ModalBodyProps = Omit<SharedModalBodyProps, "compact" | "scrollbarLabel">;
 export type ModalFooterProps = Omit<SharedModalFooterProps, "compact">;
-export type ModalDialogProps = Omit<SharedModalDialogProps, "compact" | "closeHitSlop" | "instantMotion" | "labels" | "notificationOptions"> & {
-  /** A modal already gated on this signal must not register itself there. */
-  trackModalPresence?: boolean;
-};
+export type ModalDialogProps = Omit<SharedModalDialogProps, "compact" | "closeHitSlop" | "instantMotion" | "labels" | "notificationOptions">;
 
 export function ModalHeader(props: ModalHeaderProps) {
   return <UiTheme.Provider value={componentAppearance()}>
@@ -77,18 +74,7 @@ export function ModalFooter(props: ModalFooterProps) {
   </UiTheme.Provider>;
 }
 
-const openDialogs = signal(0);
-
-export function hasOpenModal(): boolean {
-  return openDialogs() > 0;
-}
-
 export function ModalDialog(props: ModalDialogProps) {
-  effect(() => {
-    if (props.trackModalPresence === false || !props.open) return;
-    untracked(() => openDialogs.update(current => current + 1));
-    cleanup(() => untracked(() => openDialogs.update(current => current - 1)));
-  });
   return <UiTheme.Provider value={componentAppearance()}>
     <SharedModalDialog {...props} compact={compactLayout()} instantMotion={isHeadlessMotionSync()}
       closeHitSlop={touchSlop(controlHeight.sm)}
@@ -117,7 +103,7 @@ export function DropdownMenu(props: DropdownMenuProps) {
   return <UiTheme.Provider value={componentAppearance()}>
     <SharedDropdownMenu open={props.open && !useNativeSheet()} anchor={props.anchor} items={props.items}
       placement={props.placement} align={props.align} offset={props.offset} maxHeight={props.maxHeight}
-      onClose={props.onClose} onExitComplete={props.onExitComplete}
+      itemShape={props.itemShape} onClose={props.onClose} onExitComplete={props.onExitComplete}
       presentation={compactLayout() ? "sheet" : "popover"}
       compactItemHeight={compactLayout() ? layout.touchTarget : undefined} instantMotion={isHeadlessMotionSync()}
       confirmationLabels={{ cancel: tr("common.cancel"), confirm: tr("common.confirm") }}
@@ -129,29 +115,33 @@ export interface ContextMenuOverlayProps {
   open: boolean;
   position: Point | null;
   items: ReadonlyArray<DropdownMenuItem>;
+  itemShape?: DropdownMenuProps["itemShape"];
   onClose: () => void;
 }
 
 export function ContextMenuOverlay(props: ContextMenuOverlayProps) {
   return <DropdownMenu open={props.open && props.position !== null} anchor={props.position} items={props.items}
-    maxHeight={400} offset={2} onClose={props.onClose} />;
+    itemShape={props.itemShape} maxHeight={400} offset={2} onClose={props.onClose} />;
 }
 
 export type SelectDropdownProps<T extends string = string> = Omit<SharedSelectDropdownProps<T>,
-  "compactItemHeight" | "instantMotion" | "disabledOpacity" | "hitSlop" | "inputFont" | "labels">;
+  "compactItemHeight" | "instantMotion" | "disabledOpacity" | "hitSlop" | "inputFont" | "labels"> & {
+  surface?: "filter";
+};
 
 export function SelectDropdown<T extends string = string>(props: SelectDropdownProps<T>) {
-  return <UiTheme.Provider value={componentAppearance()}>
+  return <UiTheme.Provider value={props.surface === "filter" ? componentFilterAppearance() : componentAppearance()}>
     <SharedSelectDropdown {...props} compactItemHeight={compactLayout() ? layout.touchTarget : undefined}
+      surfaceHeight={compactLayout() && props.surface === "filter" ? layout.phoneFieldHeight : undefined}
       instantMotion={isHeadlessMotionSync()} disabledOpacity={designControlColors()?.disabledOpacity}
-      hitSlop={touchSlop(controlHeight[props.size ?? "md"])}
+      hitSlop={compactLayout() && props.surface === "filter" ? undefined : touchSlop(controlHeight[props.size ?? "md"])}
       inputFont={inputFontSans()}
       labels={{ selection: tr("common.selectEllipsis"), filter: tr("common.filter"),
         filterPlaceholder: tr("common.filter") + "…", empty: tr("common.noMatchingOptions") }} />
   </UiTheme.Provider>;
 }
 
-async function copyToastText(text: string): Promise<boolean> {
+export async function copyTextToClipboard(text: string): Promise<boolean> {
   const result = await Clipboard.writeText(text).catch(() => "failed" as const);
   if (result !== "failed") return true;
   pushToast(tr("common.copyFailed"), "error");
@@ -162,7 +152,7 @@ async function copyToastText(text: string): Promise<boolean> {
 const toastOptions = {
   get copyLabel() { return tr("common.copy"); },
   get copiedLabel() { return tr("common.copied"); },
-  onCopy: copyToastText,
+  onCopy: copyTextToClipboard,
   get surfaceColor() { return palette().glassOverlayBg; },
 };
 

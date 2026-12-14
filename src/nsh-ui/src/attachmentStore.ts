@@ -1039,7 +1039,7 @@ export interface AttachmentPreviewOwner {
 
 type AttachmentPreviewCacheEntry =
   | { status: "ready"; dataUrl: string }
-  | { status: "error" };
+  | { status: "error"; retry?: () => void };
 
 const ATTACHMENT_PREVIEW_CACHE_MAX_ENTRIES = 64;
 const ATTACHMENT_PREVIEW_CACHE_MAX_BYTES = 48 * 1024 * 1024;
@@ -1116,6 +1116,8 @@ function ensureAttachmentImageLoaded(
     return;
   }
   const route = fleetActive() && deviceId ? { target: deviceId } : undefined;
+  const connection = backendConnection();
+  const viaFleet = fleetActive();
   attachmentPreviewPending.add(key);
   void (async () => {
     try {
@@ -1132,6 +1134,7 @@ function ensureAttachmentImageLoaded(
       } catch {
         // Metadata check is best-effort; proceed to read_file_content.
       }
+      if (connection !== backendConnection() || viaFleet !== fleetActive()) return;
       const encoded = await invokeCommand<string>("read_file_content", {
         ...(workspaceId ? { workspaceId } : {}),
         filePath,
@@ -1152,6 +1155,34 @@ function ensureAttachmentImageLoaded(
       attachmentPreviewPending.delete(key);
     }
   })();
+}
+
+/** A tool argument is untrusted. Only hydrate immutable image attachments in
+ * this transcript's session, never a caller-supplied filesystem path or URL. */
+export function sessionToolImagePreview(path: string, owner: AttachmentPreviewOwner): AttachmentPreviewCacheEntry | null {
+  const { workspaceId, sessionId, deviceId } = owner;
+  if (!workspaceId || !sessionId || (fleetActive() && !deviceId) ||
+      !/^openbitfun:\/\/current-session\/attachments\/images\/[a-f\d]{64}\.(?:png|jpg|jpeg|webp|gif|bmp)$/i.test(path)) {
+    return { status: "error" };
+  }
+  const uri = resolveAttachmentImageReadPath(path, workspaceId, sessionId);
+  if (!uri) return { status: "error" };
+  const key = `${attachmentPreviewConnectionTag()}|${deviceId ?? ""}|${workspaceId}|${uri}`;
+  const current = attachmentPreviewCache()[key];
+  if (current?.status === "error") {
+    return { status: "error", retry: () => {
+      if (attachmentPreviewCache()[key] !== current) return;
+      attachmentPreviewLru.delete(key);
+      attachmentPreviewCache.update(entries => {
+        const next = { ...entries };
+        delete next[key];
+        return next;
+      });
+    } };
+  }
+  if (current) return attachmentPreviewLru.get(key) ?? current;
+  ensureAttachmentImageLoaded(key, uri, workspaceId, deviceId ?? "");
+  return null;
 }
 
 /**

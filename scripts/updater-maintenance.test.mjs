@@ -1,72 +1,9 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
-
-const powershell = process.env.OPENBITFUN_TEST_PWSH || (process.platform === 'win32'
-  ? join(process.env.SYSTEMROOT, 'System32/WindowsPowerShell/v1.0/powershell.exe') : null);
-
-test('Windows setup updates in the existing directory and preserves uninstallation', { skip: !powershell }, (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'openbitfun-setup-upgrade-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const helper = readFileSync(new URL('../src/apps/desktop/src/update_maintenance/windows_update.ps1', import.meta.url), 'utf8');
-  const mocks = `
-function Get-Process {
-    param([int]$Id)
-    $p = [pscustomobject]@{ Handle = 0; HasExited = $true }
-    $p | Add-Member ScriptMethod WaitForExit { return $true } -PassThru
-}
-function Start-Process {
-    param([string]$FilePath, [string]$ArgumentList, [switch]$Wait, [switch]$PassThru, [string]$WorkingDirectory)
-    $code = 0
-    if ($FilePath -eq $env:OBF_UPDATE_INSTALLER) {
-        if (!$Wait -or $ArgumentList -notlike '*/NORESTART*' -or $ArgumentList -notlike '*/RESTARTEXITCODE=3010*' -or
-            !$ArgumentList.EndsWith('/DIR="' + $env:OBF_UPDATE_TARGET + '"')) { throw 'Unexpected installer arguments' }
-        $code = [int]$env:FIXTURE_EXIT_CODE
-        if ($code -eq 0) {
-            $file = Join-Path $env:OBF_UPDATE_TARGET 'openbitfun-package.json'
-            [IO.File]::WriteAllText($file, (@{version=$env:OBF_UPDATE_VERSION} | ConvertTo-Json -Compress))
-        }
-    } else {
-        if ($FilePath -ne (Join-Path $env:OBF_UPDATE_TARGET 'openbitfun-desktop.exe')) { throw 'Unexpected launch path' }
-        [IO.File]::WriteAllText($env:FIXTURE_RESTARTED, 'started')
-    }
-    $p = [pscustomobject]@{ ExitCode = $code }
-    $p | Add-Member ScriptMethod WaitForExit { return $true } -PassThru
-}
-`;
-  const command = Buffer.from(mocks + helper, 'utf16le').toString('base64');
-  for (const exitCode of [0, 3010, 5]) {
-    const target = join(root, `custom install ${exitCode}`);
-    const stage = join(root, `stage-${exitCode}`);
-    const receipt = join(root, `receipt-${exitCode}.json`);
-    const restarted = join(root, `restarted-${exitCode}`);
-    mkdirSync(target);
-    mkdirSync(stage);
-    const record = join(target, 'openbitfun-package.json');
-    const installer = join(stage, 'OpenBitFun-setup.exe');
-    writeFileSync(record, JSON.stringify({ version: '2.0.0-beta.2' }));
-    writeFileSync(join(target, 'unins000.dat'), 'original uninstaller');
-    writeFileSync(join(target, 'openbitfun-desktop.exe'), 'runner');
-    writeFileSync(installer, 'fixture');
-    const result = spawnSync(powershell, ['-NoProfile', '-NonInteractive', '-EncodedCommand', command], {
-      encoding: 'utf8', windowsHide: true, timeout: 20000,
-      env: { ...process.env, OBF_UPDATE_PARENT: String(process.pid), OBF_UPDATE_STAGE: stage,
-        OBF_UPDATE_TARGET: target, OBF_UPDATE_LOCK: join(root, `setup-${exitCode}.lock`), OBF_UPDATE_INSTALLER: installer,
-        OBF_UPDATE_RECEIPT: receipt, OBF_UPDATE_VERSION: '2.0.0-beta.3', OBF_UPDATE_CURRENT: '2.0.0-beta.2',
-        OBF_UPDATE_ARGUMENTS: '', FIXTURE_EXIT_CODE: String(exitCode), FIXTURE_RESTARTED: restarted },
-    });
-    assert.equal(result.status, 0, String(result.error ?? result.stderr));
-    const saved = JSON.parse(readFileSync(receipt, 'utf8'));
-    assert.equal(saved.success, exitCode !== 5, saved.error);
-    assert.equal(saved.rebootRequired, exitCode === 3010);
-    assert.equal(existsSync(restarted), exitCode !== 3010);
-    assert.equal(JSON.parse(readFileSync(record, 'utf8')).version, exitCode === 0 ? '2.0.0-beta.3' : '2.0.0-beta.2');
-    assert.equal(readFileSync(join(target, 'unins000.dat'), 'utf8'), 'original uninstaller');
-  }
-});
 
 test('desktop updates never depend on a patched updater crate', () => {
   const manifest = readFileSync(new URL('../Cargo.toml', import.meta.url), 'utf8');

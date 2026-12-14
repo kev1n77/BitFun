@@ -14,7 +14,6 @@ pub struct HostShellAttachRequest {
     /// Operation names the shell runs (`window.show`, `notification.show`, ...).
     #[serde(default)]
     pub ops: Vec<String>,
-    pub update_foreground: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]
@@ -29,13 +28,6 @@ pub async fn host_shell_attach(
     app: HostHandle,
     request: HostShellAttachRequest,
 ) -> Result<HostShellAttachResponse, String> {
-    if let Some(foreground) = request.update_foreground {
-        app.native().shell().set_update_foreground(foreground);
-        // The window reports presence after the operation channel has attached.
-        if request.ops.is_empty() {
-            return Ok(HostShellAttachResponse { ops: Vec::new() });
-        }
-    }
     let ops = app.native().shell().attach(request.ops);
     log::info!("Native desktop shell attached: ops={}", ops.join(","));
     if ops.iter().any(|op| op == "miniapp.window.open") {

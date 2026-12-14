@@ -167,13 +167,14 @@ pub struct AcpClientService {
     turn_writes: DashMap<String, Arc<Mutex<()>>>,
     required_restores: DashMap<String, String>,
     config_service: Arc<ConfigService>,
-    session_persistence: AcpSessionPersistence,
+    pub(super) session_persistence: AcpSessionPersistence,
     remote_capability_store: RemoteAcpCapabilityStore,
     local_requirement_probes: RwLock<Option<Vec<AcpClientRequirementProbe>>>,
     clients: DashMap<String, Arc<AcpClientConnection>>,
     pending_permissions: DashMap<String, PendingPermission>,
-    session_permission_modes: DashMap<String, AcpClientPermissionMode>,
-    remote_session_contexts: DashMap<String, AcpRemoteSessionContext>,
+    // Agent-issued session IDs may collide across active ACP connections.
+    session_permission_modes: DashMap<(String, String), AcpClientPermissionMode>,
+    remote_session_contexts: DashMap<(String, String), AcpRemoteSessionContext>,
 }
 
 #[derive(Debug, Clone)]
@@ -189,6 +190,7 @@ struct PendingPermission {
     options: Vec<PermissionOption>,
     openbitfun_session_id: String,
     remote_session_id: String,
+    dialog_turn_id: Option<String>,
     connection_id: Option<String>,
 }
 
@@ -314,6 +316,7 @@ impl AcpRemoteSession {
             self.context_usage.as_ref(),
             self.legacy_model_selected,
         );
+        options.supports_agent_handoff = true;
         options.available_commands = Some(self.available_commands.clone());
         options.agent_disconnected = self.active.is_none();
         self.metadata.send_replace(Some(options.clone()));
@@ -375,6 +378,13 @@ impl AcpClientService {
     ) -> Result<Option<serde_json::Value>, String> {
         let gate = self.turn_gate(session);
         let _write = gate.lock().await;
+        if storage.is_none()
+            && metadata
+                .as_ref()
+                .is_some_and(|v| v.get("acpHandoff").is_some())
+        {
+            return Err("An ACP agent handoff requires a workspace-backed conversation.".into());
+        }
         if self
             .executions
             .already_admitted(session, turn, client, input, original_input)?
@@ -1257,11 +1267,15 @@ impl AcpClientService {
                 .on_receive_request(
                     {
                         let service = service.clone();
+                        let connection_id = connection_for_task.id.clone();
                         async move |request: RequestPermissionRequest, responder, cx| {
                             let service = service.clone();
+                            let connection_id = connection_id.clone();
                             cx.spawn(async move {
                                 responder.respond_with_result(
-                                    service.handle_permission_request(request).await,
+                                    service
+                                        .handle_permission_request(request, &connection_id)
+                                        .await,
                                 )
                             })?;
                             Ok(())
@@ -1387,9 +1401,9 @@ impl AcpClientService {
         }
         client.sessions.clear();
         for handle in client.cancel_handles.iter() {
-            self.session_permission_modes.remove(&handle.session_id);
-            self.remote_session_contexts.remove(&handle.session_id);
-            self.cancel_pending_permissions_for_remote_session(&handle.session_id);
+            let key = (client.id.clone(), handle.session_id.clone());
+            self.session_permission_modes.remove(&key);
+            self.remote_session_contexts.remove(&key);
         }
         client.cancel_handles.clear();
         self.cancel_pending_permissions_for_connection(&client.id);
@@ -1405,7 +1419,8 @@ impl AcpClientService {
     pub async fn release_openbitfun_session(self: &Arc<Self>, openbitfun_session_id: &str) -> bool {
         // Session setup holds the protocol lock and may hand it straight to the
         // prompt. Retire its pending send before waiting for that lock.
-        self.executions.cancel_pending(openbitfun_session_id, None);
+        self.executions
+            .cancel_pending(openbitfun_session_id, None, None);
         self.cancel_pending_permissions_for_openbitfun_session(openbitfun_session_id);
         let session_key_prefix = format!("{}:", openbitfun_session_id);
         let clients = self
@@ -1479,8 +1494,9 @@ impl AcpClientService {
                     continue;
                 };
 
-                self.session_permission_modes.remove(&remote_session_id);
-                self.remote_session_contexts.remove(&remote_session_id);
+                let key = (client.id.clone(), remote_session_id.clone());
+                self.session_permission_modes.remove(&key);
+                self.remote_session_contexts.remove(&key);
                 let connection = cancel_handle
                     .as_ref()
                     .map(|handle| handle.connection.clone());
@@ -1601,13 +1617,24 @@ impl AcpClientService {
                 request.permission_id
             )));
         };
+        if let Some(turn) = &pending.dialog_turn_id {
+            let session = &pending.openbitfun_session_id;
+            if !self
+                .executions
+                .running_turn(session)
+                .is_some_and(|(_, current)| current == *turn)
+            {
+                // Dropping the sender cancels the original request.
+                return Err(OpenBitFunError::validation(
+                    "This ACP permission belongs to a retired turn.",
+                ));
+            }
+        }
 
         let option_id = request
             .option_id
-            .unwrap_or_else(|| select_permission_option_id(&pending.options, request.approve));
-        let response = RequestPermissionResponse::new(RequestPermissionOutcome::Selected(
-            SelectedPermissionOutcome::new(option_id),
-        ));
+            .or_else(|| select_permission_option_id(&pending.options, request.approve));
+        let response = permission_response(option_id);
         let _ = pending.sender.send(response);
         Ok(AcpClientPermissionResponse {
             permission_id: request.permission_id,
@@ -1645,6 +1672,7 @@ impl AcpClientService {
             }
             None => AcpSessionOptions::before_first_snapshot(),
         };
+        options.supports_agent_handoff = true;
         options.agent_disconnected = true;
         options.available_commands.get_or_insert_with(Vec::new);
         Ok(options)
@@ -1691,7 +1719,7 @@ impl AcpClientService {
         if updated {
             if let Some(path) = session_storage_path.as_deref() {
                 self.session_persistence
-                    .save_options(path, &openbitfun_session_id, &options)
+                    .save_options(path, &openbitfun_session_id, client_id, &options)
                     .await?;
             }
         }
@@ -1832,7 +1860,7 @@ impl AcpClientService {
         let options = session.publish_metadata();
         if let Some(path) = session_storage_path.as_deref() {
             self.session_persistence
-                .save_options(path, &request.session_id, &options)
+                .save_options(path, &request.session_id, &request.client_id, &options)
                 .await?;
         }
         Ok(options)
@@ -1900,7 +1928,7 @@ impl AcpClientService {
         let options = session.publish_metadata();
         if let Some(path) = session_storage_path.as_deref() {
             self.session_persistence
-                .save_options(path, &request.session_id, &options)
+                .save_options(path, &request.session_id, &request.client_id, &options)
                 .await?;
         }
         Ok(options)
@@ -2043,9 +2071,9 @@ impl AcpClientService {
         // turn at once; released handles fence detached setup from reattaching.
         let mut cancel = match admitted_turn {
             Some(turn) => {
-                let Some(receiver) = self
-                    .executions
-                    .pending_cancellation(&openbitfun_session_id, turn)
+                let Some(receiver) =
+                    self.executions
+                        .pending_cancellation(&openbitfun_session_id, turn, client_id)
                 else {
                     return on_event(AcpClientStreamEvent::Cancelled);
                 };
@@ -2159,7 +2187,15 @@ impl AcpClientService {
             let Some(mut prompt) = self.executions.submit_prompt(
                 &openbitfun_session_id,
                 admitted_turn,
-                |message_id| AcpPrompt::start(active, prompt, message_id, deadline, stop_requested),
+                |message_id, handoff| {
+                    AcpPrompt::start(
+                        active,
+                        handoff.map(str::to_owned).unwrap_or(prompt),
+                        message_id,
+                        deadline,
+                        stop_requested,
+                    )
+                },
             ) else {
                 return on_event(AcpClientStreamEvent::Cancelled);
             };
@@ -2205,6 +2241,7 @@ impl AcpClientService {
                                     .save_options(
                                         path,
                                         &openbitfun_session_id,
+                                        client_id,
                                         &session.publish_metadata(),
                                     )
                                     .await
@@ -2231,7 +2268,12 @@ impl AcpClientService {
                         if let Some(path) = session_storage_path.as_deref() {
                             if let Err(error) = self
                                 .session_persistence
-                                .save_options(path, &openbitfun_session_id, &final_options)
+                                .save_options(
+                                    path,
+                                    &openbitfun_session_id,
+                                    client_id,
+                                    &final_options,
+                                )
                                 .await
                             {
                                 warn!("Failed to persist final ACP session options: session_id={openbitfun_session_id}, error={error}");
@@ -2283,18 +2325,22 @@ impl AcpClientService {
         session_storage_path: Option<&Path>,
         remote_session_id: &str,
     ) -> OpenBitFunResult<()> {
-        self.cancel_pending_permissions_for_remote_session(remote_session_id);
+        self.cancel_pending_permissions_for_remote_session(&resolved.client.id, remote_session_id);
         self.cancel_pending_permissions_for_openbitfun_session(openbitfun_session_id);
         self.required_restores
             .insert(resolved.session_key.clone(), remote_session_id.to_string());
         let saved = if let Some(path) = session_storage_path {
             self.session_persistence
-                .require_restore(path, openbitfun_session_id, remote_session_id)
+                .require_restore(
+                    path,
+                    openbitfun_session_id,
+                    &resolved.client.client_id,
+                    remote_session_id,
+                )
                 .await
         } else {
             Ok(())
         };
-        self.session_permission_modes.remove(remote_session_id);
         resolved
             .client
             .detached_after_stop
@@ -2317,7 +2363,7 @@ impl AcpClientService {
     ) -> OpenBitFunResult<()> {
         if self
             .executions
-            .cancel_pending(&openbitfun_session_id, expected_turn_id)
+            .cancel_pending(&openbitfun_session_id, Some(client_id), expected_turn_id)
         {
             return Ok(());
         }
@@ -2343,9 +2389,9 @@ impl AcpClientService {
             ))
         })?;
 
-        self.cancel_pending_permissions_for_openbitfun_session(&openbitfun_session_id);
         self.executions
-            .cancel(&openbitfun_session_id, expected_turn_id, || {
+            .cancel(&openbitfun_session_id, client_id, expected_turn_id, || {
+                self.cancel_pending_permissions_for_openbitfun_session(&openbitfun_session_id);
                 handle.cancel().map_err(|error| error.to_string())
             })
             .map_err(OpenBitFunError::service)
@@ -2356,27 +2402,38 @@ impl AcpClientService {
         openbitfun_session_id: &str,
     ) -> OpenBitFunResult<bool> {
         self.cancel_pending_permissions_for_openbitfun_session(openbitfun_session_id);
-        if self.executions.cancel_pending(openbitfun_session_id, None) {
+        if self
+            .executions
+            .cancel_pending(openbitfun_session_id, None, None)
+        {
             return Ok(true);
         }
-        let session_key_prefix = format!("{}:", openbitfun_session_id);
+        let running = self.executions.running_turn(openbitfun_session_id);
+        if running.is_none() && self.executions.has_session(openbitfun_session_id) {
+            return Ok(false);
+        }
         for client in self.clients.iter().map(|entry| entry.value().clone()) {
+            if running
+                .as_ref()
+                .is_some_and(|(owner, _)| owner != &client.client_id)
+            {
+                continue;
+            }
             let handle = client
                 .cancel_handles
                 .iter()
-                .find(|entry| entry.key().starts_with(&session_key_prefix))
+                .find(|entry| entry.openbitfun_session_id == openbitfun_session_id)
                 .map(|entry| entry.value().clone());
 
             if let Some(handle) = handle {
-                if self.executions.snapshot(openbitfun_session_id).is_some() {
-                    self.executions
-                        .cancel(openbitfun_session_id, None, || {
-                            handle.cancel().map_err(|error| error.to_string())
-                        })
-                        .map_err(OpenBitFunError::service)?;
-                } else {
-                    handle.cancel()?;
-                }
+                self.executions
+                    .cancel(
+                        openbitfun_session_id,
+                        &client.client_id,
+                        running.as_ref().map(|(_, turn)| turn.as_str()),
+                        || handle.cancel().map_err(|error| error.to_string()),
+                    )
+                    .map_err(OpenBitFunError::service)?;
                 return Ok(true);
             }
         }
@@ -2400,9 +2457,14 @@ impl AcpClientService {
         }
     }
 
-    fn cancel_pending_permissions_for_remote_session(&self, remote_session_id: &str) {
+    fn cancel_pending_permissions_for_remote_session(
+        &self,
+        connection_id: &str,
+        remote_session_id: &str,
+    ) {
         self.cancel_pending_permissions_matching(|pending| {
-            pending.remote_session_id == remote_session_id
+            pending.connection_id.as_deref() == Some(connection_id)
+                && pending.remote_session_id == remote_session_id
         });
     }
 
@@ -2527,14 +2589,16 @@ impl AcpClientService {
         };
         let (saved_id, saved_required) = record
             .as_ref()
-            .and_then(|m| m.custom_metadata.as_ref())
+            .map(|m| super::session_persistence::client_binding(m, &client.client_id))
+            .transpose()?
             .map(super::session_persistence::read_remote_binding)
             .unwrap_or_default();
         let require_restore = recovery_id.is_some() || saved_required;
         let persisted_remote_session_id = recovery_id.or(saved_id);
-        let has_history_gap = record
-            .as_ref()
-            .is_some_and(AcpSessionPersistence::has_history_gap);
+        let has_history_gap = record.as_ref().is_some_and(|record| {
+            super::session_persistence::active_client(record) == Some(client.client_id.as_str())
+                && AcpSessionPersistence::has_history_gap(record)
+        });
         // A replay that already failed to repair this gap would fail again until
         // the local history changes, so only a metadata read is needed.
         let repair_history = has_history_gap
@@ -2769,6 +2833,7 @@ impl AcpClientService {
                 .update_remote_session_state(
                     session_storage_path,
                     openbitfun_session_id,
+                    &client.client_id,
                     &remote_session_id,
                     strategy.as_str(),
                     last_resume_error,
@@ -2777,10 +2842,11 @@ impl AcpClientService {
                 .await?;
         }
         if client.connection.read().await.is_some() {
+            let key = (client.id.clone(), remote_session_id);
             self.session_permission_modes
-                .insert(remote_session_id.clone(), client.config.permission_mode);
+                .insert(key.clone(), client.config.permission_mode);
             self.remote_session_contexts.insert(
-                remote_session_id,
+                key,
                 AcpRemoteSessionContext {
                     openbitfun_session_id: openbitfun_session_id.to_string(),
                     client_id: client.client_id.clone(),
@@ -2796,7 +2862,11 @@ impl AcpClientService {
             );
             client.cancel_handles.insert(
                 session_key.to_string(),
-                AcpCancelHandle::new(&active, session.stop_requested.clone()),
+                AcpCancelHandle::new(
+                    &active,
+                    openbitfun_session_id,
+                    session.stop_requested.clone(),
+                ),
             );
             session.active = Some(active);
         }
@@ -2809,7 +2879,7 @@ impl AcpClientService {
         let options = session.publish_metadata();
         if let Some(path) = session_storage_path {
             self.session_persistence
-                .save_options(path, openbitfun_session_id, &options)
+                .save_options(path, openbitfun_session_id, &client.client_id, &options)
                 .await?;
         }
         Ok(())
@@ -2856,9 +2926,27 @@ impl AcpClientService {
     async fn handle_permission_request(
         self: Arc<Self>,
         request: RequestPermissionRequest,
+        connection_id: &str,
     ) -> Result<RequestPermissionResponse, Error> {
         let session_id = request.session_id.to_string();
-        let permission_mode = self.permission_mode_for_session(&session_id);
+        let key = (connection_id.to_owned(), session_id.clone());
+        let context = self
+            .remote_session_contexts
+            .get(&key)
+            .map(|entry| entry.value().clone());
+        let mut dialog_turn_id = None;
+        if let Some(ctx) = &context {
+            match self.executions.running_turn(&ctx.openbitfun_session_id) {
+                Some((owner, turn)) if owner == ctx.client_id => dialog_turn_id = Some(turn),
+                None if !self.executions.has_session(&ctx.openbitfun_session_id) => {}
+                _ => {
+                    return Ok(RequestPermissionResponse::new(
+                        RequestPermissionOutcome::Cancelled,
+                    ))
+                }
+            }
+        }
+        let permission_mode = self.permission_mode_for_session(&key);
         match permission_mode {
             AcpClientPermissionMode::AllowOnce => {
                 return Ok(select_permission_by_kind(
@@ -2877,19 +2965,11 @@ impl AcpClientService {
             AcpClientPermissionMode::Ask => {}
         }
 
-        let context = self
-            .remote_session_contexts
-            .get(&session_id)
-            .map(|entry| entry.value().clone());
         let openbitfun_session_id = context
             .as_ref()
             .map(|ctx| ctx.openbitfun_session_id.clone())
             .unwrap_or_else(|| session_id.clone());
         let connection_id = context.as_ref().map(|ctx| ctx.connection_id.clone());
-        let dialog_turn_id = self
-            .executions
-            .snapshot(&openbitfun_session_id)
-            .and_then(|snapshot| snapshot.projection.active_turn_id);
         let permission_id = format!("acp_permission_{}", uuid::Uuid::new_v4());
         let (tx, rx) = oneshot::channel();
         self.pending_permissions.insert(
@@ -2899,6 +2979,7 @@ impl AcpClientService {
                 options: request.options.clone(),
                 openbitfun_session_id: openbitfun_session_id.clone(),
                 remote_session_id: session_id.clone(),
+                dialog_turn_id: dialog_turn_id.clone(),
                 connection_id,
             },
         );
@@ -2919,16 +3000,26 @@ impl AcpClientService {
         let mut display_metadata = serde_json::Map::new();
         display_metadata.insert("acpPermissionId".into(), json!(permission_id));
         display_metadata.insert("acpRemoteSessionId".into(), json!(session_id));
+        if let Some(turn) = &dialog_turn_id {
+            display_metadata.insert("acpTurnId".into(), json!(turn));
+        }
         display_metadata.insert("toolCall".into(), json!(request.tool_call));
         display_metadata.insert("options".into(), json!(request.options));
 
-        let payload = json!({
+        let mut payload = json!({
             "permissionId": permission_id,
             "sessionId": openbitfun_session_id,
             "acpRemoteSessionId": session_id,
             "toolCall": request.tool_call,
             "options": request.options,
         });
+        if let Some(ctx) = &context {
+            payload["openbitfunSessionId"] = json!(ctx.openbitfun_session_id);
+            payload["clientId"] = json!(ctx.client_id);
+            if let Some(turn) = &dialog_turn_id {
+                payload["turnId"] = json!(turn);
+            }
+        }
 
         // Bridge into the unified PermissionRequestManager so NSH desktop,
         // mobile, browser, Fleet Attention, and IM bots receive and answer the
@@ -2984,7 +3075,7 @@ impl AcpClientService {
                             }
                             openbitfun_core::product_runtime::ExternalPermissionDecision::Always => {
                                 self.session_permission_modes
-                                    .insert(session_id.clone(), AcpClientPermissionMode::AllowOnce);
+                                    .insert(key, AcpClientPermissionMode::AllowOnce);
                                 select_permission_by_kind(
                                     &request,
                                     PermissionOptionKind::AllowAlways,
@@ -3046,9 +3137,9 @@ impl AcpClientService {
         Ok(response)
     }
 
-    fn permission_mode_for_session(&self, session_id: &str) -> AcpClientPermissionMode {
+    fn permission_mode_for_session(&self, key: &(String, String)) -> AcpClientPermissionMode {
         self.session_permission_modes
-            .get(session_id)
+            .get(key)
             .map(|entry| *entry.value())
             .unwrap_or(AcpClientPermissionMode::Ask)
     }
@@ -4135,29 +4226,23 @@ fn select_permission_by_kind(
     preferred: PermissionOptionKind,
     approve: bool,
 ) -> RequestPermissionResponse {
-    let fallback_kind = if approve {
-        PermissionOptionKind::AllowAlways
-    } else {
-        PermissionOptionKind::RejectAlways
-    };
     let option_id = request
         .options
         .iter()
         .find(|option| option.kind == preferred)
-        .or_else(|| {
-            request
-                .options
-                .iter()
-                .find(|option| option.kind == fallback_kind)
-        })
         .map(|option| option.option_id.to_string())
-        .unwrap_or_else(|| select_permission_option_id(&request.options, approve));
-    RequestPermissionResponse::new(RequestPermissionOutcome::Selected(
-        SelectedPermissionOutcome::new(option_id),
-    ))
+        .or_else(|| select_permission_option_id(&request.options, approve));
+    permission_response(option_id)
 }
 
-fn select_permission_option_id(options: &[PermissionOption], approve: bool) -> String {
+fn permission_response(option_id: Option<String>) -> RequestPermissionResponse {
+    RequestPermissionResponse::new(match option_id {
+        Some(id) => RequestPermissionOutcome::Selected(SelectedPermissionOutcome::new(id)),
+        None => RequestPermissionOutcome::Cancelled,
+    })
+}
+
+fn select_permission_option_id(options: &[PermissionOption], approve: bool) -> Option<String> {
     let preferred_kinds = if approve {
         [
             PermissionOptionKind::AllowOnce,
@@ -4173,15 +4258,7 @@ fn select_permission_option_id(options: &[PermissionOption], approve: bool) -> S
     options
         .iter()
         .find(|option| preferred_kinds.contains(&option.kind))
-        .or_else(|| options.first())
         .map(|option| option.option_id.to_string())
-        .unwrap_or_else(|| {
-            if approve {
-                "allow_once".to_string()
-            } else {
-                "reject_once".to_string()
-            }
-        })
 }
 
 fn summarize_acp_permission_tool_call(
@@ -4443,7 +4520,10 @@ mod tests {
             PermissionOption::new("yes-once", "Allow", PermissionOptionKind::AllowOnce),
         ];
 
-        assert_eq!(select_permission_option_id(&options, true), "yes-once");
+        assert_eq!(
+            select_permission_option_id(&options, true).as_deref(),
+            Some("yes-once")
+        );
     }
 
     #[test]
@@ -4453,7 +4533,47 @@ mod tests {
             PermissionOption::new("no-once", "Reject", PermissionOptionKind::RejectOnce),
         ];
 
-        assert_eq!(select_permission_option_id(&options, false), "no-once");
+        assert_eq!(
+            select_permission_option_id(&options, false).as_deref(),
+            Some("no-once")
+        );
+    }
+
+    #[test]
+    fn permission_request_is_cancelled_without_a_matching_choice() {
+        use agent_client_protocol::schema::{ToolCallUpdate, ToolCallUpdateFields};
+
+        for (preferred, approve, options) in [
+            (
+                PermissionOptionKind::RejectOnce,
+                false,
+                vec![PermissionOption::new(
+                    "yes",
+                    "Allow",
+                    PermissionOptionKind::AllowOnce,
+                )],
+            ),
+            (
+                PermissionOptionKind::AllowOnce,
+                true,
+                vec![PermissionOption::new(
+                    "no",
+                    "Reject",
+                    PermissionOptionKind::RejectOnce,
+                )],
+            ),
+            (PermissionOptionKind::AllowOnce, true, vec![]),
+        ] {
+            let request = RequestPermissionRequest::new(
+                "session",
+                ToolCallUpdate::new("tool", ToolCallUpdateFields::new()),
+                options,
+            );
+            assert_eq!(
+                select_permission_by_kind(&request, preferred, approve).outcome,
+                RequestPermissionOutcome::Cancelled,
+            );
+        }
     }
 
     #[test]
@@ -4690,6 +4810,7 @@ mod tests {
             .update_remote_session_state(
                 &storage,
                 "sess-lazy-1",
+                "claude-code",
                 "remote-sess-42",
                 "new",
                 None,
@@ -4737,7 +4858,7 @@ mod tests {
         let remote_id = format!("remote-perm-{}", uuid::Uuid::new_v4());
         let local_session_id = format!("sess-perm-{}", uuid::Uuid::new_v4());
         service.remote_session_contexts.insert(
-            remote_id.clone(),
+            ("claude-code".into(), remote_id.clone()),
             AcpRemoteSessionContext {
                 openbitfun_session_id: local_session_id.clone(),
                 client_id: "claude-code".to_string(),
@@ -4766,7 +4887,10 @@ mod tests {
         );
 
         let svc = service.clone();
-        let handle = tokio::spawn(async move { svc.handle_permission_request(request).await });
+        let handle =
+            tokio::spawn(
+                async move { svc.handle_permission_request(request, "claude-code").await },
+            );
 
         // Wait for the unified permission manager to register our OpenBitFun session prompt.
         let asked_id = tokio::time::timeout(Duration::from_secs(5), async {
@@ -4807,7 +4931,7 @@ mod tests {
             RequestPermissionOutcome::Selected(SelectedPermissionOutcome::new("opt-always"))
         );
         assert_eq!(
-            service.permission_mode_for_session(&remote_id),
+            service.permission_mode_for_session(&("claude-code".into(), remote_id.clone())),
             AcpClientPermissionMode::AllowOnce
         );
     }
@@ -4831,7 +4955,7 @@ mod tests {
         let remote_id_1 = format!("remote-cancel-{}", uuid::Uuid::new_v4());
         let local_session_1 = format!("sess-cancel-{}", uuid::Uuid::new_v4());
         service.remote_session_contexts.insert(
-            remote_id_1.clone(),
+            ("antigravity-conn-1".into(), remote_id_1.clone()),
             AcpRemoteSessionContext {
                 openbitfun_session_id: local_session_1.clone(),
                 client_id: "antigravity".to_string(),
@@ -4854,7 +4978,10 @@ mod tests {
             )],
         );
         let svc = service.clone();
-        let handle = tokio::spawn(async move { svc.handle_permission_request(request_1).await });
+        let handle = tokio::spawn(async move {
+            svc.handle_permission_request(request_1, "antigravity-conn-1")
+                .await
+        });
 
         tokio::time::timeout(Duration::from_secs(5), async {
             loop {
@@ -4893,7 +5020,7 @@ mod tests {
         let remote_id_2 = format!("remote-abort-{}", uuid::Uuid::new_v4());
         let local_session_2 = format!("sess-abort-{}", uuid::Uuid::new_v4());
         service.remote_session_contexts.insert(
-            remote_id_2.clone(),
+            ("antigravity-conn-2".into(), remote_id_2.clone()),
             AcpRemoteSessionContext {
                 openbitfun_session_id: local_session_2.clone(),
                 client_id: "antigravity".to_string(),
@@ -4916,7 +5043,10 @@ mod tests {
             )],
         );
         let svc2 = service.clone();
-        let handle2 = tokio::spawn(async move { svc2.handle_permission_request(request_2).await });
+        let handle2 = tokio::spawn(async move {
+            svc2.handle_permission_request(request_2, "antigravity-conn-2")
+                .await
+        });
 
         tokio::time::timeout(Duration::from_secs(5), async {
             loop {

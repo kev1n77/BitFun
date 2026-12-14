@@ -3,13 +3,13 @@ import { Dialog } from "nsh/base";
 import { formatPlural } from "../format";
 import { designTokens } from "../generated/designTokens";
 import {
-  closeGlobalSearch, effectiveSearchScope, refreshGlobalSearch, searchActionPrefix, searchBusy, searchItems,
+  clearClosedSearch, closeGlobalSearch, effectiveSearchScope, refreshGlobalSearch, searchActionPrefix, searchBusy, searchItems,
   searchNotice, searchOrigin, searchQuery, searchText, searchWorkspaceItems, setSearchQuery, setSearchScope,
   type SearchItem, type SearchScope,
 } from "../globalSearchStore";
 import { localizeHostError, tr, type MessageKey } from "../i18n";
 import { activeWorkspaceId, deviceContext } from "../state";
-import { compactLayout, componentAppearance, controlHeight, designControlColors, palette, space, textStyle } from "../theme";
+import { compactLayout, componentAppearance, controlHeight, designControlColors, layout, palette, space, textStyle } from "../theme";
 import { UiTheme } from "../../../../design-system/packages/nsh-ui/src/appearance";
 import { ScrollArea } from "../../../../design-system/packages/nsh-ui/src/content";
 import { SearchResultRow } from "../../../../design-system/packages/nsh-ui/src/selection";
@@ -17,7 +17,6 @@ import { cardFrameStyle } from "../../../../design-system/packages/nsh-ui/src/su
 import type { IconName } from "./icons";
 import {
   MOTION_DURATION,
-  MOTION_EASE_DRAWER_BEZIER,
   MOTION_EASE_STANDARD_BEZIER,
   REDUCED_MOTION_FADE_MS,
   isHeadlessMotionSync,
@@ -40,7 +39,7 @@ const groups = [
   { kind: "message", title: "search.messages", icon: "message-circle" },
   { kind: "file", title: "search.files", icon: "file-text" },
   { kind: "workspace", title: "search.workspaces", icon: "folder" },
-  { kind: "assistant", title: "search.assistants", icon: "bot" },
+  { kind: "assistant", title: "search.assistants", icon: "agent" },
 ] as const satisfies ReadonlyArray<{ kind: SearchItem["kind"]; title: MessageKey; icon: IconName }>;
 const scopes = [["all", "search.scopeAll"], ["actions", "search.scopeActions"], ["content", "search.scopeContent"]] as const;
 const frequentCommands = [
@@ -69,104 +68,63 @@ export function GlobalSearchPanel(props: {
   const progress = createAnimatedValue(untracked(isOpen) ? 1 : 0);
   let activeAnim: CompositeAnimation | null = null;
 
-  cleanup(() => {
-    activeAnim?.stop();
-  });
+  let pointerDismiss = false;
+  const dismissByPointer = () => {
+    pointerDismiss = true;
+    closeGlobalSearch();
+  };
+  cleanup(() => activeAnim?.stop());
 
   effect(() => {
-    const openNow = isOpen();
-    if (openNow) {
-      if (!untracked(present)) present.set(true);
-      activeAnim?.stop();
-      const origin = untracked(searchOrigin);
-      const enterMs = motionReduced()
-        ? REDUCED_MOTION_FADE_MS
-        : motionDuration(360, {
-            desktopMs: origin.trigger === "keyboard" ? 135 : MOTION_DURATION.menuIn,
-            trigger: origin.trigger,
-          });
-      activeAnim = Animated.timing(progress, {
-        toValue: 1,
-        duration: enterMs,
-        easing: motionReduced() || origin.trigger === "keyboard"
-          ? MOTION_EASE_STANDARD_BEZIER
-          : MOTION_EASE_DRAWER_BEZIER,
-      });
-      void activeAnim.start();
-      return;
-    }
-
-    if (!untracked(present)) return;
-    if (isHeadlessMotionSync()) {
-      activeAnim?.stop();
-      progress.set(0);
-      present.set(false);
-      return;
-    }
+    const opening = isOpen();
+    if (!opening && !untracked(present)) return;
+    const keyboard = untracked(searchOrigin).trigger === "keyboard";
     activeAnim?.stop();
-    const exitMs = motionReduced() ? REDUCED_MOTION_FADE_MS : MOTION_DURATION.menuOut;
-    activeAnim = Animated.timing(progress, {
-      toValue: 0,
-      duration: exitMs,
-      easing: motionReduced() ? MOTION_EASE_STANDARD_BEZIER : MOTION_EASE_DRAWER_BEZIER,
+    activeAnim = null;
+
+    // Shortcuts, Escape and navigation must hand focus to the destination immediately.
+    if (keyboard || isHeadlessMotionSync() || (!opening && !pointerDismiss)) {
+      progress.set(opening ? 1 : 0);
+      present.set(opening);
+      pointerDismiss = false;
+      return;
+    }
+    if (opening) {
+      pointerDismiss = false;
+      present.set(true);
+    }
+    const animation = Animated.timing(progress, {
+      toValue: opening ? 1 : 0,
+      duration: motionReduced() ? REDUCED_MOTION_FADE_MS
+        : opening ? motionDuration(MOTION_DURATION.base, { desktopMs: MOTION_DURATION.menuIn })
+        : MOTION_DURATION.menuOut,
+      easing: MOTION_EASE_STANDARD_BEZIER,
     });
-    void activeAnim.start(({ finished }) => {
-      if (finished && !isOpen()) present.set(false);
+    activeAnim = animation;
+    void animation.start(({ finished }) => {
+      if (activeAnim !== animation) return;
+      activeAnim = null;
+      if (finished && !opening && !isOpen()) present.set(false);
     });
   });
 
   const panelTransform = (): ViewStyle["transform"] | undefined => {
-    if (motionReduced()) return undefined;
     const origin = searchOrigin();
+    if (motionReduced() || origin.trigger === "keyboard") return undefined;
     const win = windowSize();
-    if (compactLayout()) {
-      // Mobile: glide upward from the tapped search bar into the top bar.
-      const startDy = origin.rect
-        ? Math.max(-40, Math.min(120, Math.round(origin.rect.y - space.md)))
-        : 24;
-      return [
-        { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [startDy, 0] }) },
-        { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.97, 1] }) },
-      ];
-    }
-    if (origin.trigger === "pointer" && origin.rect && win.width > 0 && win.height > 0) {
-      const targetCenterX = win.width / 2;
-      const targetTopY = Math.max(metrics.viewportGutter, (win.height - metrics.height) / 2);
-      const dx = Math.max(-96, Math.min(96, Math.round((origin.rect.x + origin.rect.width / 2 - targetCenterX) * 0.28)));
-      const dy = Math.max(-64, Math.min(64, Math.round((origin.rect.y - targetTopY) * 0.28)));
-      return [
-        { translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [dx, 0] }) },
-        { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [dy, 0] }) },
-        { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) },
-      ];
-    }
-    // Keyboard ⌘K: ultra-crisp minimal nudge so rapid power-user invocations stay instant.
+    const rect = origin.rect;
+    // Start a short distance toward the trigger, without sweeping the field
+    // across the user's typing position or moving icons separately from text.
+    const dx = rect && !compactLayout() ? Math.max(-24, Math.min(24,
+      (rect.x + rect.width / 2 - win.width / 2) * 0.08)) : 0;
+    const top = Math.max(0, (win.height - metrics.height) / 2);
+    const dy = rect ? Math.max(-16, Math.min(16, (rect.y - top) * 0.16)) : -space.sm;
     return [
-      { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [-4, 0] }) },
-      { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.98, 1] }) },
+      { translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [dx, 0] }) },
+      { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [dy, 0] }) },
+      { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.97, 1] }) },
     ];
   };
-
-  const panelOpacity = () => {
-    if (motionReduced()) {
-      return progress.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: "clamp" });
-    }
-    return progress.interpolate({ inputRange: [0, 0.32, 1], outputRange: [0, 1, 1], extrapolate: "clamp" });
-  };
-
-  const bodyOpacity = () => {
-    if (motionReduced() || searchOrigin().trigger === "keyboard") return 1;
-    // Destination results fade in cleanly past ~42% of the search bar lift.
-    return progress.interpolate({ inputRange: [0, 0.42, 1], outputRange: [0, 0, 1], extrapolate: "clamp" });
-  };
-
-  const closeBtnTransform = (): ViewStyle["transform"] | undefined => {
-    if (motionReduced() || !compactLayout()) return undefined;
-    return [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }];
-  };
-
-  const backdropOpacity = () =>
-    progress.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: "clamp" });
 
   return (
     <If when={present()}>
@@ -174,11 +132,9 @@ export function GlobalSearchPanel(props: {
         <GlobalSearchDialogContent
           {...props}
           open={isOpen}
-          backdropOpacity={backdropOpacity}
-          panelOpacity={panelOpacity}
+          opacity={progress}
           panelTransform={panelTransform}
-          bodyOpacity={bodyOpacity}
-          closeBtnTransform={closeBtnTransform}
+          dismissByPointer={dismissByPointer}
         />
       </UiTheme.Provider>
     </If>
@@ -193,11 +149,9 @@ function GlobalSearchDialogContent(props: {
   activate: (item: SearchItem) => void;
   icon: (item: SearchItem, fallback: IconName) => IconName;
   shortcut: string;
-  backdropOpacity: () => AnimatedNode | number;
-  panelOpacity: () => AnimatedNode | number;
+  opacity: AnimatedNode;
   panelTransform: () => ViewStyle["transform"] | undefined;
-  bodyOpacity: () => AnimatedNode | number;
-  closeBtnTransform: () => ViewStyle["transform"] | undefined;
+  dismissByPointer: () => void;
 }) {
   const selected = signal<string | null>(null);
   const selectedNode = signal<ViewRef | null>(null);
@@ -211,23 +165,37 @@ function GlobalSearchDialogContent(props: {
   let lastBack = -Infinity;
   let context = [deviceContext(), activeWorkspaceId()];
 
-  const views = computed(() => {
+  // Host results stream in independently. Neither those arrivals nor drilling into
+  // a group should search the command, settings and workspace catalogs again.
+  const localItems = computed(() => {
     const query = searchText();
     const scope = effectiveSearchScope();
     const overview = scope === "all" && !query;
     const commands = scope === "content" ? [] : props.commands(query);
-    const items = [
+    return [
       ...(overview ? frequentCommands.flatMap(id => commands.filter(item => item.id === id)) : commands),
       ...(scope === "content" ? [] : props.capabilities(query)),
       ...(scope === "all" && !searchActionPrefix() ? [...props.settings(query), ...searchWorkspaceItems(query)] : []),
-      ...(scope === "actions" ? [] : searchItems()),
     ];
+  });
+  const views = computed(() => {
+    const scope = effectiveSearchScope();
+    const overview = scope === "all" && !searchText();
+    const drilldown = detail();
+    const byKind = new Map<SearchItem["kind"], SearchItem[]>();
+    const add = (item: SearchItem) => {
+      const rows = byKind.get(item.kind);
+      if (rows) rows.push(item);
+      else byKind.set(item.kind, [item]);
+    };
+    localItems().forEach(add);
+    if (scope !== "actions") searchItems().forEach(add);
     return groups.flatMap(group => {
-      if (detail() && group.kind !== detail()) return [];
-      const rows = items.filter(item => item.kind === group.kind);
+      if (drilldown && group.kind !== drilldown) return [];
+      const rows = byKind.get(group.kind) ?? [];
       if (!rows.length) return [];
       const entity = group.kind === "workspace" || group.kind === "assistant";
-      const preview = entity && overview && !detail();
+      const preview = entity && overview && !drilldown;
       // Only the overview's frequent actions sit in a grid; every other group is a list.
       return [{ ...group, rows: preview ? rows.slice(0, PREVIEW_ROWS) : rows, total: rows.length,
         preview, grid: overview && group.kind === "command" }];
@@ -239,7 +207,12 @@ function GlobalSearchDialogContent(props: {
     const node = item ? itemRefs.get(item.id) ?? null : null;
     selected.set(item?.id ?? null);
     selectedNode.set(node);
-    if (reveal) node?.reveal({ vertical: "nearest", animated: false });
+    if (reveal && node) {
+      // Let the first header and last inset scroll into view, beyond the edge fade.
+      const rows = results();
+      const boundary = item === rows[0] || item === rows.at(-1);
+      node.reveal({ vertical: boundary ? "center" : "nearest", animated: false });
+    }
   };
 
   const reset = (group: EntityKind | null = null) => {
@@ -265,14 +238,30 @@ function GlobalSearchDialogContent(props: {
     }
   };
   cleanup(() => {
+    clearClosedSearch();
     inputFocused.set(false);
     composing.set(false);
   });
-  effect(() => (props.open() ? registerEscapeDismiss(dismiss) : undefined));
+  let wasOpen = untracked(props.open);
+  effect(() => {
+    const open = props.open();
+    if (open && !wasOpen) {
+      // A shortcut during the pointer exit reuses this input. Mount-time
+      // autoFocus will not run again, and the old group can still be selected.
+      lastBack = -Infinity;
+      untracked(() => {
+        reset();
+        input?.focus();
+      });
+    }
+    wasOpen = open;
+    if (open) return registerEscapeDismiss(dismiss);
+  });
 
   const move = (key: string) => {
     const rows = results();
-    const at = rows.findIndex(item => item.id === selected());
+    const current = selected();
+    const at = rows.findIndex(item => item.id === current);
     switch (key) {
       case "down": highlight(rows[Math.min(rows.length - 1, at + 1)], true); break;
       case "up": highlight(rows[Math.max(0, at - 1)], true); break;
@@ -286,13 +275,17 @@ function GlobalSearchDialogContent(props: {
   const submit = () => {
     if (composing()) return;
     const rows = results();
-    const item = rows.find(entry => entry.id === selected()) ?? rows[0];
+    // An earlier hit can disappear when a higher-priority workspace replies.
+    // Never turn Enter on a vanished selection into an unrelated first action.
+    const current = selected();
+    const item = current === null ? rows[0] : rows.find(entry => entry.id === current);
     if (item) props.activate(item);
   };
   const edit = (query: string) => { setSearchQuery(query); reset(); };
   const chooseScope = (next: SearchScope) => { setSearchScope(next); reset(); };
   const emptyLabel = () => effectiveSearchScope() === "content" && searchText().length < 2
     ? tr("search.typeForContent") : tr("search.noMatches");
+  const touchBox = () => compactLayout() ? { width: layout.touchTarget, height: layout.touchTarget } : undefined;
   const horizontalInset = () => compactLayout() ? space.md : metrics.padding;
   // Rows pad themselves, so the list's own inset is what lines their icons up with the field's.
   const listInset = () => Math.max(0, horizontalInset() - ROW_PAD);
@@ -313,7 +306,7 @@ function GlobalSearchDialogContent(props: {
         top: 0,
         right: 0,
         bottom: 0,
-        opacity: props.backdropOpacity(),
+        opacity: props.opacity,
         backgroundColor: palette().scrimBg,
         backdropFilter: "blur(16px)",
         pointerEvents: "none",
@@ -324,20 +317,20 @@ function GlobalSearchDialogContent(props: {
         pointerEvents: props.open() ? "box-none" : "none",
       }}
     >
-      <View focusable={false} onPress={props.open() ? closeGlobalSearch : undefined}
+      <View focusable={false} onPress={props.open() ? props.dismissByPointer : undefined}
         style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, pointerEvents: props.open() ? "auto" : "none" }} />
       <View role="dialog" accessibilityLabel="global-search-dialog" accessibilityElementsHidden={!props.open()} style={{
         width: "100%", maxWidth: metrics.width, height: metrics.height, maxHeight: "100%",
         ...cardFrameStyle({ radius: metrics.radius }), minHeight: 0, flexShrink: 1, overflow: "hidden",
         backgroundColor: palette().surfaceElevated, boxShadow: palette().shadowOverlay,
-        opacity: props.panelOpacity(),
+        opacity: props.opacity,
         transform: props.panelTransform(),
         pointerEvents: props.open() ? "auto" : "none",
       }}>
         <Toolbar size="md" style={{ paddingLeft: horizontalInset(), paddingRight: horizontalInset(), backgroundColor: "transparent" }}
           leading={<SearchField variant="embedded" autoFocus
             inputRef={node => { input = node; }}
-            value={searchQuery()} placeholder={tr("search.placeholder")}
+            value={searchQuery()} placeholder={tr(compactLayout() ? "nav.search" : "search.placeholder")}
             accessibilityLabel="global-search-input" accessibilityExpanded={true}
             accessibilityActiveDescendant={selectedNode()}
             onChange={edit} onSubmit={submit}
@@ -351,13 +344,11 @@ function GlobalSearchDialogContent(props: {
           trailing={
             <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
               <If when={!compactLayout() && searchQuery().length === 0}><KbdHint keys={props.shortcut} /></If>
-              <View style={{ transform: props.closeBtnTransform() }}>
-                <IconButton icon="close" size="sm" accessibilityLabel="global-search-close"
-                  tooltip={tr("common.closeEsc")} onPress={closeGlobalSearch} />
-              </View>
+              <IconButton icon="close" size="sm" style={touchBox()} accessibilityLabel="global-search-close"
+                tooltip={tr("common.closeEsc")} onPress={props.dismissByPointer} />
             </View>
           } />
-        <Scroll smoothWheel horizontal scrollbar={false} style={{ flexShrink: 0, opacity: props.bodyOpacity() }} contentStyle={{
+        <Scroll smoothWheel horizontal scrollbar={false} style={{ flexShrink: 0 }} contentStyle={{
           paddingHorizontal: horizontalInset(), paddingTop: space.sm, paddingBottom: space.sm,
         }}>
           <TabGroup size="sm" value={effectiveSearchScope()} onChange={chooseScope}
@@ -366,7 +357,7 @@ function GlobalSearchDialogContent(props: {
         </Scroll>
         <ScrollArea smoothWheel scrollRef={node => { scroll = node; }} role="listbox" scrollbarVisibility="auto"
           edgeFade edgeColor={palette().surfaceElevated}
-          style={{ flex: 1, minHeight: 0, opacity: props.bodyOpacity() }}
+          style={{ flex: 1, minHeight: 0 }}
           contentStyle={{ paddingHorizontal: listInset(), paddingTop: space.xs, paddingBottom: space.lg, gap: space.md }}>
           <If when={searchNotice()}>
             {notice => <FloatingNotice tone="warning" message={localizeHostError(notice())} />}
@@ -387,7 +378,7 @@ function GlobalSearchDialogContent(props: {
                   <View style={{ flexDirection: "row", minHeight: controlHeight.xs, alignItems: "center",
                     gap: space.xs, paddingLeft: detail() ? 0 : ROW_PAD }}>
                     <If when={detail()}>
-                      <IconButton icon="chevron-left" size="sm" tooltip={tr("search.groupBack")}
+                      <IconButton icon="chevron-left" size="sm" style={touchBox()} tooltip={tr("search.groupBack")}
                         accessibilityLabel="global-search-group-back" onPress={() => { reset(); input?.focus(); }} />
                     </If>
                     <Text style={{ ...textStyle("caption", { color: palette().textMuted }), fontWeight: "600", flex: 1 }}>
@@ -399,7 +390,8 @@ function GlobalSearchDialogContent(props: {
                       </Text>
                     </If>
                     <If when={group().preview && group().total > group().rows.length}>
-                      <Button variant="ghost" size="xs" style={{ flexShrink: 0 }} trailingIcon="chevron-right"
+                      <Button variant="ghost" size="xs" trailingIcon="chevron-right"
+                        style={{ flexShrink: 0, minHeight: compactLayout() ? layout.touchTarget : controlHeight.xs }}
                         label={tr("search.showAll", { count: group().total })}
                         accessibilityLabel={`global-search-show-all-${group().kind}`}
                         onPress={() => { reset(group().kind as EntityKind); input?.focus(); }} />
@@ -413,7 +405,9 @@ function GlobalSearchDialogContent(props: {
                           selectionColor={designControlColors()?.rowSelection ?? palette().panelHover}
                           stacked={group().kind === "message" || Boolean(item().controlDestination)}
                           selected={selected() === item().id}
-                          testID={`global-search-item-${item().id}`} onHover={() => highlight(item())} onPress={() => props.activate(item())}
+                          testID={`global-search-item-${item().id}`}
+                          onHover={() => { if (selected() !== item().id) highlight(item()); }}
+                          onPress={() => props.activate(item())}
                           viewRef={node => {
                             if (node) itemRefs.set(item().id, node);
                             else itemRefs.delete(item().id);

@@ -207,6 +207,10 @@ mod tests {
             Some(serde_json::json!("system"))
         );
         assert_eq!(local.default_value("appearance.content_width").await, None);
+        assert_eq!(
+            local.default_value("appearance.sidebar_pinned_items").await,
+            None
+        );
         // Keys that are absent until first set apply too.
         local
             .apply("appearance.content_width", &serde_json::json!(880))
@@ -215,6 +219,28 @@ mod tests {
         assert_eq!(
             local.read("appearance.content_width").await.unwrap(),
             Some(serde_json::json!(880))
+        );
+        local
+            .apply(
+                "appearance.sidebar_pinned_items",
+                &serde_json::json!(["builtin.task-board", "builtin.overview"]),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            local.read("appearance.sidebar_pinned_items").await.unwrap(),
+            Some(serde_json::json!([
+                "builtin.task-board",
+                "builtin.overview"
+            ]))
+        );
+        local
+            .apply("appearance.sidebar_pinned_items", &serde_json::json!([]))
+            .await
+            .unwrap();
+        assert_eq!(
+            local.read("appearance.sidebar_pinned_items").await.unwrap(),
+            Some(serde_json::json!([]))
         );
         local
             .apply(

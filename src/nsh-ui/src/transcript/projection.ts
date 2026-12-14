@@ -2,6 +2,7 @@
 // turn state into flat virtualized `<List>` rows with stable cell keys across
 // live streaming -> persisted settle handoff.
 
+import type { SteeringBubble } from "../steeringBubbles";
 import type { TranscriptTurnView } from "../api";
 import {
   getLiveRoundText,
@@ -95,6 +96,7 @@ export type LiveDisplayBlock =
 
 export interface ResolvedLiveUserPrompt {
   text: string;
+  agentType?: string;
   images: UserImage[];
   referenceDraft?: SessionReferenceDraft;
   createdAt?: number;
@@ -110,6 +112,7 @@ export interface ResolvedLiveUserPrompt {
 export type TranscriptBlockRow =
   | {
       kind: "user";
+      agentType?: string;
       key: string;
       turnKey: string;
       turnId: string;
@@ -246,6 +249,7 @@ export interface LiveTurnProjectionInput {
     awaitingResponse: boolean;
     waitingStartedAt: () => number | undefined;
   };
+  steeringBubbles?: readonly SteeringBubble[];
   steeredMessages?: readonly LiveSteeredMessage[];
   liveDisplayBlocks: ReadonlyArray<LiveDisplayBlock>;
   awaitingResponse: boolean;
@@ -409,6 +413,7 @@ export function turnSignature(turn: unknown): string {
   const parts: string[] = [
     String(view.turnId ?? ""),
     String(view.turnIndex ?? ""),
+    String(view.agentType ?? ""),
     String(view.status ?? ""),
     view.settled ? "1" : "0",
     String(view.assistantTimestampMs ?? ""),
@@ -507,6 +512,7 @@ export function resolveLiveUserPrompt(args: {
 
   const persistedText = persistedMatch ? userPartsOf(persistedMatch)[0]?.text ?? "" : "";
   const text = pending?.userText || live?.userText || persistedText || "";
+  const agentType = live?.agentType ?? (persistedMatch as TranscriptTurnView | undefined)?.agentType ?? pending?.agentType;
 
   const referenceDraft = pending?.referenceDraft ?? (persistedMatch ? turnReferenceDraft(persistedMatch) : undefined);
   const createdAt = pending?.createdAt ?? (persistedMatch ? turnTimestampOf(persistedMatch) : undefined);
@@ -514,6 +520,7 @@ export function resolveLiveUserPrompt(args: {
   return {
     text,
     images,
+    ...(agentType ? { agentType } : {}),
     ...(referenceDraft ? { referenceDraft } : {}),
     ...(createdAt !== undefined ? { createdAt } : {}),
   };
@@ -706,6 +713,7 @@ export function blocksForSingleTurn(
       turnId,
       partKey: `${prefix}${turnPartKey(turn, part)}`,
       text: part.text,
+      ...(index === 0 && view?.agentType ? { agentType: view.agentType } : {}),
       timestamp,
       images,
       ...(index === 0 && referenceDraft ? { referenceDraft } : {}),
@@ -878,6 +886,7 @@ export function blocksForLiveTurn(
       turnId,
       partKey: `${prefix}pending-${turnId || userText || userImages.length}`,
       text: userText,
+      ...(input.userPrompt.agentType ? { agentType: input.userPrompt.agentType } : {}),
       timestamp: createdAt,
       images: userImages,
       ...(referenceDraft ? { referenceDraft } : {}),
@@ -1072,7 +1081,8 @@ export function buildTranscriptBlockProjection(
   }
 
   if (liveTurnInput) {
-    const liveProjected = blocksForLiveTurn(liveTurnInput);
+    const starting = liveTurnInput.steeringBubbles?.find(bubble => bubble.turnId === liveTurnInput.liveTurnId);
+    const liveProjected = blocksForLiveTurn(starting ? { ...liveTurnInput, userPrompt: starting } : liveTurnInput);
     if (liveProjected) {
       if (!firstIndexByTurnKey.has(liveProjected.turnRow.key)) {
         railTurnRows.push(liveProjected.turnRow);
@@ -1099,6 +1109,22 @@ export function buildTranscriptBlockProjection(
           railTurnRows.push(pendingProjected.turnRow);
         }
         appendTurnBlocks(pendingProjected.turnRow.key, pendingProjected.blocks);
+      }
+    }
+    for (const bubble of liveTurnInput.steeringBubbles ?? []) {
+      if (firstIndexByTurnId.has(bubble.turnId)) continue;
+      const preview = blocksForLiveTurn({
+        ...liveTurnInput,
+        liveTurnId: bubble.turnId,
+        userPrompt: bubble,
+        liveDisplayBlocks: [],
+        steeredMessages: [],
+        awaitingResponse: false,
+        reserveFooterSpace: false,
+      });
+      if (preview) {
+        railTurnRows.push(preview.turnRow);
+        appendTurnBlocks(preview.turnRow.key, preview.blocks);
       }
     }
   }

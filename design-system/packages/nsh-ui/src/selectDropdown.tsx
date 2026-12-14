@@ -10,7 +10,7 @@ import { useFieldSurface } from "./formLayout";
 import { Icon, type LibraryIconName } from "./icon";
 import { ListboxEmpty, ListboxGroup, ListboxOption, MenuSeparator } from "./menu";
 import {
-  MOTION_DURATION, MOTION_EASE_DRAWER_BEZIER, MOTION_EASE_STANDARD, SlidingRowHighlight, createMenuItemStaggerOpacity,
+  MOTION_DURATION, MOTION_EASE_DRAWER_BEZIER, MOTION_EASE_STANDARD, SlidingRowHighlight,
   motionReduced, paintTransition, popoverOrigin, popupMenuTransform, pressTransition, tactileActiveStyle,
 } from "./motion";
 import { registerEscapeDismiss } from "./overlayStack";
@@ -55,6 +55,7 @@ export interface SelectDropdownProps<T extends string = string> {
   align?: Align;
   style?: StyleProp<ViewStyle>;
   compactItemHeight?: number;
+  surfaceHeight?: number;
   instantMotion?: boolean;
   disabledOpacity?: number;
   hitSlop?: ViewProps["hitSlop"];
@@ -257,14 +258,8 @@ function SelectPopoverSurface<T extends string>(props: Pick<SelectDropdownProps<
             radius={menuSize("itemRadius")}
           />
           <Each of={props.options} key={opt => opt.value}>
-            {(opt, index) => {
-              const rowOpacity = createMenuItemStaggerOpacity(
-                index,
-                open,
-                () => Boolean(props.instantMotion) || props.query.trim().length > 0,
-              );
-              return (
-            <ListboxGroup style={{ gap: menuSize("rowGap"), opacity: rowOpacity() }}
+            {opt => (
+              <ListboxGroup style={{ gap: menuSize("rowGap") }}
                 onLayout={event => updateRowMetric(opt().value, { wrapY: event.bounds.origin.y })}>
                 <If when={opt().separator}><MenuSeparator style={{ marginVertical: space(1), marginHorizontal: space(1) * 1.5 }} /></If>
                 <ListboxOption
@@ -327,8 +322,7 @@ function SelectPopoverSurface<T extends string>(props: Pick<SelectDropdownProps<
                   />
                 </ListboxOption>
               </ListboxGroup>
-              );
-            }}
+            )}
           </Each>
           <If when={props.options.length === 0}>
             <ListboxEmpty label={props.emptyLabel ?? props.labels.empty} />
@@ -430,6 +424,7 @@ export function SelectDropdown<T extends string = string>(props: SelectDropdownP
       ]}
     >
       <SelectTrigger
+        surfaceHeight={props.surfaceHeight}
         triggerRef={el => anchorRef.set(el)} open={open()} ghost={ghost()} height={sizeToken("control.height." + (props.size ?? "md"))}
         role="combobox"
         testID={props.testID}
@@ -459,7 +454,8 @@ export function SelectDropdown<T extends string = string>(props: SelectDropdownP
             : token(open() ? "color.field.borderHover" : "color.field.border"),
           backgroundColor: ambient() ? "transparent"
             : ghost() ? open() ? token("color.surface.subtle") : "transparent" : token("color.field.background"),
-          gap: ghost() ? space(1) : space(2),
+          gap: ghost() || props.surfaceHeight ? space(1) : space(2),
+          ...(props.surfaceHeight ? { paddingHorizontal: space(2) } : {}),
           ...pressTransition(MOTION_DURATION.fast),
         }}
         hoverStyle={props.disabled ? undefined : {
@@ -476,7 +472,8 @@ export function SelectDropdown<T extends string = string>(props: SelectDropdownP
             ...textRecipe("type.label.md"),
             color: props.disabled ? token("color.content.disabled")
               : selectedOption() ? token("color.content.primary") : placeholderColor(),
-            flex: ghost() ? undefined : 1,
+            flexGrow: ghost() ? 0 : 1,
+            flexBasis: ghost() || props.surfaceHeight ? "auto" : 0,
             flexShrink: 1,
             minWidth: 0,
             numberOfLines: 1,

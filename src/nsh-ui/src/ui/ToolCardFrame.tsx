@@ -1,4 +1,4 @@
-import { signal, View, type JSX } from "nsh";
+import { signal, View, type ContextMenuEvent, type JSX } from "nsh";
 import { UiTheme } from "../../../../design-system/packages/nsh-ui/src/appearance";
 import { FlowDisclosureRow, ToolCardDetails, ToolCardSurface } from "../../../../design-system/packages/nsh-ui/src/conversation";
 import { designTokens } from "../generated/designTokens";
@@ -34,6 +34,7 @@ export function ToolCardFrame(props: {
   leadingKey?: string;
   live?: boolean;
   onToggle: () => void;
+  onHeaderContextMenu?: (event: ContextMenuEvent) => void;
   leading: JSX.Element;
   summary: (engaged: () => boolean) => JSX.Element;
   actions?: JSX.Element;
@@ -57,7 +58,7 @@ export function ToolCardFrame(props: {
           <ToolCardDetails>{props.body()}</ToolCardDetails>
         )}
       >
-        <View style={{
+        <View onContextMenu={props.onHeaderContextMenu} style={{
           flexDirection: "row", minWidth: 0, alignItems: "center", gap: space.xs,
           paddingRight: space.sm,
         }}>
