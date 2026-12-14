@@ -10,7 +10,6 @@ import {
   resolveReleaseChannel,
   validateReleaseVersion,
 } from './release-channel.mjs';
-import { setBuildVersion } from './set-build-version.mjs';
 import { decodeMinisignPublicKey } from './write-minisign-public-key.mjs';
 
 const RAW_PUBLIC_KEY = `untrusted comment: minisign public key E3E0874CEC1C22C3
@@ -145,7 +144,12 @@ version = "1.0.0" # x-release-please-version
   });
   assert.equal(initialLock.status, 0, initialLock.stderr);
 
-  setBuildVersion(root, '1.1.0-beta.2');
+  const projector = '.workflow/tools/set-build-version.mjs';
+  writeFixture(root, projector, readFileSync(new URL('./set-build-version.mjs', import.meta.url), 'utf8'));
+  const projected = spawnSync(process.execPath, [
+    path.join(root, projector), '--root', root, '--version', '1.1.0-beta.2',
+  ], { cwd: root, encoding: 'utf8', windowsHide: true });
+  assert.equal(projected.status, 0, projected.stderr);
 
   for (const relative of jsonFiles) {
     const data = JSON.parse(readFileSync(path.join(root, relative), 'utf8'));
