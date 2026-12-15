@@ -2,6 +2,15 @@ name: Peer Update Test Packages
 
 on:
   workflow_dispatch:
+    inputs:
+      artifact_run_id:
+        description: Reuse the signed-release inputs from a previous peer test workflow run
+        type: string
+        default: ''
+      staged_macos:
+        description: Use the macOS Desktop and CLI archives staged on the two draft releases
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -12,10 +21,11 @@ concurrency:
 
 env:
   UPDATE_CHANNEL: channel-peer-device-update
+  PACKAGE_SOURCE: 0b87a35918b4a91ba4b3bacf5bb2eb958d35cf72
 
 jobs:
   package:
-    if: github.repository_id == '1154081790'
+    if: github.repository_id == '1154081790' && inputs.artifact_run_id == ''
     name: ${{ matrix.kind }} / ${{ matrix.version }} / ${{ matrix.platform.name }}
     runs-on: ${{ matrix.platform.runner }}
     timeout-minutes: 90
@@ -51,8 +61,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git fetch --no-tags origin "$GITHUB_SHA"
-          test "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD^)"
+          test "$(git rev-parse HEAD)" = "$PACKAGE_SOURCE"
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
         run: |
@@ -201,10 +210,11 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.repository_id == '1154081790'
+    if: always() && !cancelled() && github.repository_id == '1154081790' && (needs.package.result == 'success' || inputs.artifact_run_id != '')
     needs: package
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
@@ -220,9 +230,39 @@ jobs:
         with:
           node-version-file: package.json
           package-manager-cache: false
+      - name: Check the recovery source
+        if: inputs.artifact_run_id != ''
+        env:
+          ARTIFACT_RUN: ${{ inputs.artifact_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ARTIFACT_RUN" \
+            | jq -e '.head_branch == "test/peer-device-updates" and .status == "completed"'
       - uses: actions/download-artifact@v7
         with:
           path: builds
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.artifact_run_id || github.run_id }}
+      - name: Recover Apple Silicon assets from the drafts
+        if: inputs.staged_macos
+        shell: bash
+        run: |
+          set -euo pipefail
+          for version in "$FIRST_VERSION" "$SECOND_VERSION"; do
+            tag="v$version"
+            test "$(git ls-remote origin "refs/tags/$tag" | cut -f1)" = "$PACKAGE_SOURCE"
+            gh release view "$tag" --json isDraft --jq '.isDraft' | grep -Fx true
+            desktop="builds/desktop-$version-macos-arm64"
+            cli="builds/cli-$version-macos-arm64"
+            mkdir -p "$desktop" "$cli"
+            gh release download "$tag" --dir "$desktop" --clobber \
+              --pattern "OpenBitFun_${version}_aarch64.dmg" \
+              --pattern "OpenBitFun-nsh_${version}_aarch64.app.tar.gz"
+            gh release download "$tag" --dir "$cli" --clobber \
+              --pattern "OpenBitFun-CLI-${version}-macos-arm64.tar.gz" \
+              --pattern "OpenBitFun-CLI-${version}-macos-arm64.tar.gz.sha256"
+          done
       - name: Sign packages and verify manifests
         shell: bash
         env:
@@ -263,7 +303,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          source="$(git rev-parse HEAD^)"
+          source="$PACKAGE_SOURCE"
           for version in "$FIRST_VERSION" "$SECOND_VERSION"; do
             tag="v$version"
             test "$(git ls-remote origin "refs/tags/$tag" | cut -f1)" = "$source"
