@@ -30,7 +30,7 @@ concurrency:
 
 env:
   UPDATE_CHANNEL: channel-peer-device-update
-  PACKAGE_SOURCE: 0b87a35918b4a91ba4b3bacf5bb2eb958d35cf72
+  PACKAGE_SOURCE: 8462d365aebdcae668555488c01666be1a37d67f
 
 jobs:
   package:
@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: [2.0.0-updater-test.9, 2.0.0-updater-test.10]
+        version: [2.0.0-updater-test.11, 2.0.0-updater-test.12]
         kind: ${{ fromJSON(inputs.build_kind == 'cli' && '["cli"]' || inputs.build_kind == 'desktop' && '["desktop"]' || '["desktop","cli"]') }}
         platform: ${{ fromJSON(inputs.non_macos_only && '[{"name":"linux-x64","runner":"ubuntu-24.04","target":"x86_64-unknown-linux-gnu","command":"linux"},{"name":"windows-x64","runner":"windows-2022","target":"x86_64-pc-windows-msvc","command":"windows"}]' || '[{"name":"macos-arm64","runner":"macos-26","target":"aarch64-apple-darwin","command":"mac"},{"name":"linux-x64","runner":"ubuntu-24.04","target":"x86_64-unknown-linux-gnu","command":"linux"},{"name":"windows-x64","runner":"windows-2022","target":"x86_64-pc-windows-msvc","command":"windows"}]') }}
     env:
@@ -226,8 +226,8 @@ jobs:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-      FIRST_VERSION: 2.0.0-updater-test.9
-      SECOND_VERSION: 2.0.0-updater-test.10
+      FIRST_VERSION: 2.0.0-updater-test.11
+      SECOND_VERSION: 2.0.0-updater-test.12
       UPDATE_PLATFORMS: darwin-aarch64-nsh,linux-x86_64-nsh,windows-x86_64-nsh
       MANUAL_PLATFORMS: darwin-aarch64,linux-x86_64,windows-x86_64
     steps:
