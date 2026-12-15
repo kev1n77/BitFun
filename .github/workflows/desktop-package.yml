@@ -3,10 +3,19 @@ name: Peer Update Test Packages
 on:
   workflow_dispatch:
     inputs:
-      artifact_run_id:
-        description: Reuse the signed-release inputs from a previous peer test workflow run
+      artifact_run_ids:
+        description: Reuse the signed-release inputs from previous peer test workflow runs (comma-separated)
         type: string
         default: ''
+      build_kind:
+        description: Build one type of artifact for recovery
+        type: choice
+        options: [all, desktop, cli]
+        default: all
+      non_macos_only:
+        description: Build Windows and Linux only for recovery
+        type: boolean
+        default: false
       staged_macos:
         description: Use the macOS Desktop and CLI archives staged on the two draft releases
         type: boolean
@@ -16,7 +25,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: peer-update-test-packages
+  group: peer-update-test-packages-${{ inputs.build_kind }}-${{ inputs.non_macos_only }}
   cancel-in-progress: false
 
 env:
@@ -25,7 +34,7 @@ env:
 
 jobs:
   package:
-    if: github.repository_id == '1154081790' && inputs.artifact_run_id == ''
+    if: github.repository_id == '1154081790' && inputs.artifact_run_ids == ''
     name: ${{ matrix.kind }} / ${{ matrix.version }} / ${{ matrix.platform.name }}
     runs-on: ${{ matrix.platform.runner }}
     timeout-minutes: 90
@@ -33,11 +42,8 @@ jobs:
       fail-fast: false
       matrix:
         version: [2.0.0-updater-test.9, 2.0.0-updater-test.10]
-        kind: [desktop, cli]
-        platform:
-          - { name: macos-arm64, runner: macos-26, target: aarch64-apple-darwin, command: mac }
-          - { name: linux-x64, runner: ubuntu-24.04, target: x86_64-unknown-linux-gnu, command: linux }
-          - { name: windows-x64, runner: windows-2022, target: x86_64-pc-windows-msvc, command: windows }
+        kind: ${{ fromJSON(inputs.build_kind == 'cli' && '["cli"]' || inputs.build_kind == 'desktop' && '["desktop"]' || '["desktop","cli"]') }}
+        platform: ${{ fromJSON(inputs.non_macos_only && '[{"name":"linux-x64","runner":"ubuntu-24.04","target":"x86_64-unknown-linux-gnu","command":"linux"},{"name":"windows-x64","runner":"windows-2022","target":"x86_64-pc-windows-msvc","command":"windows"}]' || '[{"name":"macos-arm64","runner":"macos-26","target":"aarch64-apple-darwin","command":"mac"},{"name":"linux-x64","runner":"ubuntu-24.04","target":"x86_64-unknown-linux-gnu","command":"linux"},{"name":"windows-x64","runner":"windows-2022","target":"x86_64-pc-windows-msvc","command":"windows"}]') }}
     env:
       VERSION: ${{ matrix.version }}
       PACKAGE_TARGET: ${{ matrix.platform.target }}
@@ -177,6 +183,8 @@ jobs:
       - name: Prepare the CLI web UI and plugin resources
         if: matrix.kind == 'cli'
         shell: bash
+        env:
+          OPENBITFUN_DESKTOP_WEB_UI: 'on'
         run: |
           set -euo pipefail
           node scripts/prepare-plugin-host.mjs
@@ -210,7 +218,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: always() && !cancelled() && github.repository_id == '1154081790' && (needs.package.result == 'success' || inputs.artifact_run_id != '')
+    if: always() && !cancelled() && github.repository_id == '1154081790' && ((needs.package.result == 'success' && inputs.build_kind == 'all' && !inputs.non_macos_only) || inputs.artifact_run_ids != '')
     needs: package
     runs-on: ubuntu-latest
     permissions:
@@ -230,20 +238,23 @@ jobs:
         with:
           node-version-file: package.json
           package-manager-cache: false
-      - name: Check the recovery source
-        if: inputs.artifact_run_id != ''
+      - name: Download recovered artifacts
+        if: inputs.artifact_run_ids != ''
         env:
-          ARTIFACT_RUN: ${{ inputs.artifact_run_id }}
+          ARTIFACT_RUNS: ${{ inputs.artifact_run_ids }}
         run: |
           set -euo pipefail
-          [[ "$ARTIFACT_RUN" =~ ^[0-9]+$ ]]
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ARTIFACT_RUN" \
-            | jq -e '.head_branch == "test/peer-device-updates" and .status == "completed"'
+          [[ "$ARTIFACT_RUNS" =~ ^[0-9]+(,[0-9]+)*$ ]]
+          IFS=, read -ra runs <<< "$ARTIFACT_RUNS"
+          for run in "${runs[@]}"; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" \
+              | jq -e '.head_branch == "test/peer-device-updates" and .status == "completed"'
+            gh run download "$run" --dir builds
+          done
       - uses: actions/download-artifact@v7
+        if: inputs.artifact_run_ids == ''
         with:
           path: builds
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.artifact_run_id || github.run_id }}
       - name: Recover Apple Silicon assets from the drafts
         if: inputs.staged_macos
         shell: bash
