@@ -336,13 +336,13 @@ jobs:
                 --title "OpenBitFun Peer Update Test $version" \
                 --notes "Test build for sidebar peer updates. Includes macOS arm64, Linux x64, and Windows x64 Installer for Desktop, plus CLI packages for the same platforms. Desktop and CLI archives are Minisign-signed. macOS apps use ad hoc signing and the Windows test installer has no Authenticode signature."
             fi
+            gh release upload "$tag" --clobber "$assets/"*
             desktop_prefix="OpenBitFun-nsh_${version}_aarch64.app.tar.gz.part-"
             cli_prefix="OpenBitFun-CLI-$version-macos-arm64.tar.gz.part-"
             chunks="$(gh release view "$tag" --json assets | jq -r --arg desktop "$desktop_prefix" --arg cli "$cli_prefix" '.assets[].name | select(startswith($desktop) or startswith($cli))')"
             while IFS= read -r chunk; do
               if [[ -n "$chunk" ]]; then gh release delete-asset "$tag" "$chunk" --yes; fi
             done <<< "$chunks"
-            gh release upload "$tag" --clobber "$assets/"*
             gh release edit "$tag" --draft=false --prerelease --latest=false
           done
           if ! gh release view "$UPDATE_CHANNEL" >/dev/null 2>&1; then
