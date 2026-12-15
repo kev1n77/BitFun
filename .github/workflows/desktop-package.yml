@@ -17,7 +17,7 @@ on:
         type: boolean
         default: false
       staged_macos:
-        description: Use the macOS Desktop and CLI archives staged on the two draft releases
+        description: Use the macOS Desktop and CLI archives staged in the source commit's draft release
         type: boolean
         default: false
 
@@ -30,7 +30,7 @@ concurrency:
 
 env:
   UPDATE_CHANNEL: channel-peer-device-update
-  PACKAGE_SOURCE: 8462d365aebdcae668555488c01666be1a37d67f
+  PACKAGE_SOURCE: d5b103090de75ef3ea912f4acec397a7347a710c
 
 jobs:
   package:
@@ -62,8 +62,8 @@ jobs:
           git config --global core.autocrlf false
       - uses: actions/checkout@v5
         with:
-          ref: refs/tags/v${{ matrix.version }}
-      - name: Check the tagged source
+          ref: ${{ env.PACKAGE_SOURCE }}
+      - name: Check the pinned source
         shell: bash
         run: |
           set -euo pipefail
@@ -248,14 +248,15 @@ jobs:
           IFS=, read -ra runs <<< "$ARTIFACT_RUNS"
           for run in "${runs[@]}"; do
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" \
-              | jq -e '.head_branch == "test/peer-device-updates" and .status == "completed"'
+              | jq -e --arg sha "$GITHUB_SHA" \
+                '.head_branch == "test/peer-device-updates" and .head_sha == $sha and .status == "completed"'
             gh run download "$run" --dir builds
           done
       - uses: actions/download-artifact@v7
         if: inputs.artifact_run_ids == ''
         with:
           path: builds
-      - name: Recover Apple Silicon assets from the drafts
+      - name: Recover Apple Silicon assets from the staging draft
         if: inputs.staged_macos
         shell: bash
         run: |
@@ -269,10 +270,10 @@ jobs:
               (cd "$destination" && sha256sum --check "$archive.sha256")
             fi
           }
+          tag="peer-update-stage-${PACKAGE_SOURCE:0:12}"
+          test "$(git ls-remote origin "refs/tags/$tag" | cut -f1)" = "$PACKAGE_SOURCE"
+          gh release view "$tag" --json isDraft --jq '.isDraft' | grep -Fx true
           for version in "$FIRST_VERSION" "$SECOND_VERSION"; do
-            tag="v$version"
-            test "$(git ls-remote origin "refs/tags/$tag" | cut -f1)" = "$PACKAGE_SOURCE"
-            gh release view "$tag" --json isDraft --jq '.isDraft' | grep -Fx true
             desktop="builds/desktop-$version-macos-arm64"
             cli="builds/cli-$version-macos-arm64"
             mkdir -p "$desktop" "$cli"
@@ -328,6 +329,19 @@ jobs:
         run: |
           set -euo pipefail
           source="$PACKAGE_SOURCE"
+          wait_for_manifest() {
+            local tag="$1" file="$2"
+            local name="${file##*/}"
+            for attempt in {1..36}; do
+              if curl -fsSL --max-time 20 "https://github.com/${GITHUB_REPOSITORY}/releases/download/$tag/$name" \
+                -o published.json && cmp -s "$file" published.json; then
+                return 0
+              fi
+              sleep 5
+            done
+            return 1
+          }
+          manifests=(latest-v1.json cli-binaries-v1.json linux-binaries-v1.json)
           for version in "$FIRST_VERSION" "$SECOND_VERSION"; do
             tag="v$version"
             test "$(git ls-remote origin "refs/tags/$tag" | cut -f1)" = "$source"
@@ -337,17 +351,20 @@ jobs:
                 --title "OpenBitFun Peer Update Test $version" \
                 --notes "Test build for sidebar peer updates. Includes macOS arm64, Linux x64, and Windows x64 Installer for Desktop, plus CLI packages for the same platforms. Desktop and CLI archives are Minisign-signed. macOS apps use ad hoc signing and the Windows test installer has no Authenticode signature."
             fi
-            gh release upload "$tag" --clobber "$assets/"*
-            desktop_prefix="OpenBitFun-nsh_${version}_aarch64.app.tar.gz.part-"
-            cli_prefix="OpenBitFun-CLI-$version-macos-arm64.tar.gz.part-"
-            chunks="$(gh release view "$tag" --json assets | jq -r --arg desktop "$desktop_prefix" --arg cli "$cli_prefix" '.assets[].name | select(startswith($desktop) or startswith($cli))')"
-            while IFS= read -r chunk; do
-              if [[ -n "$chunk" ]]; then gh release delete-asset "$tag" "$chunk" --yes; fi
-            done <<< "$chunks"
-            gh release edit "$tag" --draft=false --prerelease --latest=false
-            curl -fsSL --retry 5 --retry-delay 3 \
-              "https://github.com/${GITHUB_REPOSITORY}/releases/download/$tag/latest-v1.json" -o latest.published.json
-            node scripts/verify-tauri-latest-json.mjs --manifest latest.published.json --version "$version" \
+            packages=()
+            for file in "$assets/"*; do
+              [[ "$file" == *.json ]] || packages+=("$file")
+            done
+            gh release upload "$tag" --clobber "${packages[@]}"
+            for manifest in "${manifests[@]}"; do
+              gh release upload "$tag" --clobber "$assets/$manifest"
+            done
+            gh release edit "$tag" --draft=false --prerelease --latest=false \
+              --notes "Rebuilt from $source with the local updater fix for stale update offers. Desktop and CLI packages for macOS arm64, Linux x64, and Windows x64 are Minisign-signed. Windows Desktop uses the Installer. macOS apps use ad hoc signing, and the Windows test installer has no Authenticode signature."
+            for manifest in "${manifests[@]}"; do
+              wait_for_manifest "$tag" "$assets/$manifest"
+            done
+            node scripts/verify-tauri-latest-json.mjs --manifest "$assets/latest-v1.json" --version "$version" \
               --required-platforms "$UPDATE_PLATFORMS" --required-manual-platforms "$MANUAL_PLATFORMS" \
               --bridge-platforms darwin-aarch64 --check-urls true
           done
@@ -356,16 +373,7 @@ jobs:
               --title 'Peer Device Update Test Channel' --notes 'Isolated desktop and CLI test manifests.'
           fi
           assets="release-upload/$SECOND_VERSION"
-          for manifest in latest-v1.json cli-binaries-v1.json linux-binaries-v1.json; do
+          for manifest in "${manifests[@]}"; do
             gh release upload "$UPDATE_CHANNEL" --clobber "$assets/$manifest"
-            verified=false
-            for attempt in {1..36}; do
-              if curl -fsSL --max-time 20 "https://github.com/${GITHUB_REPOSITORY}/releases/download/${UPDATE_CHANNEL}/$manifest" \
-                -o published.json && cmp -s "$assets/$manifest" published.json; then
-                verified=true
-                break
-              fi
-              sleep 5
-            done
-            test "$verified" = true
+            wait_for_manifest "$UPDATE_CHANNEL" "$assets/$manifest"
           done
