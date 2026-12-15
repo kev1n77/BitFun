@@ -30,7 +30,7 @@ concurrency:
 
 env:
   UPDATE_CHANNEL: channel-peer-device-update
-  PACKAGE_SOURCE: d5b103090de75ef3ea912f4acec397a7347a710c
+  PACKAGE_SOURCE: 6631fc36044eb62015aea53bbcb25e3048a40228
 
 jobs:
   package:
@@ -360,7 +360,7 @@ jobs:
               gh release upload "$tag" --clobber "$assets/$manifest"
             done
             gh release edit "$tag" --draft=false --prerelease --latest=false \
-              --notes "Rebuilt from $source with the local updater fix for stale update offers. Desktop and CLI packages for macOS arm64, Linux x64, and Windows x64 are Minisign-signed. Windows Desktop uses the Installer. macOS apps use ad hoc signing, and the Windows test installer has no Authenticode signature."
+              --notes "Rebuilt from $source with automatic peer update checks from the desktop controller and a Check for updates action in the device menu. Desktop and CLI packages for macOS arm64, Linux x64, and Windows x64 are Minisign-signed. Windows Desktop uses the Installer. macOS apps use ad hoc signing, and the Windows test installer has no Authenticode signature."
             for manifest in "${manifests[@]}"; do
               wait_for_manifest "$tag" "$assets/$manifest"
             done
