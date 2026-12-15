@@ -270,9 +270,13 @@ jobs:
             gh release download "$tag" --dir "$desktop" --clobber \
               --pattern "OpenBitFun_${version}_aarch64.dmg" \
               --pattern "OpenBitFun-nsh_${version}_aarch64.app.tar.gz"
-            gh release download "$tag" --dir "$cli" --clobber \
-              --pattern "OpenBitFun-CLI-${version}-macos-arm64.tar.gz" \
-              --pattern "OpenBitFun-CLI-${version}-macos-arm64.tar.gz.sha256"
+            archive="OpenBitFun-CLI-${version}-macos-arm64.tar.gz"
+            gh release download "$tag" --dir "$cli" --clobber --pattern "$archive.sha256"
+            if ! gh release download "$tag" --dir "$cli" --clobber --pattern "$archive"; then
+              gh release download "$tag" --dir "$cli" --clobber --pattern "$archive.part-*"
+              cat "$cli/$archive".part-* > "$cli/$archive"
+              (cd "$cli" && sha256sum --check "$archive.sha256")
+            fi
           done
       - name: Sign packages and verify manifests
         shell: bash
@@ -324,6 +328,10 @@ jobs:
                 --title "OpenBitFun Peer Update Test $version" \
                 --notes "Test build for sidebar peer updates. Includes macOS arm64, Linux x64, and Windows x64 Installer for Desktop, plus CLI packages for the same platforms. Desktop and CLI archives are Minisign-signed. macOS apps use ad hoc signing and the Windows test installer has no Authenticode signature."
             fi
+            chunks="builds/cli-$version-macos-arm64"
+            for chunk in "$chunks/"*.part-*; do
+              if [[ -f "$chunk" ]]; then gh release delete-asset "$tag" "$(basename "$chunk")" --yes; fi
+            done
             gh release upload "$tag" --clobber "$assets/"*
             gh release edit "$tag" --draft=false --prerelease --latest=false
           done
