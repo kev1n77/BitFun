@@ -15,12 +15,20 @@ on:
         description: Use Windows packages from a separate completed recovery run
         type: string
         default: ''
+      macos_test7_only:
+        description: Rebuild the first macOS arm64 package for artifact recovery
+        type: boolean
+        default: false
+      macos_run_id:
+        description: Use the first macOS package from a separate completed recovery run
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
 concurrency:
-  group: update-restart-dialog-three-platforms-${{ inputs.windows_only && 'windows' || 'all' }}
+  group: update-restart-dialog-three-platforms-${{ inputs.windows_only && 'windows' || inputs.macos_test7_only && 'macos' || 'all' }}
   cancel-in-progress: false
 
 env:
@@ -36,8 +44,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: [2.0.0-updater-test.7, 2.0.0-updater-test.8]
-        platform: ${{ fromJSON(inputs.windows_only && '[{"name":"windows-x64","runner":"windows-2022","target":"x86_64-pc-windows-msvc","command":"windows"}]' || '[{"name":"macos-arm64","runner":"macos-15","target":"aarch64-apple-darwin","command":"mac"},{"name":"linux-x64","runner":"ubuntu-24.04","target":"x86_64-unknown-linux-gnu","command":"linux"},{"name":"windows-x64","runner":"windows-2022","target":"x86_64-pc-windows-msvc","command":"windows"}]') }}
+        version: ${{ fromJSON(inputs.macos_test7_only && '["2.0.0-updater-test.7"]' || '["2.0.0-updater-test.7","2.0.0-updater-test.8"]') }}
+        platform: ${{ fromJSON(inputs.macos_test7_only && '[{"name":"macos-arm64","runner":"macos-26","target":"aarch64-apple-darwin","command":"mac"}]' || inputs.windows_only && '[{"name":"windows-x64","runner":"windows-2022","target":"x86_64-pc-windows-msvc","command":"windows"}]' || '[{"name":"macos-arm64","runner":"macos-15","target":"aarch64-apple-darwin","command":"mac"},{"name":"linux-x64","runner":"ubuntu-24.04","target":"x86_64-unknown-linux-gnu","command":"linux"},{"name":"windows-x64","runner":"windows-2022","target":"x86_64-pc-windows-msvc","command":"windows"}]') }}
     env:
       VERSION: ${{ matrix.version }}
       PACKAGE_TARGET: ${{ matrix.platform.target }}
@@ -174,7 +182,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: always() && !cancelled() && github.repository_id == '1154081790' && !inputs.windows_only && (needs.package.result == 'success' || inputs.artifact_run_id != '')
+    if: always() && !cancelled() && github.repository_id == '1154081790' && !inputs.windows_only && !inputs.macos_test7_only && (needs.package.result == 'success' || inputs.artifact_run_id != '')
     needs: package
     runs-on: ubuntu-latest
     permissions:
@@ -199,10 +207,11 @@ jobs:
         env:
           ARTIFACT_RUN: ${{ inputs.artifact_run_id }}
           WINDOWS_RUN: ${{ inputs.windows_run_id }}
+          MACOS_RUN: ${{ inputs.macos_run_id }}
         run: |
           set -euo pipefail
           [[ "$ARTIFACT_RUN" =~ ^[0-9]+$ ]]
-          for run in "$ARTIFACT_RUN" ${WINDOWS_RUN:+"$WINDOWS_RUN"}; do
+          for run in "$ARTIFACT_RUN" ${WINDOWS_RUN:+"$WINDOWS_RUN"} ${MACOS_RUN:+"$MACOS_RUN"}; do
             [[ "$run" =~ ^[0-9]+$ ]]
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" \
               | jq -e '.head_branch == "test/update-restart-dialog-three-platforms" and .status == "completed"'
@@ -219,6 +228,13 @@ jobs:
           pattern: desktop-*-windows-x64
           github-token: ${{ github.token }}
           run-id: ${{ inputs.windows_run_id }}
+      - uses: actions/download-artifact@v7
+        if: inputs.macos_run_id != ''
+        with:
+          path: desktop-builds
+          pattern: desktop-*-macos-arm64
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.macos_run_id }}
       - name: Sign all release packages and verify the generated manifests
         env:
           OPENBITFUN_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
