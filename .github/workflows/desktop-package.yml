@@ -260,6 +260,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          recover_archive() {
+            local tag="$1" destination="$2" archive="$3"
+            if ! gh release download "$tag" --dir "$destination" --clobber --pattern "$archive"; then
+              gh release download "$tag" --dir "$destination" --clobber \
+                --pattern "$archive.sha256" --pattern "$archive.part-*"
+              cat "$destination/$archive".part-* > "$destination/$archive"
+              (cd "$destination" && sha256sum --check "$archive.sha256")
+            fi
+          }
           for version in "$FIRST_VERSION" "$SECOND_VERSION"; do
             tag="v$version"
             test "$(git ls-remote origin "refs/tags/$tag" | cut -f1)" = "$PACKAGE_SOURCE"
@@ -267,16 +276,11 @@ jobs:
             desktop="builds/desktop-$version-macos-arm64"
             cli="builds/cli-$version-macos-arm64"
             mkdir -p "$desktop" "$cli"
-            gh release download "$tag" --dir "$desktop" --clobber \
-              --pattern "OpenBitFun_${version}_aarch64.dmg" \
-              --pattern "OpenBitFun-nsh_${version}_aarch64.app.tar.gz"
+            gh release download "$tag" --dir "$desktop" --clobber --pattern "OpenBitFun_${version}_aarch64.dmg"
+            recover_archive "$tag" "$desktop" "OpenBitFun-nsh_${version}_aarch64.app.tar.gz"
             archive="OpenBitFun-CLI-${version}-macos-arm64.tar.gz"
             gh release download "$tag" --dir "$cli" --clobber --pattern "$archive.sha256"
-            if ! gh release download "$tag" --dir "$cli" --clobber --pattern "$archive"; then
-              gh release download "$tag" --dir "$cli" --clobber --pattern "$archive.part-*"
-              cat "$cli/$archive".part-* > "$cli/$archive"
-              (cd "$cli" && sha256sum --check "$archive.sha256")
-            fi
+            recover_archive "$tag" "$cli" "$archive"
           done
       - name: Sign packages and verify manifests
         shell: bash
@@ -290,7 +294,9 @@ jobs:
             assets="signed/$version"
             mkdir -p "$assets"
             for platform in macos-arm64 linux-x64 windows-x64; do
-              cp "builds/desktop-$version-$platform/"* "$assets/"
+              for file in "builds/desktop-$version-$platform/"*; do
+                [[ "$file" == *.part-* ]] || cp "$file" "$assets/"
+              done
               for file in "builds/cli-$version-$platform/"*; do
                 [[ "$file" == *.part-* ]] || cp "$file" "$assets/"
               done
@@ -330,8 +336,9 @@ jobs:
                 --title "OpenBitFun Peer Update Test $version" \
                 --notes "Test build for sidebar peer updates. Includes macOS arm64, Linux x64, and Windows x64 Installer for Desktop, plus CLI packages for the same platforms. Desktop and CLI archives are Minisign-signed. macOS apps use ad hoc signing and the Windows test installer has no Authenticode signature."
             fi
-            prefix="OpenBitFun-CLI-$version-macos-arm64.tar.gz.part-"
-            chunks="$(gh release view "$tag" --json assets | jq -r --arg prefix "$prefix" '.assets[].name | select(startswith($prefix))')"
+            desktop_prefix="OpenBitFun-nsh_${version}_aarch64.app.tar.gz.part-"
+            cli_prefix="OpenBitFun-CLI-$version-macos-arm64.tar.gz.part-"
+            chunks="$(gh release view "$tag" --json assets | jq -r --arg desktop "$desktop_prefix" --arg cli "$cli_prefix" '.assets[].name | select(startswith($desktop) or startswith($cli))')"
             while IFS= read -r chunk; do
               if [[ -n "$chunk" ]]; then gh release delete-asset "$tag" "$chunk" --yes; fi
             done <<< "$chunks"
