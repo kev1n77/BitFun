@@ -27,6 +27,10 @@ on:
         description: Use the Apple Silicon assets staged on the test.7 draft release
         type: boolean
         default: false
+      draft_macos_test8:
+        description: Use the Apple Silicon assets staged on the test.8 draft release
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -239,18 +243,25 @@ jobs:
           pattern: desktop-*-macos-arm64
           github-token: ${{ github.token }}
           run-id: ${{ inputs.macos_run_id }}
-      - name: Recover the staged test.7 Apple Silicon package
-        if: inputs.draft_macos_test7
+      - name: Recover staged Apple Silicon packages
+        if: inputs.draft_macos_test7 || inputs.draft_macos_test8
+        env:
+          RECOVER_TEST7: ${{ inputs.draft_macos_test7 }}
+          RECOVER_TEST8: ${{ inputs.draft_macos_test8 }}
         run: |
           set -euo pipefail
-          tag="v$FIRST_VERSION"
-          test "$(git ls-remote origin "refs/tags/$tag" | cut -f1)" = "$PACKAGE_SOURCE"
-          gh release view "$tag" --json isDraft --jq '.isDraft' | grep -Fx true
-          assets="desktop-builds/desktop-$FIRST_VERSION-macos-arm64"
-          mkdir -p "$assets"
-          gh release download "$tag" --dir "$assets" \
-            --pattern "OpenBitFun_${FIRST_VERSION}_aarch64.dmg" \
-            --pattern "OpenBitFun-nsh_${FIRST_VERSION}_aarch64.app.tar.gz"
+          for version in "$FIRST_VERSION" "$SECOND_VERSION"; do
+            if [[ "$version" == "$FIRST_VERSION" && "$RECOVER_TEST7" != true ]]; then continue; fi
+            if [[ "$version" == "$SECOND_VERSION" && "$RECOVER_TEST8" != true ]]; then continue; fi
+            tag="v$version"
+            test "$(git ls-remote origin "refs/tags/$tag" | cut -f1)" = "$PACKAGE_SOURCE"
+            gh release view "$tag" --json isDraft --jq '.isDraft' | grep -Fx true
+            assets="desktop-builds/desktop-$version-macos-arm64"
+            mkdir -p "$assets"
+            gh release download "$tag" --dir "$assets" \
+              --pattern "OpenBitFun_${version}_aarch64.dmg" \
+              --pattern "OpenBitFun-nsh_${version}_aarch64.app.tar.gz"
+          done
       - name: Sign all release packages and verify the generated manifests
         env:
           OPENBITFUN_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
