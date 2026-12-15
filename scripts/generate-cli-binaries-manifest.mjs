@@ -58,7 +58,15 @@ export function writeCliManifest({ linux }) {
   }
 
   // Linux clients have always requested a separate manifest.
-  const platforms = releasePlatforms.filter(({ os }) => (os === 'linux') === linux);
+  const selected = process.argv.includes('--platforms')
+    ? new Set(option('--platforms').split(','))
+    : null;
+  const platforms = releasePlatforms.filter(({ name, os }) =>
+    (os === 'linux') === linux && (!selected || selected.has(name))
+  );
+  if (!platforms.length || (selected && platforms.length !== selected.size)) {
+    throw new Error('The selected CLI platforms do not match this manifest');
+  }
   const manifest = {
     schemaVersion: 1,
     version,
