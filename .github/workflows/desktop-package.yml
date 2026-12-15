@@ -40,7 +40,7 @@ jobs:
       OPENBITFUN_DESKTOP_WEB_UI: 'off'
       OPENBITFUN_SKIP_DSH_PROFILE: '1'
       CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'
-      RUSTFLAGS: ${{ runner.os == 'Linux' && '-C link-arg=-fuse-ld=lld' || '' }}
+      RUSTFLAGS: ${{ matrix.platform.command == 'linux' && '-C link-arg=-fuse-ld=lld' || '' }}
     steps:
       - name: Prepare Windows build paths
         if: runner.os == 'Windows'
