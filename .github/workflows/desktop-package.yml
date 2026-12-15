@@ -295,7 +295,7 @@ jobs:
             mkdir -p "$assets"
             for platform in macos-arm64 linux-x64 windows-x64; do
               for file in "builds/desktop-$version-$platform/"*; do
-                [[ "$file" == *.part-* ]] || cp "$file" "$assets/"
+                [[ "$file" == *.part-* || "$file" == *.sha256 ]] || cp "$file" "$assets/"
               done
               for file in "builds/cli-$version-$platform/"*; do
                 [[ "$file" == *.part-* ]] || cp "$file" "$assets/"
@@ -321,6 +321,7 @@ jobs:
             node scripts/generate-linux-binaries-manifest.mjs --assets-dir "$assets" --version "$version" \
               --tag "v$version" --repo "$GITHUB_REPOSITORY" --require-signatures \
               --platforms linux-x64 --out "$assets/linux-binaries-v1.json"
+            node scripts/stage-github-release-assets.mjs --out-dir "release-upload/$version" "$assets/"*
           done
       - name: Publish both builds and verify the isolated channel
         shell: bash
@@ -330,7 +331,7 @@ jobs:
           for version in "$FIRST_VERSION" "$SECOND_VERSION"; do
             tag="v$version"
             test "$(git ls-remote origin "refs/tags/$tag" | cut -f1)" = "$source"
-            assets="signed/$version"
+            assets="release-upload/$version"
             if ! gh release view "$tag" >/dev/null 2>&1; then
               gh release create "$tag" --verify-tag --draft --prerelease --latest=false \
                 --title "OpenBitFun Peer Update Test $version" \
@@ -344,12 +345,17 @@ jobs:
               if [[ -n "$chunk" ]]; then gh release delete-asset "$tag" "$chunk" --yes; fi
             done <<< "$chunks"
             gh release edit "$tag" --draft=false --prerelease --latest=false
+            curl -fsSL --retry 5 --retry-delay 3 \
+              "https://github.com/${GITHUB_REPOSITORY}/releases/download/$tag/latest-v1.json" -o latest.published.json
+            node scripts/verify-tauri-latest-json.mjs --manifest latest.published.json --version "$version" \
+              --required-platforms "$UPDATE_PLATFORMS" --required-manual-platforms "$MANUAL_PLATFORMS" \
+              --bridge-platforms darwin-aarch64 --check-urls true
           done
           if ! gh release view "$UPDATE_CHANNEL" >/dev/null 2>&1; then
             gh release create "$UPDATE_CHANNEL" --prerelease --latest=false --target "$source" \
               --title 'Peer Device Update Test Channel' --notes 'Isolated desktop and CLI test manifests.'
           fi
-          assets="signed/$SECOND_VERSION"
+          assets="release-upload/$SECOND_VERSION"
           for manifest in latest-v1.json cli-binaries-v1.json linux-binaries-v1.json; do
             gh release upload "$UPDATE_CHANNEL" --clobber "$assets/$manifest"
             verified=false
