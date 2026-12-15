@@ -291,7 +291,9 @@ jobs:
             mkdir -p "$assets"
             for platform in macos-arm64 linux-x64 windows-x64; do
               cp "builds/desktop-$version-$platform/"* "$assets/"
-              cp "builds/cli-$version-$platform/"* "$assets/"
+              for file in "builds/cli-$version-$platform/"*; do
+                [[ "$file" == *.part-* ]] || cp "$file" "$assets/"
+              done
             done
             (
               cd "$assets"
@@ -328,10 +330,11 @@ jobs:
                 --title "OpenBitFun Peer Update Test $version" \
                 --notes "Test build for sidebar peer updates. Includes macOS arm64, Linux x64, and Windows x64 Installer for Desktop, plus CLI packages for the same platforms. Desktop and CLI archives are Minisign-signed. macOS apps use ad hoc signing and the Windows test installer has no Authenticode signature."
             fi
-            chunks="builds/cli-$version-macos-arm64"
-            for chunk in "$chunks/"*.part-*; do
-              if [[ -f "$chunk" ]]; then gh release delete-asset "$tag" "$(basename "$chunk")" --yes; fi
-            done
+            prefix="OpenBitFun-CLI-$version-macos-arm64.tar.gz.part-"
+            chunks="$(gh release view "$tag" --json assets | jq -r --arg prefix "$prefix" '.assets[].name | select(startswith($prefix))')"
+            while IFS= read -r chunk; do
+              if [[ -n "$chunk" ]]; then gh release delete-asset "$tag" "$chunk" --yes; fi
+            done <<< "$chunks"
             gh release upload "$tag" --clobber "$assets/"*
             gh release edit "$tag" --draft=false --prerelease --latest=false
           done
