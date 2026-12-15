@@ -3685,7 +3685,7 @@ function AppUpdateProgressNotice() {
 function AppUpdateRestartPrompt() {
   return (
     <ModalDialog open={updatePromptOpen()} size="sm" accessibilityLabel="app-update-restart-prompt"
-      title={tr("shell.updates.readyVersion", { version: updateVersion() })}
+      title={tr("shell.updates.restartTitle")} titleSize="sm"
       onClose={() => updatePromptOpen.set(false)}
       footer={<View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
         <Button size="sm" variant="secondary" label={tr("shell.updates.later")}
