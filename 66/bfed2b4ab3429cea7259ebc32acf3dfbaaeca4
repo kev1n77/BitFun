@@ -1,0 +1,33 @@
+src/nsh-ui/src/modelStore.ts
+  s_0eeaec722a63f0::t_1e7e273b553655 616-618,626-628,642-645,715,1090
+  s_0eeaec722a63f0::t_a805b7e75eb6c5 232-233,596,614-615,619-625,629-639,656-663,666,714,755,1091,1094,1288
+src/nsh-ui/src/btwStore.ts
+  s_0eeaec722a63f0::t_26a77c6ee46192 66-73,278
+  s_0eeaec722a63f0::t_1e7e273b553655 335,337,341
+src/nsh-ui/test/sessions-ux.test.tsx
+  s_0eeaec722a63f0::t_22515d722620ef 2526,2567,2569-2572,2630
+  s_0eeaec722a63f0::t_604f1a41fc3067 2657-2678
+src/nsh-ui/test/btw-session.test.tsx
+  s_0eeaec722a63f0::t_604f1a41fc3067 365-370
+src/nsh-ui/src/scenes/SessionsScene.tsx
+  s_0eeaec722a63f0::t_26a77c6ee46192 7877,9989,9996,10029,10031,10033,10035,10071,10092,13143
+  s_0eeaec722a63f0::t_1e7e273b553655 275,622,6555,6563-6565,9991-9992,9998-9999
+src/nsh-ui/test/fleet-models.test.tsx
+  s_0eeaec722a63f0::t_fb10cb2d56dfbe 50,179-182,184-186,189-193,208-210
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "66bfed2b4ab3429cea7259ebc32acf3dfbaaeca4",
+  "prompts": {},
+  "sessions": {
+    "s_0eeaec722a63f0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27cd0-2c22-7622-8f6a-e51d8011d503",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
