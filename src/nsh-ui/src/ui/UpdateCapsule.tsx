@@ -17,6 +17,8 @@ export function SidebarCapsule(props: {
 }) {
   const downloading = () => props.fraction !== undefined;
   const caption = () => textStyle("micro", { color: palette().chromeBg, tabular: downloading() });
+  // CJK and Latin glyphs can measure to different heights on a native host.
+  const height = () => (caption().lineHeight ?? 0) + 2 * space.hair;
   return (
     <View
       role={props.onPress ? "button" : downloading() ? "progressbar" : undefined}
@@ -25,7 +27,7 @@ export function SidebarCapsule(props: {
       accessibilityValue={downloading() ? { text: props.accessibilityLabel } : undefined}
       accessibilityLiveRegion={props.announce ? "polite" : undefined}
       tooltip={resolveTooltip(props.tooltip, props.label)}
-      hitSlop={props.onPress ? touchSlop((caption().lineHeight ?? 0) + 2 * space.hair, 3) : undefined}
+      hitSlop={props.onPress ? touchSlop(height(), 3) : undefined}
       hoverStyle={props.onPress ? { opacity: 0.88 } : undefined}
       activeStyle={props.onPress ? { opacity: 0.76 } : undefined}
       focusVisibleStyle={props.onPress ? focusRingStyle("chrome") : undefined}
@@ -35,8 +37,8 @@ export function SidebarCapsule(props: {
       } : undefined}
       style={{
         flexShrink: 0,
+        height: height(),
         paddingHorizontal: space.chip,
-        paddingVertical: space.hair,
         alignItems: "center",
         justifyContent: "center",
         borderRadius: radii.pill,
