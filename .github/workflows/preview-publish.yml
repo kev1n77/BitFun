@@ -33,7 +33,7 @@ jobs:
           echo "source=$source" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "VERSION=$version" >> "$GITHUB_ENV"
-          mkdir assets
+          mkdir rehearsal-files
           for platform in linux-x64 macos-arm64 windows-x64; do
             producer=$run
             sha=$source
@@ -46,10 +46,10 @@ jobs:
                .path==".github/workflows/preview-upgrade.yml" and .status=="completed"'
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$producer/jobs" | jq -e --arg job "$version / $platform" \
               'any(.jobs[]; .name==$job and .conclusion=="success")'
-            gh run download "$producer" -n "desktop-$version-$platform" -D assets
+            gh run download "$producer" -n "desktop-$version-$platform" -D rehearsal-files
           done
           if [[ "$version" == 2.0.0-beta.5 ]]; then
-            cd assets
+            cd rehearsal-files
             mv "OpenBitFun-nsh_${version}_aarch64.app.tar.gz" "OpenBitFun-Desktop-$version-macos-arm64.app.tar.gz"
             mv "OpenBitFun_${version}_aarch64.dmg" "OpenBitFun-Desktop-$version-macos-arm64.dmg"
             mv "OpenBitFun-nsh_${version}_x86_64-linux.tar.gz" "OpenBitFun-Desktop-$version-linux-x64.tar.gz"
@@ -65,15 +65,15 @@ jobs:
         if: steps.select.outputs.version == '2.0.0-preview'
         run: |
           sudo apt-get install -y nsis
-          cp scripts/ci/preview-test/legacy.nsi assets/
-          makensis assets/legacy.nsi
-          rm assets/legacy.nsi
+          cp scripts/ci/preview-test/legacy.nsi rehearsal-files/
+          makensis rehearsal-files/legacy.nsi
+          rm rehearsal-files/legacy.nsi
       - name: Inspect archive layouts, versions and compiled endpoints
         run: python3 scripts/ci/preview-test/verify.py
       - uses: actions/upload-artifact@v6
         with:
           name: prepared-desktops
-          path: assets/
+          path: rehearsal-files/
           compression-level: 0
           if-no-files-found: error
           retention-days: 2
@@ -87,7 +87,7 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           name: prepared-desktops
-          path: assets
+          path: rehearsal-files
       - name: Install and verify the Windows launch path and feed
         shell: pwsh
         env:
@@ -107,16 +107,16 @@ jobs:
           $v = $env:VERSION
           $old = 'OpenBitFun-Desktop-1.0.13-windows-x64.exe'
           if ($v -eq '2.0.0-preview') {
-            gh release download v1.0.13 --repo kev1n77/BitFun --pattern $old --dir assets
+            gh release download v1.0.13 --repo kev1n77/BitFun --pattern $old --dir rehearsal-files
             if ($LASTEXITCODE) { exit 1 }
           }
           if ($v -in '1.0.13','2.0.0-preview') {
-            Install-DesktopTestPackage "assets/$old" "/S /D=$dir"
+            Install-DesktopTestPackage "rehearsal-files/$old" "/S /D=$dir"
             Test-DesktopFeed "$dir/openbitfun-desktop.exe" 'channel-test-v1'
             if ($v -eq '1.0.13') { exit 0 }
-            Install-DesktopTestPackage "assets/OpenBitFun-Desktop-$v-windows-x64-from-v1.exe" "/S /UPDATE /D=$dir"
+            Install-DesktopTestPackage "rehearsal-files/OpenBitFun-Desktop-$v-windows-x64-from-v1.exe" "/S /UPDATE /D=$dir"
           } else {
-            Install-DesktopTestPackage "assets/OpenBitFun-Desktop-$v-windows-x64.exe" ('/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="' + $dir + '"')
+            Install-DesktopTestPackage "rehearsal-files/OpenBitFun-Desktop-$v-windows-x64.exe" ('/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="' + $dir + '"')
           }
           if ((Get-Content "$dir/openbitfun-package.json" -Raw | ConvertFrom-Json).version -ne $v) { throw 'Wrong installed version' }
           if (!(Get-ChildItem "$dir/unins*.dat")) { throw 'Setup registration missing' }
@@ -140,7 +140,7 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           name: prepared-desktops
-          path: assets
+          path: rehearsal-files
       - name: Sign, verify and index all delivery formats
         env:
           OPENBITFUN_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -148,8 +148,8 @@ jobs:
           OPENBITFUN_SIGNING_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
         run: |
           set -euo pipefail
-          bash scripts/sign-release-assets.sh assets/*
-          node scripts/write-minisign-public-key.mjs --out assets/minisign.pub
+          bash scripts/sign-release-assets.sh rehearsal-files/*
+          node scripts/write-minisign-public-key.mjs --out rehearsal-files/minisign.pub
           node scripts/ci/preview-test/manifest.mjs
       - name: Publish a prerelease and verify the channel pointers
         env:

@@ -4,13 +4,13 @@ set -euo pipefail
 old=OpenBitFun-Desktop-1.0.13-linux-x64.deb
 deps="libgtk-4-1, libadwaita-1-0, libwebkitgtk-6.0-4, libxdo3, libtesseract5, libasound2t64, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0"
 if [[ "$VERSION" == 1.0.13 ]]; then
-  dpkg-deb -R "assets/$old" base
+  dpkg-deb -R "rehearsal-files/$old" base
   test -x base/usr/bin/openbitfun-desktop
   # The updater runs dpkg -i without dependency resolution. Install NSH's
   # GTK4 runtime with the starting fixture using apt on Ubuntu 24.04.
   sed -i "/^Depends:/s/$/, $deps/" base/DEBIAN/control
   grep -F 'libwebkitgtk-6.0-4' base/DEBIAN/control
-  dpkg-deb --root-owner-group -Zxz -z2 -b base "assets/$old"
+  dpkg-deb --root-owner-group -Zxz -z2 -b base "rehearsal-files/$old"
   exit
 fi
 test "$VERSION" = 2.0.0-preview
@@ -20,7 +20,7 @@ package=$(dpkg-deb -f "starting/$old" Package)
 test "$(dpkg-deb -f "starting/$old" Architecture)" = amd64
 out=OpenBitFun-Desktop-$VERSION-linux-x64.deb
 mkdir -p package/{DEBIAN,opt,usr/bin,usr/share/applications,usr/share/pixmaps}
-tar -xzf "assets/OpenBitFun-Desktop-$VERSION-linux-x64.tar.gz" -C package/opt
+tar -xzf "rehearsal-files/OpenBitFun-Desktop-$VERSION-linux-x64.tar.gz" -C package/opt
 app=package/opt/OpenBitFun
 test -x "$app/openbitfun-nsh"
 ln -s /opt/OpenBitFun/openbitfun-nsh package/usr/bin/openbitfun-desktop
@@ -35,11 +35,11 @@ Maintainer: OpenBitFun Test <noreply@github.com>
 Depends: $deps
 Description: OpenBitFun desktop preview upgrade rehearsal
 EOF
-dpkg-deb --root-owner-group -Zxz -z2 -b package "assets/$out"
+dpkg-deb --root-owner-group -Zxz -z2 -b package "rehearsal-files/$out"
 sudo apt-get update
 sudo apt-get install -y --no-install-recommends "./starting/$old"
 test -x /usr/bin/openbitfun-desktop
-sudo dpkg -i "assets/$out"
+sudo dpkg -i "rehearsal-files/$out"
 test "$(readlink -f /usr/bin/openbitfun-desktop)" = /opt/OpenBitFun/openbitfun-nsh
 test "$(dpkg-query -W -f='${Version}' "$package")" = '2.0.0~preview'
 jq -e '.version=="2.0.0-preview"' /opt/OpenBitFun/openbitfun-package.json

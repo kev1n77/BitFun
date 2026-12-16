@@ -1,5 +1,5 @@
 import sys, pathlib, tarfile, zipfile, plistlib, json, os
-root=pathlib.Path('assets')
+root=pathlib.Path('rehearsal-files')
 version=os.environ['VERSION']
 stem='OpenBitFun-Desktop-'+version+'-'
 legacy=version=='1.0.13'

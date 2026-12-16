@@ -41,6 +41,6 @@ export function manifest(version, dir, now = new Date()) {
 }
 
 if (import.meta.filename === process.argv[1]) {
-  const result = manifest(process.env.VERSION,'assets');
-  writeFileSync('assets/latest-v1.json',JSON.stringify(result,null,2)+'\n');
+  const result = manifest(process.env.VERSION,'rehearsal-files');
+  writeFileSync('rehearsal-files/latest-v1.json',JSON.stringify(result,null,2)+'\n');
 }
