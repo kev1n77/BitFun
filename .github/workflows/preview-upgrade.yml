@@ -1,0 +1,159 @@
+name: Desktop upgrade rehearsal
+on:
+  push:
+    branches: [2.0.0-beta-prerelease]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  UPDATE_CHANNEL: channel-v2-preview
+  VERSION: 2.0.0-beta.6
+  OPENBITFUN_REQUIRE_LEGACY_BRIDGE: 'true'
+
+jobs:
+  package:
+    if: github.repository_id == '1154081790' && github.ref == 'refs/heads/2.0.0-beta-prerelease'
+    name: 2.0.0-beta.6 / ${{ matrix.platform.name }}
+    runs-on: ${{ matrix.platform.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - { name: macos-arm64, runner: macos-26, target: aarch64-apple-darwin, command: mac }
+          - { name: windows-x64, runner: windows-2022, target: x86_64-pc-windows-msvc, command: windows }
+          - { name: linux-x64, runner: ubuntu-24.04, target: x86_64-unknown-linux-gnu, command: linux }
+    env:
+      PACKAGE_TARGET: ${{ matrix.platform.target }}
+      OPENBITFUN_RELEASE_CHANNEL: beta
+      OPENBITFUN_RELEASE_VERSION: 2.0.0-beta.6
+      OPENBITFUN_ENABLE_UPDATER_ARTIFACTS: 'true'
+      OPENBITFUN_DESKTOP_WEB_UI: 'off'
+      OPENBITFUN_SKIP_DSH_PROFILE: '1'
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'
+      RUSTFLAGS: ${{ matrix.platform.command == 'linux' && '-C link-arg=-fuse-ld=lld' || '' }}
+    steps:
+      - name: Prepare Windows build paths
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          git config --global core.autocrlf false
+      - uses: actions/checkout@v5
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends lld pkg-config libglib2.0-dev libgtk-4-dev \
+            libadwaita-1-dev libwebkitgtk-6.0-dev libsoup-3.0-dev librsvg2-dev libgstreamer1.0-dev \
+            libgstreamer-plugins-base1.0-dev libasound2-dev libxdo-dev libleptonica-dev libtesseract-dev \
+            tesseract-ocr tesseract-ocr-eng
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: package.json
+          cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform.target }}
+      - name: Install Inno Setup when needed
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          node --input-type=module -e "import {findIscc} from './scripts/windows-installer.mjs'; process.exit(findIscc() ? 0 : 1)"
+          if ($LASTEXITCODE -ne 0) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Install the NSH CLI and JS dependencies
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/ci/install-nsh.mjs
+          pnpm install --frozen-lockfile
+      - name: Install the NSH CLI and JS dependencies on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          node scripts/ci/install-nsh.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm install --frozen-lockfile
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Set the version and isolated channel
+        shell: bash
+        env:
+          TAURI_UPDATER_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${UPDATE_CHANNEL}"
+          export TAURI_UPDATER_ENDPOINT="$base/latest-v1.json"
+          export TAURI_UPDATER_FALLBACK_ENDPOINT="$TAURI_UPDATER_ENDPOINT"
+          node scripts/set-build-version.mjs --version "$VERSION"
+          node scripts/verify-release-version-sync.mjs --version "$VERSION"
+          node scripts/ci/desktop-release-env.mjs
+          grep -Fx "OPENBITFUN_UPDATER_PRIMARY_ENDPOINT=$TAURI_UPDATER_ENDPOINT" "$GITHUB_ENV"
+          grep -Fx "OPENBITFUN_UPDATER_FALLBACK_ENDPOINT=$TAURI_UPDATER_ENDPOINT" "$GITHUB_ENV"
+      - name: Build the desktop package
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          PACKAGE_COMMAND: ${{ matrix.platform.command }}
+        run: |
+          set -euo pipefail
+          args=(--target "$PACKAGE_TARGET")
+          if [[ "$PACKAGE_COMMAND" == mac ]]; then args+=(--skip-dmg); fi
+          pnpm run "desktop:package:$PACKAGE_COMMAND" -- "${args[@]}"
+      - name: Build the Windows Installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: pnpm run desktop:package:windows -- --target $env:PACKAGE_TARGET
+      - name: Create the macOS DMG and updater archive
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/ci/package-native-macos-release.sh "$PACKAGE_TARGET" "$VERSION"
+          bundle="target/$PACKAGE_TARGET/release/bundle"
+          codesign --verify --deep --strict "$bundle/macos/OpenBitFun.app"
+          mkdir -p release-assets
+          cp "$bundle/macos/"*.app.tar.gz "$bundle/dmg/"*.dmg release-assets/
+      - name: Verify the Linux native tarball
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          archive=$(find target/desktop-nsh -maxdepth 1 -name "*.tar.gz" -print -quit)
+          tar -tzf "$archive" > linux-contents.txt
+          grep -Fx 'OpenBitFun/openbitfun-nsh' linux-contents.txt
+          grep -Fx 'OpenBitFun/nsh/bundle.nshc' linux-contents.txt
+          tar -xOzf "$archive" OpenBitFun/openbitfun-package.json | jq -e --arg version "$VERSION" '.version == $version'
+          mkdir -p release-assets
+          cp "$archive" release-assets/
+      - name: Smoke-test the Windows Installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = (Get-ChildItem target/desktop-nsh -File -Filter '*.exe').FullName
+          $installDir = Join-Path $env:RUNNER_TEMP 'OpenBitFun Setup Smoke'
+          $arguments = '/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="' + $installDir + '"'
+          $setup = Start-Process -FilePath $installer -ArgumentList $arguments -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Installer exited with $($setup.ExitCode)" }
+          $installed = Get-Content -LiteralPath (Join-Path $installDir 'openbitfun-package.json') -Raw | ConvertFrom-Json
+          if ($installed.version -ne $env:VERSION) { throw "Unexpected installed version $($installed.version)" }
+          if (-not (Get-ChildItem -LiteralPath $installDir -File -Filter 'unins*.dat')) { throw 'Uninstall record missing' }
+          if (-not (Test-Path -LiteralPath (Join-Path $installDir 'nsh/bundle.nshc'))) { throw 'NSH bundle missing' }
+          New-Item -ItemType Directory release-assets | Out-Null
+          Copy-Item -LiteralPath $installer -Destination release-assets
+          Compress-Archive -Path 'target/desktop-nsh/windows/OpenBitFun' -DestinationPath "release-assets/OpenBitFun-Desktop-${env:VERSION}-windows-x64.zip"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: desktop-${{ env.VERSION }}-${{ matrix.platform.name }}
+          path: release-assets/
+          if-no-files-found: error
+          compression-level: 0
