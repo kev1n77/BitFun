@@ -1,7 +1,7 @@
 name: Desktop upgrade rehearsal
 on:
   push:
-    branches: [test/preview-upgrade-v1-mac]
+    branches: [test/preview-upgrade-v1-app]
   workflow_dispatch:
 
 permissions:
@@ -9,24 +9,24 @@ permissions:
 
 jobs:
   package:
-    if: github.repository_id == '1154081790' && github.ref == 'refs/heads/test/preview-upgrade-v1-mac'
+    if: github.repository_id == '1154081790' && github.ref == 'refs/heads/test/preview-upgrade-v1-app'
     name: 1.0.13 / ${{ matrix.platform.name }}
     runs-on: ${{ matrix.platform.runner }}
-    timeout-minutes: 120
+    timeout-minutes: 165
     strategy:
       fail-fast: false
       matrix:
         platform:
-          - { name: macos-arm64, runner: macos-26, target: aarch64-apple-darwin, bundles: 'app,dmg' }
+          - { name: macos-arm64, runner: macos-26, target: aarch64-apple-darwin, bundles: app }
     env:
       NODE_OPTIONS: --max-old-space-size=6144
       OPENBITFUN_RELEASE_CHANNEL: stable
       OPENBITFUN_ENABLE_UPDATER_ARTIFACTS: 'true'
       TAURI_UPDATER_ENDPOINT: https://github.com/kev1n77/BitFun/releases/download/channel-test-v1/latest-v1.json
       TAURI_UPDATER_FALLBACK_ENDPOINT: https://github.com/kev1n77/BitFun/releases/download/channel-test-v1/latest-v1.json
-      CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: '0'
       CARGO_PROFILE_RELEASE_LTO: 'false'
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '64'
       PACKAGE_TARGET: ${{ matrix.platform.target }}
     steps:
       - uses: actions/checkout@v5
@@ -60,21 +60,23 @@ jobs:
         run: |
           set -euo pipefail
           test "$(node -p "require('./package.json').version")" = 1.0.13
-          if [[ "$RUNNER_OS" == macOS ]]; then export APPLE_SIGNING_IDENTITY="-"; fi
-          node scripts/desktop-tauri-build.mjs --target "$PACKAGE_TARGET" --bundles "${{ matrix.platform.bundles }}"
-          bundle="target/$PACKAGE_TARGET/release/bundle"
-          mkdir release-assets
-          case "$RUNNER_OS" in
-            macOS)
-              codesign --verify --deep --strict "$bundle/macos/OpenBitFun.app"
-              cp "$bundle/dmg/"*.dmg release-assets/OpenBitFun-Desktop-1.0.13-macos-arm64.dmg
-              cp "$bundle/macos/"*.app.tar.gz release-assets/OpenBitFun-Desktop-1.0.13-macos-arm64.app.tar.gz ;;
-            Windows) cp "$bundle/nsis/"*.exe release-assets/OpenBitFun-Desktop-1.0.13-windows-x64.exe ;;
-            Linux)
-              dpkg-deb -f "$bundle/deb/"*.deb Package Version
-              cp "$bundle/deb/"*.deb release-assets/OpenBitFun-Desktop-1.0.13-linux-x64.deb ;;
-          esac
+          node scripts/desktop-tauri-build.mjs --target "$PACKAGE_TARGET" --bundles app
+      - name: Ad hoc sign and archive the legacy app
+        run: |
+          set -euo pipefail
+          app="target/$PACKAGE_TARGET/release/bundle/macos/OpenBitFun.app"
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          lipo "$app/Contents/MacOS/openbitfun-desktop" -verify_arch arm64
+          mkdir -p release-assets image
+          mv "$app" image/
+          COPYFILE_DISABLE=1 tar -czf release-assets/OpenBitFun-Desktop-1.0.13-macos-arm64.app.tar.gz -C image OpenBitFun.app
+      - name: Make the installer disk image
+        run: |
+          ln -s /Applications image/Applications
+          hdiutil create -format UDZO -volname OpenBitFun -srcfolder image release-assets/OpenBitFun-Desktop-1.0.13-macos-arm64.dmg
       - uses: actions/upload-artifact@v6
+        if: success() || failure()
         with:
           name: desktop-1.0.13-${{ matrix.platform.name }}
           path: release-assets/
