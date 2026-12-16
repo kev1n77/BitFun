@@ -389,6 +389,7 @@ export function runManifestParserSelfTest({
     'workspace-watch',
     'product-capabilities',
     'function-agents',
+    'skill-market',
     'tool-packs',
   ]) {
     if (!coreProductFullFeatureAssemblyRule.requiredFeatureRefs.includes(featureName)) {
@@ -565,7 +566,7 @@ export function runManifestParserSelfTest({
     [
       coreManifest,
       'ssh-remote',
-      ['remote-workspace', 'openbitfun-services-integrations/remote-ssh-concrete'],
+      ['remote-workspace', 'dep:base64', 'openbitfun-services-integrations/remote-ssh-concrete'],
     ],
   ];
   for (const [manifestPath, featureName, expectedReferences] of expectedClosedCoreProfiles) {
@@ -598,6 +599,7 @@ export function runManifestParserSelfTest({
       'client',
       [
         'openbitfun-agent-tools/acp-bridge',
+        'dep:axum',
         'dep:futures',
         'dep:serde',
         // The bundled DeepSeek Harness profile the ACP client materializes:
@@ -696,6 +698,7 @@ export function runManifestParserSelfTest({
     ']',
     'ssh-remote = [',
     '    "remote-workspace",',
+    '    "dep:base64",',
     '    "openbitfun-services-integrations/remote-ssh-concrete",',
     ']',
     '[dependencies]',
@@ -4435,23 +4438,15 @@ export function runManifestParserSelfTest({
     },
     {
       path: 'src/crates/assembly/core/src/service/search/remote.rs',
-      contracts: ['ServiceRemoteWorkspaceSearchService', 'impl RemoteWorkspaceSearchProvider for CoreRemoteWorkspaceSearchProvider', 'require_workspace(workspace_id)', 'open_workspace_stdio', 'RemoteWorkspaceSearchStdioProtocol'],
+      contracts: ['ServiceRemoteWorkspaceSearchService', 'require_workspace(workspace_id)'],
     },
     {
       path: 'src/crates/services/services-integrations/src/remote_ssh/workspace_search/mod.rs',
-      contracts: [
-        'not(feature = "remote-ssh-concrete")',
-        'pub mod disabled',
-        'build_remote_scope',
-        'shell_escape',
-        'should_retry_remote_scan_fallback_as_files_with_matches',
-        'remote_workspace_search_paths_preserve_current_contract',
-        'remote_scan_fallback_retry_policy_preserves_current_contract',
-      ],
+      contracts: ['not(feature = "remote-ssh-concrete")', 'pub mod disabled'],
     },
     {
       path: 'src/crates/services/services-integrations/src/remote_ssh/workspace_search/service.rs',
-      contracts: ['RemoteWorkspaceSearchProvider', 'RemoteWorkspaceSearchService', 'RemoteWorkspaceSearchStdioProtocol', 'REMOTE_STDIO_SESSIONS', 'ensure_remote_search_context', 'fallback_query', 'remote_search_rejects_non_linux_before_stdio_open'],
+      contracts: ['RemoteWorkspaceSearchService', 'WORKSPACE_SEARCH_STDIO_COMMAND', 'remote_search_falls_back_when_target_cli_lacks_the_protocol'],
     },
     {
       path: 'src/crates/assembly/core/src/service/search/mod.rs',

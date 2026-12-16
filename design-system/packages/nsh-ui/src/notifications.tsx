@@ -3,7 +3,7 @@ import { space } from "./appearance";
 import { Button } from "./controls";
 import { OverlayLayer, type AlertTone } from "./feedback";
 import type { LibraryIconName } from "./icon";
-import { MOTION_DURATION, MOTION_EASE_STANDARD_BEZIER, REDUCED_MOTION_FADE_MS, motionReduced } from "./motion";
+import { MOTION_DURATION, MOTION_LINEAR, REDUCED_MOTION_FADE_MS, motionReduced } from "./motion";
 import { usePopupOpen } from "./popupPresence";
 import { ToastSurface } from "./toastSurface";
 
@@ -129,10 +129,12 @@ export function dismissToast(id: string): void {
   toasts.update(current =>
     current.map(item => (item.id === id ? { ...item, exiting: true } : item)),
   );
+  // Safety net in case the host unmounts or skips animation completion callbacks;
+  // normal dismissal removes the toast directly when ToastCard's exit motion settles.
   const exitHandle = setTimeout(() => {
     toastExitTimers.delete(id);
     removeToastNow(id);
-  }, TOAST_EXIT_MS);
+  }, TOAST_EXIT_MS + 140);
   toastExitTimers.set(id, exitHandle);
   existing.options.onDismiss?.();
 }
@@ -223,7 +225,7 @@ function ToastCard(props: ToastHostProps & { entry: InternalToastEntry }) {
       ? {
           keyframes: { opacity: [0, 1] },
           duration: REDUCED_MOTION_FADE_MS,
-          easing: MOTION_EASE_STANDARD_BEZIER,
+          easing: MOTION_LINEAR,
           ignoreReduceMotion: true,
         }
       : {
@@ -233,7 +235,7 @@ function ToastCard(props: ToastHostProps & { entry: InternalToastEntry }) {
             scale: [0.97, 1],
           },
           duration: MOTION_DURATION.toast,
-          easing: MOTION_EASE_STANDARD_BEZIER,
+          easing: MOTION_LINEAR,
         },
   });
 
@@ -241,12 +243,13 @@ function ToastCard(props: ToastHostProps & { entry: InternalToastEntry }) {
   effect(() => {
     if (props.entry.exiting && !exitPlayed) {
       exitPlayed = true;
+      const entryId = props.entry.id;
       void motion.play(
         motionReduced()
           ? {
               keyframes: { opacity: [1, 0] },
               duration: REDUCED_MOTION_FADE_MS,
-              easing: MOTION_EASE_STANDARD_BEZIER,
+              easing: MOTION_LINEAR,
               ignoreReduceMotion: true,
             }
           : {
@@ -256,9 +259,11 @@ function ToastCard(props: ToastHostProps & { entry: InternalToastEntry }) {
                 scale: [1, 0.97],
               },
               duration: TOAST_EXIT_MS,
-              easing: MOTION_EASE_STANDARD_BEZIER,
+              easing: MOTION_LINEAR,
             },
-      );
+      ).finally(() => {
+        removeToastNow(entryId);
+      });
     }
   });
 

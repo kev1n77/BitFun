@@ -17,9 +17,12 @@ export function planReleaseArtifactDownloads(repository, tag, runs, linuxRunId =
     })),
     ...['linux-x64', 'linux-arm64'].map((platform) => ({
       name: `openbitfun-linux-${tag}-${platform}`,
-      job: `Linux CLI and Relay Server / Linux Binaries (${platform})`, directory: 'linux-release-assets', linux: true,
+      job: `Linux CLI / Linux Binaries (${platform})`, directory: 'cli-release-assets', linux: true,
     })),
-    { name: `openbitfun-relay-image-${tag}`, job: 'Publish Relay Server Image', directory: 'relay-image-assets', linux: true },
+    ...['macos-arm64', 'macos-x64', 'windows-x64'].map((platform) => ({
+      name: `openbitfun-cli-${tag}-${platform}`,
+      job: `macOS and Windows CLI / Build (${platform})`, directory: 'cli-release-assets',
+    })),
   ];
   if (linuxRunId && !runs.some(({ run }) => String(run.id) === linuxRunId)) {
     throw new Error('The Linux artifact run must appear in artifact_run_ids');

@@ -25,6 +25,8 @@ import { workbenchLayout } from "../../../design-system/packages/nsh-ui/src/work
 import { designTokens } from "./generated/designTokens";
 import { currentLocale } from "./i18n";
 
+export { lineBoxHeight } from "../../../design-system/packages/nsh-ui/src/appearance";
+
 const typography = designTokens.typography;
 
 export type AppearanceId =
@@ -887,11 +889,8 @@ export const APPEARANCE_ID_STORAGE_KEY = "openbitfun.nsh.appearance-id.v1";
 type UiLocale = ReturnType<typeof currentLocale>;
 
 /**
- * Native-first sans-serif stacks covering macOS, iOS, Windows, Linux, Android,
- * and browser hosts without bundling a heavy CJK font on web/Apple/mobile.
- * Explicit CJK sans-serif families precede `sans-serif` so neither browsers on
- * Linux/Windows nor native text engines ever fall back to serif faces (e.g.
- * SimSun, PMingLiU, AR PL UMing).
+ * All surfaces use the host UI font at every scale. Prefer installed CJK
+ * sans-serif families for the display language before generic fallback.
  */
 const systemFontSansSC =
   'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "WenQuanYi Micro Hei", "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans CJK TC", "Noto Sans TC", sans-serif';
@@ -903,38 +902,16 @@ const systemFontSansTC =
  * Windows native `<Input>` uses windowless RichEdit (`ITextServices2`), whose
  * hardware-accelerated DirectWrite mode (`TXTBIT_D2DDWRITE`) only sees system
  * fonts and whose single `CHARFORMAT2W.szFaceName` falls back to SimSun (serif)
- * for CJK whenever the face lacks CJK glyphs (such as Segoe UI or Latin-only
- * HarmonyOS Sans) or GDI rejects/mismatches an in-memory variable font. Naming
- * Windows' built-in CJK sans-serif UI face first keeps RichEdit in DirectWrite
- * mode and prevents SimSun fallback for both Latin and CJK input.
+ * for CJK when the face lacks CJK glyphs (such as Segoe UI). Name Windows'
+ * CJK sans-serif UI face first, even in an English UI.
  */
 const windowsInputFontSansSC =
   '"Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", sans-serif';
-
 const windowsInputFontSansTC =
-  '"Microsoft JhengHei UI", "Microsoft JhengHei", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", sans-serif';
-
-type BundledUiFonts = { base: string; simplifiedChinese: string };
-let bundledUiFonts: BundledUiFonts | undefined;
-
-/** A desktop entry supplies the family names returned by NSH's font imports before mount. */
-export function installBundledUiFonts(fonts: BundledUiFonts): void {
-  bundledUiFonts = fonts;
-}
-
-export function hasBundledUiFonts(): boolean {
-  return bundledUiFonts !== undefined;
-}
+  `"Microsoft JhengHei UI", "Microsoft JhengHei", ${windowsInputFontSansSC}`;
 
 export function fontSans(locale: UiLocale = currentLocale()): string {
-  const fallback = locale === "zh-TW" ? systemFontSansTC : systemFontSansSC;
-  if (!bundledUiFonts || locale === "zh-TW") return fallback;
-  if (locale === "zh-CN") {
-    return `"${bundledUiFonts.simplifiedChinese}", "${bundledUiFonts.base}", ${fallback}`;
-  }
-  // Keep the bundled SC face right behind the Latin face so CJK text shown in
-  // an English UI still renders in HarmonyOS Sans instead of degrading.
-  return `"${bundledUiFonts.base}", "${bundledUiFonts.simplifiedChinese}", ${fallback}`;
+  return locale === "zh-TW" ? systemFontSansTC : systemFontSansSC;
 }
 
 export function inputFontSans(
@@ -1423,26 +1400,13 @@ export function elevationShadow(level: ElevationLevel, opts?: ElevationOptions):
   return undefined;
 }
 
-/**
- * Motion tokens (visual spec §2.6). Springs are NSH's
- * `transitionTimingFunction: "spring(stiffness, damping)"`, which times
- * itself (no duration). Durations are milliseconds.
- */
-export const springs = {
-  /** Job card enter, Inbox and history row insert/remove, modal entrance. */
-  snappy: "spring(420, 41)",
-  /** Toggle thumb. */
-  toggle: "spring(520, 36)",
-  /** Critically damped default for larger moves. */
-  standard: "spring(320, 36)",
-} as const;
-
+/** Motion durations in milliseconds. */
 export const motionTiming = {
   /** Hover and press tint (`paintTransition(120)`). */
   hover: 120,
   /** A state word, mark, count or diffstat change crossfades in place. */
   crossfade: 160,
-  /** Sheets, drawers, the ⌘I Inbox sheet: in at 220 (drawer ease), out at 180. */
+  /** Sheets, drawers, the ⌘I Inbox sheet: in at 220, out at 180. */
   sheetIn: 220,
   sheetOut: 180,
   /** Menus and popovers: fade + 4 px rise. */
@@ -1457,7 +1421,7 @@ export const motionTiming = {
   /** OpenBitFun thinking: the matrix ring cells pulse with this stagger, looping. */
   matrixStagger: 140,
   matrixLoop: 680,
-  /** An answered prompt fades to `textMuted`, holds, then collapses (snappy spring). */
+  /** An answered prompt fades to `textMuted`, holds, then collapses. */
   answeredFade: 160,
   answeredHold: 1600,
   /** A cited card's `accentSoft` fades out. */
@@ -1469,7 +1433,7 @@ export const motionTiming = {
 /** What never animates (visual spec §2.6). */
 export const NEVER_ANIMATE: ReadonlyArray<string> = [
   "scrolling, or anything driven by scroll",
-  "streamed text reflow (no per-token fade, no caret)",
+  "reflow of existing reply text (only new ink fades in, no caret)",
   "list reorder (rows swap in place with a crossfade)",
   "number tickers",
   "sidebar drag",

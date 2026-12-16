@@ -267,6 +267,11 @@ any of them can be the entry, there is no home device, and the user never picks 
   `fleet_models {deviceId?}` (the account-wide model catalog, below), `fleet_subscribe {follow}`, `fleet_events`
   (the native desktop's long poll for peer origins) and `fleet_ui_bundle`. Owner verbs on the device network:
   `fleet_digest`, `fleet_replay`.
+- **Peer updates.** After a local update check succeeds, the desktop entry asks online peers
+  advertising `fleet_peer_update_check_v1` to refresh their own update offer. The sidebar device menu also
+  invokes `fleet_check_peer_update {deviceId}` for one device. The entry sends the same-account owner verb
+  `fleet_check_update` to that peer. The peer uses its own feed, platform and installation type, then
+  publishes the offer through its fleet digest. Checking availability starts no download or restart.
 - **Account-wide model catalog** (`product_domains::fleet::models`, `openbitfun_core::service::fleet::models`).
   Every runtime device publishes its configured chat models in its digest (`models`: id, display name,
   provider, capabilities, context window, which one is its primary; never endpoints or keys); a digest from an
@@ -645,8 +650,9 @@ retired one adds its registry reason.
 - **Updater.** The native app keeps OpenBitFun's own channel instead of NSH's package updater: same
   `latest-v1.json` manifests and mirror, same minisign release key (`TAURI_UPDATER_PUBKEY`, compiled into the
   backend as `OPENBITFUN_NATIVE_UPDATER_PUBKEY`), same staged `pending.json` semantics and event
-  (`openbitfun-update-progress`, now owner-only). Release artifact: `OpenBitFun-nsh_<version>_<arch>.app.tar.gz`
-  plus its `.sig` (`pnpm run desktop-nsh:package:mac -- --updater-archive`), listed as
+  (`openbitfun-update-progress`, now owner-only). The macOS release includes
+  `OpenBitFun-Desktop-<version>-macos-<arch>.app.tar.gz` plus its `.sig`
+  (`pnpm run desktop-nsh:package:mac -- --updater-archive`), listed as
   `platforms["darwin-<arch>-nsh"] = { url, signature }` (native updater) and `platforms["darwin-<arch>"]` (the
   bridge: an installed Tauri build installs the same signed archive through its `Contents/MacOS/openbitfun-desktop`
   link and restarts into the native runner; same identifier and key). Only an archive with
@@ -714,8 +720,7 @@ The desktop product builds, runs, packages and ships only as the native NSH app.
   native host launches for independent MiniApp windows), Data Tools (`src/apps/data-tools`) and the installer
   (`OpenBitFun-Installer`). The root `[patch]` entries for tao/wry/tauri-runtime stay for them.
 - **Packages (wave 5).** The three packaging scripts share `scripts/desktop-nsh-package-common.mjs` and bundle
-  what the Tauri bundle carried: the pinned Flashgrep workspace search daemon (`flashgrep/`, macOS
-  `Contents/Resources/flashgrep/`) and the DeepSeek Harness profile (`resources/dsh-profile`), at the paths the
+  the DeepSeek Harness profile (`resources/dsh-profile`) at the paths the
   backend resolvers read. `--product-config` threads a product definition through packaging: bundle and window
   name, bundle identifier and NSH app id (projected into the bundle's `nsh/app.json`), the legacy executable name
   (`binaryName`: the macOS bridge link and the Windows runner, `openbitfun-desktop.exe`), declared icons, and the

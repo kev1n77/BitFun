@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -7,15 +7,16 @@ import test from 'node:test';
 import {
   backendEnv,
   backendResources,
+  buildNativeUiAsync,
   cargoOutDir,
   computeNativeUiFingerprint,
   copyResources,
   copyUiBundle,
   dshProfileResource,
-  flashgrepResource,
   nativeUiStampPath,
   parseArgs,
   planNativeUiBuild,
+  preserveLegacyPackages,
   productIcon,
   resolvePackageProduct,
   root,
@@ -27,6 +28,7 @@ import {
   writeWebBundleManifest,
 } from './desktop-nsh-package-common.mjs';
 import { desktopDevServerArgs } from './desktop-nsh-dev.mjs';
+import { desktopPackageFiles, releaseFiles, releasePlatforms } from './release-assets.mjs';
 import { bundleIdOf, readUiBundleManifest } from './write-ui-bundle-manifest.mjs';
 
 const ACME = join(root, 'products', 'fixtures', 'acme', 'product.jsonc');
@@ -61,6 +63,40 @@ test('package arguments carry the product definition and keep the build options'
   assert.equal(parseArgs(['--profile', 'dev']).profileDir, 'debug');
 });
 
+test('local desktop packages match every public target, independently of host architecture', () => {
+  const version = '2.0.0-beta.6';
+  for (const platform of releasePlatforms) {
+    const { os, target, name } = platform;
+    const local = desktopPackageFiles({ appName: 'OpenBitFun', version, os, arch: target });
+    const ext = { windows: 'exe', macos: 'dmg', linux: 'tar.gz' }[os];
+    assert.equal(local.installer, `OpenBitFun-Desktop-${version}-${name}.${ext}`);
+    assert.equal(local.updater, os === 'macos' ? `OpenBitFun-Desktop-${version}-${name}.app.tar.gz` : undefined);
+    const published = releaseFiles(version, platform);
+    assert.equal(published.installer, local.installer);
+    assert.equal(published.updater, local.updater);
+  }
+  assert.throws(() => desktopPackageFiles({ version, os: 'linux', arch: 'unknown' }), /Unsupported desktop architecture/);
+});
+
+test('rebuilding preserves the old Windows installer and ZIPs without mixing versions or products', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'openbitfun-legacy-packages-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const artifact = { appName: 'OpenBitFun', version: '2.0.0', os: 'windows', arch: 'x86_64-pc-windows-msvc' };
+  const previous = ['.zip', '-installer.exe', '-installer.zip', '-installer.exe.sig']
+    .map(suffix => `OpenBitFun-nsh_2.0.0_x64-windows${suffix}`);
+  const retained = [
+    desktopPackageFiles(artifact).installer, 'OpenBitFun-nsh_2.0.1_x64-windows-installer.exe',
+    'OpenBitFun-nsh_2.0.0_arm64-windows-installer.exe', 'Acme-nsh_2.0.0_x64-windows.zip', 'notes.txt',
+  ];
+  for (const file of [...previous, ...retained]) writeFileSync(join(dir, file), file);
+  preserveLegacyPackages(dir, artifact);
+  preserveLegacyPackages(dir, artifact);
+  const backups = readdirSync(dir).filter(name => name.startsWith('previous-packages-'));
+  assert.equal(backups.length, 1);
+  assert.deepEqual(readdirSync(dir).sort(), [...retained, ...backups].sort());
+  for (const file of previous) assert.equal(readFileSync(join(dir, backups[0], file), 'utf8'), file);
+});
+
 test('only a custom product changes the backend build', () => {
   const openbitfun = resolvePackageProduct({});
   assert.deepEqual(openbitfun.productEnv, {});
@@ -82,25 +118,6 @@ test('only a custom product changes the backend build', () => {
   assert.equal(env.OPENBITFUN_PRODUCT_ID, 'acme');
 });
 
-test('every package ships the workspace search daemon of its target under flashgrep/', () => {
-  const ensured = [];
-  const ensure = ({ target }) => {
-    ensured.push(target);
-    return `/cache/${target}`;
-  };
-  assert.deepEqual(flashgrepResource('x86_64-pc-windows-msvc', { ensure }), [
-    '/cache/x86_64-pc-windows-msvc',
-    'flashgrep/flashgrep-x86_64-pc-windows-msvc.exe',
-  ]);
-  // Linux GNU application targets use the static musl daemon, as the backend looks it up.
-  assert.deepEqual(flashgrepResource('aarch64-unknown-linux-gnu', { ensure }), [
-    '/cache/aarch64-unknown-linux-gnu',
-    'flashgrep/flashgrep-aarch64-unknown-linux-musl',
-  ]);
-  assert.deepEqual(flashgrepResource('aarch64-apple-darwin', { ensure })[1], 'flashgrep/flashgrep-aarch64-apple-darwin');
-  assert.deepEqual(ensured, ['x86_64-pc-windows-msvc', 'aarch64-unknown-linux-gnu', 'aarch64-apple-darwin']);
-});
-
 test('the DeepSeek Harness profile is copied when built and reported when not', () => {
   const missing = join(mkdtempSync(join(tmpdir(), 'openbitfun-dsh-')), 'dist-profile');
   assert.equal(dshProfileResource(missing), null);
@@ -110,11 +127,9 @@ test('the DeepSeek Harness profile is copied when built and reported when not', 
 
   const pairs = backendResources({
     webSite: '/web',
-    flashgrep: ['/fg', 'flashgrep/flashgrep-aarch64-apple-darwin'],
     dshProfile: [missing, 'resources/dsh-profile'],
   });
   const destinations = pairs.map(([, dest]) => dest);
-  assert.ok(destinations.includes('flashgrep/flashgrep-aarch64-apple-darwin'));
   assert.ok(destinations.includes('resources/dsh-profile'));
   assert.ok(destinations.includes('resources/worker_host.js'));
   assert.ok(destinations.includes('resources/agent-companion-pets'));
@@ -123,12 +138,6 @@ test('the DeepSeek Harness profile is copied when built and reported when not', 
 test('package resource paths are the ones the backend resolvers look for', () => {
   // Resource root: `Contents/Resources` (macOS, the executable's `../Resources`)
   // or the executable's directory (Windows, Linux).
-  const search = readFileSync(
-    join(root, 'src/crates/services/services-integrations/src/workspace_search/service.rs'),
-    'utf8',
-  );
-  assert.match(search, /exe_dir\.join\("\.\.\/Resources\/flashgrep"\)\.join\(binary_name\)/);
-  assert.match(search, /exe_dir\.join\("flashgrep"\)\.join\(binary_name\)/);
   const dsh = readFileSync(join(root, 'src/crates/interfaces/acp/src/client/dsh_profile.rs'), 'utf8');
   assert.match(dsh, /directory\.join\("resources"\)\.join\("dsh-profile"\)/);
   assert.match(dsh, /\.join\("Resources"\)\s*\.join\("resources"\)\s*\.join\("dsh-profile"\)/);
@@ -188,7 +197,7 @@ test('the packaged web bundle carries its ui-bundle.json, over the untouched fil
   assert.equal(existsSync(join(empty, 'ui-bundle.json')), false);
 });
 
-test('native UI build planning skips up-to-date bundles and keeps stamps outside nshOut', (t) => {
+test('native UI build planning skips up-to-date bundles and keeps stamps outside nshOut', async (t) => {
   const work = mkdtempSync(join(tmpdir(), 'openbitfun-native-ui-plan-'));
   t.after(() => rmSync(work, { recursive: true, force: true }));
   mkdirSync(join(work, 'src/nsh-ui/src'), { recursive: true });
@@ -221,17 +230,25 @@ test('native UI build planning skips up-to-date bundles and keeps stamps outside
   assert.equal(stampFile.startsWith(`${nshOut}${join('/', '')}`), false, 'stamp must live outside nshOut');
   assert.equal(planNativeUiBuild({ nshOut, fingerprint: fp1.fingerprint, apple: true }).shouldBuild, true);
 
-  writeFileSync(stampFile, JSON.stringify({ schema: 1, fingerprint: fp1.fingerprint }));
+  writeFileSync(stampFile, JSON.stringify({ schema: 2, fingerprint: fp1.fingerprint, apple: true }));
   assert.equal(planNativeUiBuild({ nshOut, fingerprint: fp1.fingerprint, apple: true }).shouldBuild, false);
   assert.equal(planNativeUiBuild({ nshOut, fingerprint: fp1.fingerprint, apple: true, force: true }).shouldBuild, true);
-  // Non-Apple bundles also require font notices.
-  assert.equal(planNativeUiBuild({ nshOut, fingerprint: fp1.fingerprint, apple: false }).shouldBuild, true);
-  mkdirSync(join(nshOut, 'third-party/fonts/harmonyos-sans'), { recursive: true });
-  writeFileSync(join(nshOut, 'third-party/fonts/harmonyos-sans/LICENSE.txt'), 'HarmonyOS license');
-  assert.equal(planNativeUiBuild({ nshOut, fingerprint: fp1.fingerprint, apple: false }).shouldBuild, true);
+
+  const prebuilt = () => buildNativeUiAsync({
+    nshOut, target: 'x86_64-pc-windows-msvc', env: { OPENBITFUN_PREBUILT_UI: '1' },
+  });
+  writeFileSync(stampFile, JSON.stringify({ schema: 2, ...fpWin }));
+  assert.equal(planNativeUiBuild({ nshOut, ...fpWin }).shouldBuild, true);
+  await assert.rejects(prebuilt, /missing bundled font notices/);
   mkdirSync(join(nshOut, 'third-party/fonts/fira-code'), { recursive: true });
   writeFileSync(join(nshOut, 'third-party/fonts/fira-code/LICENSE.txt'), 'Fira Code license');
-  assert.equal(planNativeUiBuild({ nshOut, fingerprint: fp1.fingerprint, apple: false }).shouldBuild, false);
+  assert.equal(planNativeUiBuild({ nshOut, ...fpWin }).shouldBuild, false);
+  assert.equal((await prebuilt()).built, false);
+
+  // Old prebuilt bundles still carry the former UI fonts.
+  writeFileSync(stampFile, JSON.stringify({ schema: 1, ...fpWin }));
+  assert.equal(planNativeUiBuild({ nshOut, ...fpWin }).shouldBuild, true);
+  await assert.rejects(prebuilt, /stamp .* is invalid/);
 });
 
 test('runner builds in isolated target/desktop-nsh-runner and stages next to backend lib', (t) => {

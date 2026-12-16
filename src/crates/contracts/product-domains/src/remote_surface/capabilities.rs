@@ -69,6 +69,8 @@ pub enum PeerHostCapability {
     /// Per-channel Fleet-routable IM bot lifecycle (`bot_channel_*`), live
     /// `FleetDigest::bots` publishing, and E2E peer handoff.
     FleetBotsV1,
+    /// The host can refresh its own update offer on a peer's request.
+    FleetPeerUpdateCheckV1,
     /// ProductControl definitions that need a host-native provider run here.
     ProductControlNativeV1,
     /// ProductControl definitions that need a live presentation surface run here.
@@ -168,6 +170,7 @@ impl PeerHostCapability {
         Self::ProductControlV1,
         Self::RemoteConnectControlV1,
         Self::FleetBotsV1,
+        Self::FleetPeerUpdateCheckV1,
         Self::ProductControlNativeV1,
         Self::ProductControlPresentationV1,
         Self::CancelTool,
@@ -233,6 +236,7 @@ impl PeerHostCapability {
             Self::ProductControlV1 => "product_control_v1",
             Self::RemoteConnectControlV1 => "remote_connect_control_v1",
             Self::FleetBotsV1 => "fleet_bots_v1",
+            Self::FleetPeerUpdateCheckV1 => "fleet_peer_update_check_v1",
             Self::ProductControlNativeV1 => "product_control_native_v1",
             Self::ProductControlPresentationV1 => "product_control_presentation_v1",
             Self::CancelTool => "cancel_tool",
@@ -305,6 +309,7 @@ const DESKTOP_CAPABILITIES: &[PeerHostCapability] = &[
     PeerHostCapability::ProductControlV1,
     PeerHostCapability::RemoteConnectControlV1,
     PeerHostCapability::FleetBotsV1,
+    PeerHostCapability::FleetPeerUpdateCheckV1,
     PeerHostCapability::ProductControlNativeV1,
     PeerHostCapability::ProductControlPresentationV1,
     PeerHostCapability::CancelTool,
@@ -338,7 +343,7 @@ const DESKTOP_CAPABILITIES: &[PeerHostCapability] = &[
     PeerHostCapability::SnapshotStorageV1,
 ];
 
-/// The CLI peer host has no MiniApp runtime, WSL or SSH connection setup,
+/// The CLI peer host has no MiniApp runtime,
 /// host-native ProductControl providers, or presentation surface.
 const CLI_CAPABILITIES: &[PeerHostCapability] = &[
     PeerHostCapability::ModelRoutingV1,
@@ -363,6 +368,7 @@ const CLI_CAPABILITIES: &[PeerHostCapability] = &[
     PeerHostCapability::ProductControlV1,
     PeerHostCapability::RemoteConnectControlV1,
     PeerHostCapability::FleetBotsV1,
+    PeerHostCapability::FleetPeerUpdateCheckV1,
     PeerHostCapability::CancelTool,
     PeerHostCapability::ToolCatalog,
     PeerHostCapability::WholeSessionCopyV1,
@@ -377,6 +383,16 @@ const CLI_CAPABILITIES: &[PeerHostCapability] = &[
     PeerHostCapability::WorkspaceHtmlPreviewV1,
     PeerHostCapability::UserQuestionResponse,
     PeerHostCapability::UserQuestionInteractionV1,
+    PeerHostCapability::WslWorkspacesV1,
+    PeerHostCapability::SshPortScopedIdentityV1,
+    PeerHostCapability::SshProxyCommandV1,
+    PeerHostCapability::SshNoneAuthV1,
+    PeerHostCapability::ReviewPlatformV1,
+    PeerHostCapability::PullRequestReviewHistoryV1,
+    PeerHostCapability::SessionReviewRecordsV1,
+    PeerHostCapability::SnapshotStorageV1,
+    PeerHostCapability::WorkspaceLatexPreviewV1,
+    PeerHostCapability::HostTerminalWorkspaceV1,
     PeerHostCapability::TerminalCursorReplayV1,
     PeerHostCapability::GitTrackedChangeCountV1,
     PeerHostCapability::FileTextEncodingV1,
@@ -462,7 +478,7 @@ mod tests {
             PeerHostKind::Desktop,
             PeerHostCapability::MiniappAgentImagesV1
         ));
-        assert!(!advertises(
+        assert!(advertises(
             PeerHostKind::Cli,
             PeerHostCapability::ReviewPlatformV1
         ));

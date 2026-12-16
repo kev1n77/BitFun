@@ -14,7 +14,6 @@
 //   resources/ext-host/               OpenCode extension Host
 //   resources/dsh-profile/            DeepSeek Harness bridge
 //                                     (`acp/src/client/dsh_profile.rs::bundled_profile_source`)
-//   flashgrep/flashgrep-<triple>      workspace search daemon
 //                                     (`services-integrations/src/workspace_search/service.rs`)
 //
 // Product customization: `--product-config <path>` selects a product
@@ -33,7 +32,9 @@ import {
   copyFileSync,
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -54,7 +55,6 @@ import {
 import { baseSource, coreSource, platformSource } from "./nsh-motion-runtime.mjs";
 import { buildWithCargoInventory, isManagedBuildDirCargo } from "./cargo-build-inventory.mjs";
 import { runGcBestEffort } from "./cargo-target-gc.mjs";
-import { ensureFlashgrepBinary, flashgrepBinaryName } from "./prepare-flashgrep-resource.mjs";
 import { prepareWhiteboardRendererAsset, syncVendorAssets } from "./sync-nsh-vendor-assets.mjs";
 import { extractProductConfigArg } from "./product-customization/cli.mjs";
 import {
@@ -64,13 +64,16 @@ import {
 } from "./product-customization/projections.mjs";
 import { resolveProductDefinition } from "./product-customization/resolver.mjs";
 import { writeUiBundleManifest } from "./write-ui-bundle-manifest.mjs";
+import { desktopArchitecture } from "./release-assets.mjs";
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** The build stamp of a compiled DeepSeek Harness profile (`scripts/prepare-dsh-profile.mjs`). */
 const DSH_PROFILE_DIR = join(root, "packages/dsh-acp/dist-profile");
 const DSH_PROFILE_STAMP = ".openbitfun-bridge.json";
-const NATIVE_UI_STAMP_SCHEMA = 1;
+// Prebuilt UI skips source hashing. Invalidate bundles from before the font asset change.
+const NATIVE_UI_STAMP_SCHEMA = 2;
+const CODE_FONT_LICENSE = "fonts/fira-code/LICENSE.txt";
 const DESKTOP_NSH_SKIP_DIRS = new Set([".nsh", "native", "target", "node_modules", "test", "vendor"]);
 const PARALLEL_RELEASE_MIN_RAM_BYTES = 24 * 1024 * 1024 * 1024;
 
@@ -308,8 +311,7 @@ export function planNativeUiBuild({ nshOut, fingerprint, apple, force = false } 
   if (!existsSync(join(nshOut, "bundle.nshc")) || !existsSync(join(nshOut, "app.json"))) {
     return { shouldBuild: true, reason: "native UI bundle output incomplete" };
   }
-  if (!apple && ["harmonyos-sans", "fira-code"].some(font =>
-    !existsSync(join(nshOut, `third-party/fonts/${font}/LICENSE.txt`)))) {
+  if (!apple && !existsSync(join(nshOut, "third-party", CODE_FONT_LICENSE))) {
     return { shouldBuild: true, reason: "bundled font notices missing" };
   }
   return { shouldBuild: false, reason: "up to date" };
@@ -317,14 +319,9 @@ export function planNativeUiBuild({ nshOut, fingerprint, apple, force = false } 
 
 function finalizeNativeUiBuild({ nshOut, app, apple, fingerprint, nshVersion }) {
   if (!apple) {
-    const notices = join(nshOut, "third-party/fonts/harmonyos-sans");
-    mkdirSync(notices, { recursive: true });
-    for (const file of ["LICENSE.txt", "NOTICE.txt"]) {
-      cpSync(join(root, app, "assets/fonts/harmonyos-sans", file), join(notices, file));
-    }
-    const codeNotices = join(nshOut, "third-party/fonts/fira-code");
-    mkdirSync(codeNotices, { recursive: true });
-    cpSync(join(root, app, "assets/fonts/fira-code/LICENSE.txt"), join(codeNotices, "LICENSE.txt"));
+    const license = join(nshOut, "third-party", CODE_FONT_LICENSE);
+    mkdirSync(dirname(license), { recursive: true });
+    copyFileSync(join(root, app, "assets", CODE_FONT_LICENSE), license);
   }
   const stampPath = nativeUiStampPath(nshOut);
   mkdirSync(dirname(stampPath), { recursive: true });
@@ -406,8 +403,7 @@ function verifyPrebuiltNativeUi({ nshOut, target }) {
   if (!existsSync(join(nshOut, "bundle.nshc")) || !existsSync(join(nshOut, "app.json"))) {
     throw new Error(`Prebuilt native UI bundle at ${nshOut} is incomplete`);
   }
-  if (!apple && ["harmonyos-sans", "fira-code"].some(font =>
-    !existsSync(join(nshOut, `third-party/fonts/${font}/LICENSE.txt`)))) {
+  if (!apple && !existsSync(join(nshOut, "third-party", CODE_FONT_LICENSE))) {
     throw new Error(`Prebuilt non-Apple native UI bundle at ${nshOut} is missing bundled font notices`);
   }
   return { built: false, reason: "prebuilt (OPENBITFUN_PREBUILT_UI=1)" };
@@ -503,8 +499,6 @@ export async function buildAll({ profile, target, nshOut, webOut, productEnv = {
     runAsync(process.execPath, ["scripts/prepare-dsh-profile.mjs"]),
     // Ensure the OpenCode extension Host bundle exists when Bun is available.
     runAsync(process.execPath, ["scripts/prepare-plugin-host.mjs", "--optional"]),
-    // Pre-warm the pinned Flashgrep daemon download/verification in parallel.
-    runAsync(process.execPath, ["scripts/prepare-flashgrep-resource.mjs", ...(target ? ["--target", target] : [])]),
   ];
 
   const backendTask = buildDesktopCargo({ profile, target,
@@ -533,16 +527,30 @@ export function packageTargetTriple(target) {
   return host;
 }
 
-/**
- * The workspace search daemon of `target`: the pinned Flashgrep release
- * (`resources/flashgrep/VERSION.json`), downloaded and verified once into
- * `resources/flashgrep/`. Returns `[source, "flashgrep/<name>"]`. Without it
- * workspace search reports the daemon as missing, so packaging fails instead.
- */
-export function flashgrepResource(target, { ensure = ensureFlashgrepBinary } = {}) {
-  const triple = packageTargetTriple(target);
-  const binary = ensure({ target: triple });
-  return [binary, `flashgrep/${flashgrepBinaryName({ target: triple })}`];
+// After a successful build, keep same-version, same-target packages from the
+// old naming scheme out of the output list. Never delete or overwrite them.
+export function preserveLegacyPackages(outDir, { appName, version, os, arch }, kind = "installer") {
+  const cpu = desktopArchitecture(arch);
+  const rustArch = cpu === "arm64" ? "aarch64" : "x86_64";
+  const oldStem = `${appName}-nsh_${version}_`;
+  const names = {
+    windows: ["-windows-installer.exe", "-windows.zip", "-windows-installer.zip"]
+      .map(suffix => oldStem + cpu + suffix),
+    linux: [`${oldStem}${rustArch}-linux.tar.gz`],
+    macos: kind === "updater"
+      ? [`${oldStem}${rustArch}.app.tar.gz`]
+      : [`${appName}_${version}_${cpu === "arm64" ? "aarch64" : "x64"}.dmg`],
+  }[os];
+  let backup;
+  for (const name of names) {
+    for (const suffix of ["", ".sig", ".sha256", ".sha256.sig"]) {
+      const file = join(outDir, name + suffix);
+      if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) continue;
+      backup ??= mkdtempSync(join(outDir, "previous-packages-"));
+      renameSync(file, join(backup, name + suffix));
+    }
+  }
+  if (backup) console.log(`Previous packages saved in ${backup}`);
 }
 
 /**
@@ -564,10 +572,9 @@ export function dshProfileResource(source = DSH_PROFILE_DIR) {
 
 /**
  * `[source, destination relative to the resource root]` the backend reads.
- * `flashgrep` and `dshProfile` come from `flashgrepResource` and
- * `dshProfileResource`.
+ * `dshProfile` comes from `dshProfileResource`.
  */
-export function backendResources({ webSite, flashgrep = null, dshProfile = null }) {
+export function backendResources({ webSite, dshProfile = null }) {
   const desktop = join(root, "src/apps/desktop");
   return [
     [webSite, "nsh-web"],
@@ -578,7 +585,6 @@ export function backendResources({ webSite, flashgrep = null, dshProfile = null 
     [join(root, "THIRD_PARTY_NOTICES.md"), "THIRD_PARTY_NOTICES.md"],
     [join(root, "src/crates/services/services-integrations/assets/models-dev.LICENSE.txt"), "third-party/models.dev/LICENSE.txt"],
     [join(root, "src/crates/services/services-integrations/assets/models-dev.provenance.json"), "third-party/models.dev/provenance.json"],
-    ...(flashgrep ? [flashgrep] : []),
     ...(dshProfile ? [dshProfile] : []),
   ];
 }
@@ -685,6 +691,8 @@ export function writePackageInfo(packageDir, { profile, target, identity, versio
     version,
     productId: identity.productId,
     bundleId: identity.bundleId,
+    // The Windows runner identifies the profile before loading the backend.
+    ...(executable?.endsWith(".exe") && { dataNamespace: identity.dataNamespace }),
     displayName: identity.displayName,
     executable,
     assemblyDigest: identity.assemblyDigest,

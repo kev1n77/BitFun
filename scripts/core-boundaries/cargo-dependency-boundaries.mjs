@@ -185,7 +185,7 @@ const SERVICES_INTEGRATIONS_TOKIO_FEATURES = new Map([
   ['review-platform', ['fs', 'io-util', 'sync']],
   ['speech', ['fs', 'io-util', 'macros', 'rt', 'sync']],
   ['speech-realtime', ['fs', 'io-util', 'macros', 'net', 'rt', 'sync', 'time']],
-  ['workspace-search', ['io-util', 'rt', 'sync', 'time']],
+  ['workspace-search', ['rt', 'sync', 'time']],
   ['script-tool-runtime', ['io-util', 'process', 'rt', 'sync', 'time']],
   ['ptc-runtime', ['io-util', 'process', 'rt', 'sync', 'time']],
 ]);
@@ -574,6 +574,7 @@ const THIRD_PARTY_CAPABILITY_PROFILES = new Map([
   ['axum', {
     label: 'Axum',
     packages: new Map([
+      ['openbitfun-acp', dependencyProfile(['json'], { optional: true })],
       ['openbitfun-ai-adapters', dependencyProfile(['json'], { kind: 'dev' })],
       ['obf-agent-providers', dependencyProfile(['json'], { kind: 'dev' })],
       ['openbitfun-core', dependencyProfile(['json'], { optional: true })],
@@ -1575,6 +1576,9 @@ export function findProductEntrypointCoreFeatureViolations(
       'ptc-runtime',
       'opencode-plugin-host',
       'ssh-remote',
+      // Peer commands for configured skill sources and Git message generation.
+      'skill-market',
+      'function-agents',
       // Outbound controller for `openbitfun dispatch outbound`.
       'dispatch-store',
     ]],
@@ -1644,6 +1648,8 @@ export function findProductEntrypointCoreFeatureViolations(
       'plugin-runtime',
       'ptc-runtime',
       'product-search',
+      'function-agents',
+      'skill-market',
       'opencode-plugin-host',
       'remote-connect',
       'dispatch-store',

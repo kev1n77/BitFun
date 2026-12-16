@@ -412,6 +412,13 @@ accepting remote control, or `openbitfun daemon remote-control on` to allow it
 again. The setting is shared with Desktop and persists across restarts. An
 offline device can still control online devices on the same account.
 
+From a controller, select this device before creating an SSH connection.
+The daemon tests and saves the profile, reads the private key and opens the
+workspace on this device. For example, `~/.ssh/id_ed25519` refers to the
+daemon user's home. Forwarded ports listen on the daemon host. If a running
+host reports that `ssh_connect` is unsupported, upgrade and restart the CLI
+on that host, then reconnect the controller.
+
 Linux uses a systemd user service and macOS uses a LaunchAgent. Windows does not
 currently install an auto-start service; use `openbitfun daemon run` under a
 supervisor instead. Run `openbitfun daemon --help` for lifecycle commands and
@@ -435,6 +442,13 @@ Connect, or stop a channel. Claw uses `OpenBitFunControl`
 (`feature.remote-connect`) on the executing host. Starting a channel launches
 the local CLI daemon when needed; closing the chat leaves listeners running.
 Use `daemon install` if they should also return after a machine reboot.
+
+When a signed archive update is available, a desktop or web client signed in to
+the same account can update an online CLI daemon from the download button next
+to its name in the workspaces sidebar. The daemon verifies the archive and
+restarts through its installed service or OpenBitFun's background launcher. A
+foreground daemon under an external supervisor and a Homebrew installation use
+their regular update procedures.
 
 For WeChat, the TUI displays a full black-on-white QR in the tool card, including
 when tool details are collapsed. Widen the terminal if the card asks for more

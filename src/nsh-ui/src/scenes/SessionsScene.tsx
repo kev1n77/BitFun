@@ -56,11 +56,13 @@ import {
   getSecondaryLiveRoundThinking,
   hasLiveContent,
   hasVisibleTextFrom,
+  liveTextStartedAt,
   liveTurn,
   secondaryLiveTurn,
   turnStartedAt,
   type LiveModelRound,
 } from "../agentEvents";
+import { createAnswerReveal, fadeAnswerTail, type AnswerReveal } from "../transcript/answerReveal";
 import {
   TRANSCRIPT_ESTIMATED_ITEM_SIZE,
   TRANSCRIPT_TURN_GAP,
@@ -76,7 +78,6 @@ import {
   shouldReserveLiveFooterSpace,
   turnFileChangesOf,
   turnKeyOf,
-  turnMetadataLabel,
   turnPartKey,
   turnReferenceDraft,
   turnSignature,
@@ -121,7 +122,6 @@ import { transcriptPlanArtifact } from "../planToolArtifact";
 import { TurnJumpRail, type TurnJumpPreviewData } from "../ui/TurnJumpRail";
 import { PlanArtifactCard, type PlanArtifactOwner } from "../ui/PlanArtifactCard";
 import {
-  CONVERSATION_WHEEL_LINE_HEIGHT,
   createTranscriptScrollController,
   type TranscriptScrollController,
   type TranscriptScrollSnapshot,
@@ -190,13 +190,16 @@ import {
   commandOf,
   diffOf,
   formatBytes,
+  formatCompactDuration,
   formatCount,
   formatDuration,
   formatPercent,
   formatPlural,
+  formatRate,
   formatTime,
   formatTimestamp,
   formatTokens,
+  formatTtft,
   LARGE_MARKDOWN_CHARS,
   lineCountOf,
   markdownPreviewCut,
@@ -204,13 +207,18 @@ import {
   pathOf,
   todosOf,
   toolCallsOf,
+  turnDurationMs,
+  turnEffectiveModel,
   turnItems,
+  turnOutputRate,
   turnParts,
+  turnTtftMs,
   type FoldedProcessItem,
   type ToolCallView,
   type TranscriptItem,
   type TurnFailure,
 } from "../format";
+import { useTurnFooterPreferences, type TurnFooterPreferences, type TurnFooterReader } from "../transcript/turnFooter";
 import { openSessionUsage, SessionUsageDialog } from "../ui/SessionUsageDialog";
 import { localizeHostError, tr, type MessageKey } from "../i18n";
 import {
@@ -264,6 +272,7 @@ import {
   chooseModel,
   chooseReasoning,
   contextLengthForSession,
+  contextOverrideForModelPick,
   defaultReasoningPresetFor,
   ensureModelsLoaded,
   ensureReasoningChoicesForModel,
@@ -426,6 +435,7 @@ import {
   renameSession,
   resumePrimaryAutoBackfill,
   runningTurnId,
+  runningTurns,
   secondarySessionDevice,
   secondarySessionId,
   secondarySessionKey,
@@ -441,6 +451,7 @@ import {
   sessionIdOfKey,
   sessionKey,
   sessionSplitRatio,
+  sessionSummaryOnDevice,
   sessionTurns,
   sessions,
   setSessionSplitRatio,
@@ -501,6 +512,7 @@ import {
   palette,
   radii,
   space,
+  lineBoxHeight,
   textLineHeight,
   textSize,
   textStyle,
@@ -554,10 +566,11 @@ import {
   BrandSpinner,
   ElapsedDurationText,
   MOTION_DURATION,
-  MOTION_EASE_DRAWER_BEZIER,
-  MOTION_EASE_STANDARD_BEZIER,
+  MOTION_LINEAR,
   MorphSlot,
+  REDUCED_MOTION_FADE_MS,
   SlidingRowHighlight,
+  createRowMetrics,
   SmoothDisclosure,
   enterMotion,
   inlineStateEnterMotion,
@@ -606,6 +619,7 @@ import {
   removeSideQuestionSessionReference,
   requestSideQuestionClose,
   saveSideQuestionAsSession,
+  setSideQuestionContextLength,
   sideQuestion,
   sideQuestionChildId,
   sideQuestionCloseRequest,
@@ -1028,7 +1042,7 @@ function PopoverKeycap(props: { label: string; elevated?: boolean }) {
   return (
     <View
       style={{
-        height: props.elevated ? 20 : 18,
+        minHeight: props.elevated ? 20 : 18,
         minWidth: props.elevated ? 22 : 20,
         paddingHorizontal: space.chip,
         borderRadius: radii.pill,
@@ -1446,8 +1460,8 @@ function revealSearchMatch(): void {
   if (!match) return;
   const row = primaryTranscriptBlocks().rows[match.rowIndex];
   // A hit past a clamped message or a cut long reply is shown, not left folded away.
-  if (row?.kind === "user" && !expandedUserMessages().includes(row.partKey)) {
-    expandedUserMessages.update(keys => [...keys, row.partKey]);
+  if (row?.kind === "user" && !untracked(userMessageExpandedSignal(row.partKey))) {
+    userMessageExpandedSignal(row.partKey).set(true);
   } else if (row?.kind === "text" && row.itemKey) {
     fullReplySignal(row.itemKey).set(true);
   }
@@ -1680,7 +1694,7 @@ function DeviationChip(props: {
         <View
           accessibilityLabel={props.accessibilityLabel ?? "session-permission-deviation"}
           style={{
-            height: props.compact?.() ? 15 : 20,
+            minHeight: props.compact?.() ? 15 : 20,
             justifyContent: "center",
             paddingHorizontal: props.compact?.() ? space.xs : space.chip,
             borderRadius: props.compact?.() ? radii.xs : radii.sm,
@@ -1908,7 +1922,6 @@ function SessionHeaderBar(props: {
       }}
       style={{
         position: "relative",
-        height: barHeight(),
         minHeight: barHeight(),
         paddingLeft: leading()?.inset() ?? (showTabs() ? space.xs : isStacked() ? space.md : sessionsPadX()),
         paddingRight: captionInset() > 0 ? captionInset() + space.sm : space.md,
@@ -2331,7 +2344,7 @@ function ConversationHeader(props: { paneToRight: () => boolean; auxPaneHosted?:
           testID="session-header"
           style={{
             display: shortTypingViewport() ? "none" : "flex",
-            height: layout.phoneTopBarHeight,
+            minHeight: layout.phoneTopBarHeight,
             paddingHorizontal: space.sm,
             flexDirection: "row",
             alignItems: "center",
@@ -2501,7 +2514,27 @@ function CopyChip(props: { partKey: string; text: string }) {
 
 /** User messages longer than this many lines start clamped behind "Show more". */
 const USER_MESSAGE_CLAMP_LINES = 12;
-const expandedUserMessages = signal<string[]>([]);
+const expandedUserMessageSignals = new Map<string, Signal<boolean>>();
+
+function userMessageExpandedSignal(partKey: string): Signal<boolean> {
+  let sig = expandedUserMessageSignals.get(partKey);
+  if (!sig) {
+    if (expandedUserMessageSignals.size >= 256) {
+      const oldest = expandedUserMessageSignals.keys().next().value;
+      if (oldest !== undefined) expandedUserMessageSignals.delete(oldest);
+    }
+    sig = signal(false);
+    expandedUserMessageSignals.set(partKey, sig);
+  }
+  return sig;
+}
+
+function resetExpandedUserMessages(): void {
+  for (const sig of expandedUserMessageSignals.values()) {
+    if (untracked(sig)) sig.set(false);
+  }
+  expandedUserMessageSignals.clear();
+}
 
 /** Converts persisted or live `UserImage` items back to `ImageAttachment[]` for retry / edit-and-rerun. */
 function userImagesToAttachments(images: ReadonlyArray<UserImage>): ImageAttachment[] {
@@ -2665,14 +2698,13 @@ function UserBubble(props: {
   const parsed = computed(() => extractUserMessageFileTags(props.referenceDraft?.text ?? props.text));
   const displayText = computed(() => parsed().text);
   const long = computed(
-    () => displayText().split("\n").length > USER_MESSAGE_CLAMP_LINES || displayText().length > 900,
+    () => displayText().length > 900 || lineCountOf(displayText(), USER_MESSAGE_CLAMP_LINES + 1) > USER_MESSAGE_CLAMP_LINES,
   );
-  const expanded = computed(() => expandedUserMessages().includes(props.partKey));
-  // Keep the hover targets next to a short prompt without reserving a
-  // blank line beneath it. Let flex wrap them below a wide message. Touch,
-  // attachments and the in-place editor keep their dedicated action row.
-  const inlineActions = () => !compactLayout() && !edit() && !props.images?.length &&
-    !parsed().files.length && !props.referenceDraft?.references.length;
+  const expanded = userMessageExpandedSignal(props.partKey);
+  // The action row sits beneath the bubble: the timestamp and copy stay under the
+  // message they belong to instead of beside it. Touch, attachments and the
+  // in-place editor keep their dedicated action row.
+  const inlineActions = () => false;
   const revealActions = computed(
     () =>
       compactLayout() ||
@@ -2718,7 +2750,7 @@ function UserBubble(props: {
                   alignItems: "center",
                   gap: space.xs,
                   maxWidth: 240,
-                  height: 26,
+                  minHeight: 26,
                   paddingHorizontal: space.sm,
                   borderRadius: radii.md,
                   borderCurve: "continuous",
@@ -2799,12 +2831,7 @@ function UserBubble(props: {
             role="button"
             accessibilityLabel={`user-message-toggle-${props.partKey}`}
             onPress={() => {
-              const current = expandedUserMessages();
-              expandedUserMessages.set(
-                current.includes(props.partKey)
-                  ? current.filter(key => key !== props.partKey)
-                  : [...current, props.partKey],
-              );
+              expanded.set(!untracked(expanded));
             }}
             style={{
               alignSelf: "flex-start",
@@ -3169,7 +3196,27 @@ function MessageHistoryDialog() {
  * so reasoning never expands then snaps shut and jumps the transcript height.
  * A reader can expand or collapse any block by hand at any time.
  */
-const thinkingOverrides = signal<Record<string, boolean>>({});
+const thinkingExpandedSignals = new Map<string, Signal<boolean>>();
+
+function thinkingExpandedSignal(partKey: string): Signal<boolean> {
+  let sig = thinkingExpandedSignals.get(partKey);
+  if (!sig) {
+    if (thinkingExpandedSignals.size >= 256) {
+      const oldest = thinkingExpandedSignals.keys().next().value;
+      if (oldest !== undefined) thinkingExpandedSignals.delete(oldest);
+    }
+    sig = signal(false);
+    thinkingExpandedSignals.set(partKey, sig);
+  }
+  return sig;
+}
+
+function resetThinkingOverrides(): void {
+  for (const sig of thinkingExpandedSignals.values()) {
+    if (untracked(sig)) sig.set(false);
+  }
+  thinkingExpandedSignals.clear();
+}
 
 function ThinkingBlock(props: {
   pane?: 0 | 1;
@@ -3182,7 +3229,8 @@ function ThinkingBlock(props: {
 }) {
   const selection = useTranscriptSelectionSource(() => props.partKey);
   let tailRef: ScrollRef | undefined;
-  const expanded = computed(() => thinkingOverrides()[props.partKey] === true);
+  let followTail = true;
+  const expanded = thinkingExpandedSignal(props.partKey);
   const resolvedText = () => (typeof props.text === "function" ? props.text() : props.text);
   const labelText = () =>
     props.live
@@ -3192,10 +3240,11 @@ function ThinkingBlock(props: {
         : tr("chat.thinking");
   const chevronEnter = props.live && !isHeadlessMotionSync() ? inlineStateEnterMotion(40) : null;
   effect(() => {
-    // Tail-follow while the reasoning streams into a block the reader opened.
+    // Tail-follow while the reasoning streams into a block the reader opened,
+    // without yanking back down if the reader intentionally scrolled up.
     if (props.live && expanded()) {
       resolvedText();
-      tailRef?.scrollToEnd({ animated: false });
+      if (followTail) tailRef?.scrollToEnd({ animated: false });
     }
   });
   return (
@@ -3203,8 +3252,17 @@ function ThinkingBlock(props: {
       open={expanded}
       contentGap={space.xs}
       content={() => (
-        <Scroll smoothWheel ref={tailRef}
-          style={{ marginLeft: TRANSCRIPT_ROW_RAIL_OFFSET + space.md, maxHeight: 300, minHeight: 0 }} scrollbar={true}>
+        <Scroll
+          smoothWheel
+          scrollEventThrottle={32}
+          ref={el => { tailRef = el ?? undefined; }}
+          onScroll={event => {
+            const distanceFromEnd = Math.max(0, event.contentSize.height - event.size.height - event.offset.y);
+            followTail = distanceFromEnd <= 24;
+          }}
+          style={{ marginLeft: TRANSCRIPT_ROW_RAIL_OFFSET + space.md, maxHeight: 300, minHeight: 0 }}
+          scrollbar={true}
+        >
           <TextView
             markdown={resolvedText()}
             ref={selection.textViewRef}
@@ -3223,15 +3281,9 @@ function ThinkingBlock(props: {
       <FlowDisclosureRow
         label={`thinking-${props.partKey}`} expanded={expanded()}
         onPress={() => {
-          thinkingOverrides.update(current => {
-            const nextVal = !expanded();
-            const keys = Object.keys(current);
-            if (keys.length >= 256 && !(props.partKey in current)) {
-              const trimmed = Object.fromEntries(keys.slice(keys.length - 255).map(k => [k, current[k]!]));
-              return { ...trimmed, [props.partKey]: nextVal };
-            }
-            return { ...current, [props.partKey]: nextVal };
-          });
+          const next = !untracked(expanded);
+          if (next) followTail = true;
+          expanded.set(next);
         }}
         style={{
           alignSelf: "flex-start",
@@ -3423,7 +3475,7 @@ const SESSION_MARKDOWN_EXTENSIONS = [MARKDOWN_MEDIA_EXTENSION];
 const COMPLETED_MARKDOWN_EXTENSIONS = [...SESSION_MARKDOWN_EXTENSIONS, ...MERMAID_MARKDOWN_EXTENSIONS];
 const EMPTY_FIGURES: InlineFigureDirective[] = [];
 
-function MarkdownBody(props: { text: string; live?: boolean; itemKey?: string; turn?: TranscriptTurnView; fullText?: string; pane?: 0 | 1; sessionKey?: string | null; searchKey?: string }) {
+function MarkdownBody(props: { text: string; live?: boolean; reveal?: AnswerReveal; itemKey?: string; turn?: TranscriptTurnView; fullText?: string; pane?: 0 | 1; sessionKey?: string | null; searchKey?: string }) {
   const selection = useTranscriptSelectionSource(() => props.itemKey);
   const owner = computed(() => sessionLinkContext(props.pane, props.sessionKey));
   const parsed = computed(() =>
@@ -3443,6 +3495,15 @@ function MarkdownBody(props: { text: string; live?: boolean; itemKey?: string; t
     const document = TextView.parse(preparedText(), STATIC_MARKDOWN_OPTIONS, extensions());
     return highlightDocument(document, searchRegExp(hit.needle), ordinal => searchHitColor(ordinal === hit.active));
   });
+  // Parse once per slow text update, never per opacity step. Fast output
+  // stays on TextView's incremental Markdown renderer throughout the reveal.
+  const fading = computed(() => Boolean(props.live && props.reveal?.tail() && !hasVisualizeDirective(props.text)));
+  const prose = computed(() => fading() ? TextView.parse(preparedText(), STREAMING_MARKDOWN_OPTIONS, extensions()) : null);
+  const displayDocument = computed(() => {
+    const document = prose();
+    const tail = props.reveal?.tail();
+    return document && tail ? fadeAnswerTail(document, preparedText(), tail, palette().text) : searchDocument();
+  });
   const figures = computed(() => {
     if (props.fullText) {
       return hasVisualizeDirective(props.fullText) ? extractVisualizeDirectives(props.fullText).figures : EMPTY_FIGURES;
@@ -3450,11 +3511,12 @@ function MarkdownBody(props: { text: string; live?: boolean; itemKey?: string; t
     return parsed().figures;
   });
   return (
-    <View style={{ width: "100%", gap: space.sm }}>
+    <View style={{ width: "100%", gap: space.sm, flexShrink: 0 }}
+      onLayout={props.live || props.reveal?.pending() ? props.reveal?.onLayout : undefined}>
       <If when={Boolean(preparedText())}>
         <TextView
-          markdown={searchDocument() ? null : preparedText()}
-          document={searchDocument()}
+          markdown={displayDocument() ? null : preparedText()}
+          document={displayDocument()}
           ref={selection.textViewRef}
           onSelectionChange={selection.changed}
           selectable
@@ -3515,17 +3577,20 @@ function MarkdownBody(props: { text: string; live?: boolean; itemKey?: string; t
  * opens as a preview cut at a safe paragraph break, and lays out the rest only
  * when the reader asks for it, so a session with a few huge answers opens fast.
  */
-function AnswerMarkdown(props: { text: string; live?: boolean; itemKey?: string; preserveFullReply?: boolean; turn?: TranscriptTurnView; pane?: 0 | 1; sessionKey?: string | null; searchKey?: string }) {
+function AnswerMarkdown(props: { text: string; live?: boolean; reveal?: AnswerReveal; itemKey?: string; preserveFullReply?: boolean; turn?: TranscriptTurnView; pane?: 0 | 1; sessionKey?: string | null; searchKey?: string }) {
   const large = computed(() => !props.live && !props.preserveFullReply && props.text.length > LARGE_MARKDOWN_CHARS);
   const cut = computed(() => (large() ? markdownPreviewCut(props.text) : props.text.length));
   const collapsed = computed(
     () => large() && cut() < props.text.length && !isFullReplyExpanded(props.itemKey ?? props.text.slice(0, 64)),
   );
   return (
-    <View style={{ width: "100%", gap: 6 }}>
+    <View
+      style={[{ width: "100%", gap: 6 }, props.reveal?.style()]}
+      onLayout={props.live || props.reveal?.pending() ? props.reveal?.onVisibleLayout : undefined}
+    >
       <If
         when={collapsed()}
-        else={<MarkdownBody text={props.text} live={props.live} itemKey={props.itemKey} turn={props.turn} pane={props.pane} sessionKey={props.sessionKey} searchKey={props.searchKey} />}
+        else={<MarkdownBody text={props.text} live={props.live} reveal={props.reveal} itemKey={props.itemKey} turn={props.turn} pane={props.pane} sessionKey={props.sessionKey} searchKey={props.searchKey} />}
       >
         <MarkdownBody text={markdownPreviewSlice(props.text, cut())} itemKey={props.itemKey} fullText={props.text} turn={props.turn} pane={props.pane} sessionKey={props.sessionKey} searchKey={props.searchKey} />
         <View style={{ alignSelf: "flex-start" }}>
@@ -3764,6 +3829,7 @@ function TranscriptItemView(props: {
         {item => (
           <SubagentCardGrid
             calls={item().calls}
+            turnId={props.turnId ?? props.turn?.turnId}
             groupKey={`${prefix()}${item().key}`}
             sessionKey={props.sessionKey ?? null}
             pane={pane}
@@ -3852,13 +3918,14 @@ function TurnWaitingIndicator(props: {
   );
 }
 
-/** Cheap O(items) check so TurnFooter never strips/joins markdown on mount. */
-function turnHasAssistantText(turn: unknown): boolean {
+/** Avoid joining the full answer on mount. BTW needs visible text for insertion. */
+function turnHasAssistantText(turn: unknown, visibleOnly = false): boolean {
   if (!turn || typeof turn !== "object") return false;
   const view = turn as { items?: ReadonlyArray<{ kind?: string; text?: string }> };
   if (Array.isArray(view.items)) {
     for (const item of view.items) {
-      if (item?.kind === "text" && typeof item.text === "string" && item.text.trim().length > 0) {
+      if (item?.kind === "text" && typeof item.text === "string" &&
+          (visibleOnly ? stripVisualizeDirectives(item.text) : item.text).trim().length > 0) {
         return true;
       }
     }
@@ -3867,14 +3934,72 @@ function turnHasAssistantText(turn: unknown): boolean {
   return turnAnswerText(turn).length > 0;
 }
 
-/** The answer text of one persisted turn, for its footer's copy button. */
+/** Keep leading indentation when quoting a code block. */
 function turnAnswerText(turn: unknown): string {
   return turnParts(turn)
     .filter(part => part.role === "assistant")
     .map(part => stripVisualizeDirectives(part.text))
     .filter(Boolean)
     .join("\n\n")
-    .trim();
+    .trimEnd();
+}
+
+function insertBtwExchange(turnId: string, answer: string): boolean {
+  const entry = sideQuestionHistory().find(item => item.turnId === turnId);
+  if (!entry || entry.state !== "done" || !answer || sideQuestionClosing()) return false;
+  const { parentSessionId, deviceId, workspaceId } = entry;
+  const key = sessionKey(parentSessionId, deviceId);
+  // BTW occupies the second pane, including when it was launched from a split.
+  // Reopen that parent before focusing, never append to the other visible chat.
+  if (activeSessionKey() !== key) {
+    const parent = sessionSummaryOnDevice(parentSessionId, deviceId);
+    if (!isSessionArchived(parent) && (parent || fleetSessionRow(deviceId, parentSessionId))) {
+      selectSession(parentSessionId, deviceId, workspaceId);
+    }
+    if (activeSessionKey() !== key) {
+      pushToast(tr("btw.parentUnavailable"), "warning");
+      return false;
+    }
+  }
+  const quote = [
+    `**${tr("btw.quoteTitle")}**`,
+    ...(entry.question ? [`**${tr("btw.quoteQuestion")}**`, entry.question] : []),
+    `**${tr("btw.quoteAnswer")}**`,
+    answer,
+  ].join("\n\n");
+  captureSessionDraft(key).update(draft => ({ ...draft, text: appendTranscriptQuote(draft.text, quote) }));
+  // On phones the side question is a modal. Keep keyboard focus inside it.
+  if (!compactLayout()) {
+    focusPane(0);
+    queueMicrotask(() => {
+      if (activeSessionKey() === key) composerInputRef?.focus();
+    });
+  }
+  return true;
+}
+
+function BtwInsertButton(props: { turn: unknown; turnId: string }) {
+  const insertedId = signal("");
+  const inserted = () => insertedId() === props.turnId;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  cleanup(() => clearTimeout(timer));
+  return (
+    <IconButton
+      icon={inserted() ? "check" : "corner-down-left"}
+      boxSize={messageActionSize()}
+      iconSize={flowMetadata.metadataIconSize}
+      testID={`btw-insert-${props.turnId}`}
+      accessibilityLabel={tr(inserted() ? "btw.inserted" : "btw.insert")}
+      tooltip={tr(inserted() ? "btw.inserted" : "btw.insert")}
+      onPress={() => {
+        const id = props.turnId;
+        if (inserted() || !insertBtwExchange(id, turnAnswerText(props.turn))) return;
+        insertedId.set(id);
+        clearTimeout(timer);
+        timer = setTimeout(() => insertedId.set(""), 1500);
+      }}
+    />
+  );
 }
 
 function turnTokenLabel(turn: unknown): string {
@@ -3890,6 +4015,24 @@ function turnTokenLabel(turn: unknown): string {
   if (typeof output === "number") parts.push(tr("chat.tokensOut", { count: formatTokens(output) }));
   if (typeof cached === "number") parts.push(tr("chat.tokensCached", { count: formatTokens(cached) }));
   return parts.join(" · ");
+}
+
+/** Older hosts only supplied the original model, duration and token counts. */
+function turnMetadataLabel(turn: unknown, prefs: TurnFooterPreferences | null | undefined): string {
+  if (prefs === undefined) return "";
+  const parts: string[] = [];
+  if (!prefs || prefs.model) parts.push(turnEffectiveModel(turn) ?? "");
+  if (!prefs || prefs.duration) parts.push(formatCompactDuration(turnDurationMs(turn)));
+  if (!prefs || prefs.token_usage) parts.push(turnTokenLabel(turn));
+  if (prefs?.ttft) {
+    const ttft = formatTtft(turnTtftMs(turn));
+    if (ttft) parts.push(tr("chat.turnTtft", { value: ttft }));
+  }
+  if (prefs?.output_rate) {
+    const rate = formatRate(turnOutputRate(turn));
+    if (rate) parts.push(tr("chat.turnRate", { value: rate }));
+  }
+  return parts.filter(Boolean).join(" · ");
 }
 
 function WhiteboardTurnReview(props: { turnId: () => string; sessionKey: () => string; attached: () => boolean; pane: 0 | 1 }) {
@@ -3938,17 +4081,20 @@ function WhiteboardTurnReview(props: { turnId: () => string; sessionKey: () => s
   </If>;
 }
 
-/** One footer per settled turn: copy the answer, fork from here, and what it cost. */
-/** Copy, fork and "{model} · {duration}": on hover only (spec §3 Assistant). */
-function TurnFooter(props: { turn: unknown; visible?: boolean; allowFork?: boolean; pane: 0 | 1 }) {
+/** Settled turns keep copy and fork available even when every detail is hidden. */
+function TurnFooter(props: {
+  turn: unknown;
+  preferences: TurnFooterReader;
+  visible?: boolean;
+  btw?: boolean;
+  pane: 0 | 1;
+}) {
   const secondary = props.pane === 1;
   const session = secondary ? secondarySessionKey : activeSessionKey;
   const running = secondary ? secondaryRunningTurnId : runningTurnId;
-  const hasAnswer = computed(() => turnHasAssistantText(props.turn));
+  const hasAnswer = computed(() => turnHasAssistantText(props.turn, props.btw));
   const turnId = computed(() => turnKeyOf(props.turn));
-  const meta = computed(() =>
-    [turnMetadataLabel(props.turn), turnTokenLabel(props.turn)].filter(Boolean).join(" · "),
-  );
+  const meta = computed(() => turnMetadataLabel(props.turn, props.preferences()));
   let copyTimer: ReturnType<typeof setTimeout> | null = null;
   cleanup(() => {
     if (copyTimer) {
@@ -3969,7 +4115,7 @@ function TurnFooter(props: { turn: unknown; visible?: boolean; allowFork?: boole
           accessibilityLabel={`copy-answer-${turnId()}`}
           tooltip={tr("chat.copyAnswer")}
           onPress={() => {
-            const text = turnAnswerText(props.turn);
+            const text = turnAnswerText(props.turn).trimStart();
             if (!text) return;
             const id = turnId();
             void Clipboard.writeText(text).then(() => {
@@ -3983,7 +4129,10 @@ function TurnFooter(props: { turn: unknown; visible?: boolean; allowFork?: boole
           }}
         />
       </If>
-      <If when={props.allowFork !== false && !running() && !isSubagentSession(session()) ? turnId() : ""}>
+      <If when={props.btw && hasAnswer() && (props.turn as TranscriptTurnView).status === "done"}>
+        <BtwInsertButton turn={props.turn} turnId={turnId()} />
+      </If>
+      <If when={!props.btw && !running() && !isSubagentSession(session()) ? turnId() : ""}>
         {id => (
           <IconButton
             icon="git-branch"
@@ -4333,7 +4482,6 @@ function ConversationWelcome(props: {
   const width = signal(0);
   return <Scroll
     smoothWheel
-    wheelLineHeight={CONVERSATION_WHEEL_LINE_HEIGHT}
     onLayout={event => width.set(event.bounds.size.width)}
     style={{ flex: 1, minHeight: 0 }}
     contentStyle={{ flexGrow: 1, paddingTop: space.xl, paddingBottom: space.x3l }}
@@ -4367,18 +4515,57 @@ function DesktopWelcome() {
   </View>;
 }
 
-/** Subtle elevated floating circular scroll-to-bottom control. */
-function LatestPill(props?: { onPress?: () => void; accessibilityLabel?: string }) {
-  const motion = enterMotion("fadeInUp", MOTION_DURATION.fast);
+/** Subtle elevated floating circular scroll-to-bottom control with a linear fade. */
+function LatestPill(props: { visible: () => boolean; onPress?: () => void; accessibilityLabel?: string }) {
+  const initialVisible = untracked(props.visible);
+  const mounted = signal(initialVisible);
+  const progress = createAnimatedValue(initialVisible ? 1 : 0);
+  let activeAnim: CompositeAnimation | null = null;
+  let seq = 0;
+
+  effect(() => {
+    const show = props.visible();
+    seq += 1;
+    const ticket = seq;
+    activeAnim?.stop();
+    activeAnim = null;
+
+    if (isHeadlessMotionSync()) {
+      mounted.set(show);
+      progress.set(show ? 1 : 0);
+      return;
+    }
+
+    if (show) mounted.set(true);
+    else if (!untracked(mounted)) return;
+    activeAnim = Animated.timing(progress, {
+      toValue: show ? 1 : 0,
+      duration: motionReduced() ? REDUCED_MOTION_FADE_MS : MOTION_DURATION.fast,
+      easing: MOTION_LINEAR,
+    });
+    void activeAnim.start(({ finished }) => {
+      if (seq !== ticket) return;
+      activeAnim = null;
+      if (finished && !show && !untracked(props.visible)) mounted.set(false);
+    });
+  });
+  cleanup(() => {
+    seq += 1;
+    activeAnim?.stop();
+    activeAnim = null;
+  });
+
+  const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [8, 0] });
+  const scale = progress.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] });
   const size = () => (compactLayout() ? 36 : controlHeight.md);
   return (
-    <NativeButton
-      accessibilityLabel={props?.accessibilityLabel ?? "Latest"}
-      tooltip={resolveTooltip(tr("sessions.latest"))}
-      hitSlop={compactLayout() ? touchSlop(36) : undefined}
-      onPress={props?.onPress ?? jumpToTranscriptEndSmooth}
-      style={[
-        {
+    <If when={mounted()}>
+      <NativeButton
+        accessibilityLabel={props.accessibilityLabel ?? "Latest"}
+        tooltip={resolveTooltip(tr("sessions.latest"))}
+        hitSlop={compactLayout() ? touchSlop(36) : undefined}
+        onPress={props.onPress ?? jumpToTranscriptEndSmooth}
+        style={{
           position: "absolute",
           bottom: space.sm,
           ...(compactLayout() ? { right: space.md } : { alignSelf: "center" }),
@@ -4387,24 +4574,28 @@ function LatestPill(props?: { onPress?: () => void; accessibilityLabel?: string 
           alignItems: "center",
           justifyContent: "center",
           borderRadius: radii.pill,
+          borderCurve: "continuous",
           borderWidth: 1,
           borderColor: palette().borderStrong,
-          backgroundColor: palette().glassOverlayBg,
-          backdropFilter: "blur(12px)",
+          // Opaque elevated surface keeps macOS shadows on the unmasked 120Hz
+          // shadowPath fast path and avoids live backdrop blur over the scrolling list.
+          backgroundColor: palette().surfaceElevated,
           boxShadow: palette().shadowOverlay,
+          opacity: progress,
+          transform: motionReduced() ? undefined : [{ translateY }, { scale }],
+          pointerEvents: props.visible() ? "auto" : "none",
           transformOrigin: "bottom center",
           cursor: "pointer",
           userSelect: "none",
           ...pressTransition(MOTION_DURATION.fast),
-        },
-        motion.style,
-      ]}
-      hoverStyle={{ backgroundColor: palette().panelHover }}
-      activeStyle={tactileActiveStyle(0.95)}
-      focusVisibleStyle={focusRingStyle()}
-    >
-      <Icon name="arrow-down" size={14} color={palette().text} />
-    </NativeButton>
+        }}
+        hoverStyle={{ backgroundColor: palette().panelHover }}
+        activeStyle={tactileActiveStyle(0.95)}
+        focusVisibleStyle={focusRingStyle()}
+      >
+        <Icon name="arrow-down" size={14} color={palette().text} />
+      </NativeButton>
+    </If>
   );
 }
 
@@ -4644,6 +4835,7 @@ function markRecentlySettledTurn(turnId: string): void {
 function TranscriptTextRow(props: {
   row: () => Extract<TranscriptBlockRow, { kind: "text" }>;
   pane: 0 | 1;
+  onTailResize?: (deltaHeight: number) => void;
   /** Find-in-conversation highlight (`transcriptSearchRowKey`), "" for none. */
   searchKey?: string;
 }) {
@@ -4660,10 +4852,23 @@ function TranscriptTextRow(props: {
         : full.length;
     return full.slice(start, end);
   });
+  const reveal = createAnswerReveal(
+    resolvedText,
+    () => `${props.row().sessionKey}/${props.row().key}`,
+    () => props.row().live,
+    () => {
+      const slice = props.row().liveSlice;
+      if (!slice || typeof slice.pane === "function") return true;
+      const started = liveTextStartedAt(slice.pane, slice.roundId, slice.start);
+      return started !== undefined && Date.now() - started < 500;
+    },
+    props.onTailResize,
+  );
   return (
     <If when={hasVisibleTextFrom(resolvedText())}>
       <AnswerMarkdown
-        text={resolvedText()}
+        text={reveal.text()}
+        reveal={reveal}
         live={props.row().live}
         turn={props.row().transcriptTurn}
         pane={props.pane}
@@ -4686,6 +4891,7 @@ function TranscriptTextRow(props: {
  * and item kinds never leaks stale UI state.
  */
 function TranscriptBlockCell(props: {
+  footerPreferences: TurnFooterReader;
   row: () => TranscriptBlockRow;
   pane?: 0 | 1;
   livePane?: LivePane;
@@ -4741,32 +4947,8 @@ function TranscriptBlockCell(props: {
       ? liveBlockEnterMotion({ travel: 4, duration: 185 })
       : null;
 
-  let lastMeasuredKey = "";
-  let lastMeasuredHeight = 0;
-
-  const handleLiveLayout = (event: { bounds: Bounds }) => {
-    const current = untracked(props.row);
-    const nextHeight = event.bounds.size.height;
-    if (!current.live || current.kind !== "text") {
-      lastMeasuredKey = current.key;
-      lastMeasuredHeight = nextHeight;
-      return;
-    }
-    if (lastMeasuredKey === current.key && lastMeasuredHeight > 0) {
-      const delta = nextHeight - lastMeasuredHeight;
-      if (delta > 0.5) {
-        props.onTailResize?.(delta);
-      }
-    }
-    lastMeasuredKey = current.key;
-    lastMeasuredHeight = nextHeight;
-  };
-
   return (
-    <View
-      style={{ width: "100%", alignItems: "center" }}
-      onLayout={props.row().live && props.row().kind === "text" ? handleLiveLayout : undefined}
-    >
+    <View style={{ width: "100%", alignItems: "center" }}>
       <View
         accessibilityLabel={
           userRow()?.accessibilityLabel ??
@@ -4816,7 +4998,7 @@ function TranscriptBlockCell(props: {
         </If>
 
         <If when={textRow()}>
-          {r => <TranscriptTextRow row={r} pane={props.pane ?? 0} searchKey={searchKey()} />}
+          {r => <TranscriptTextRow row={r} pane={props.pane ?? 0} searchKey={searchKey()} onTailResize={props.onTailResize} />}
         </If>
 
         <If when={itemRow()}>
@@ -4928,10 +5110,11 @@ function TranscriptBlockCell(props: {
                     {key => <WhiteboardTurnReview turnId={() => r().turnId} sessionKey={key} attached={() => Boolean(r().attachedWhiteboard)} pane={isSecondary ? 1 : 0} />}
                   </If>
                   <TurnFooter
+                    preferences={props.footerPreferences}
                     pane={props.pane ?? 0}
                     turn={r().turn}
                     visible={hoveredSignal() === r().turnKey || compactLayout()}
-                    allowFork={!r().ephemeral && !props.ephemeral}
+                    btw={r().ephemeral || props.ephemeral}
                   />
                 </>
               }
@@ -5019,7 +5202,7 @@ interface SessionTranscriptListProps {
   onDismissSendNotice: () => void;
 }
 
-type TranscriptStage = "settled" | "fading-out" | "waiting-load" | "loading-shown";
+type TranscriptStage = "settled" | "waiting-load" | "loading-shown";
 
 interface TranscriptSnapshot {
   key: string;
@@ -5037,13 +5220,13 @@ const FOLDED_STEP_REVEAL_ROOM = 96;
 /**
  * Single virtualized transcript list shared by Primary, Secondary Split, and BTW panes.
  * Guarantees identical scroll geometry, unified live/settled cells, non-text
- * folding, jump rail, latest pill, notice/error banners, and a calm two-phase
- * cross-dissolve (outgoing fades out -> incoming fades in, with a short grace
- * window that prevents flashing a loading placeholder on fast/cached switches).
+ * folding, jump rail, latest pill and notices. Delay the loading placeholder
+ * only, so a cached session can replace the current one in the same commit.
  */
 function SessionTranscriptList(props: SessionTranscriptListProps) {
   const composer = props.isBtw ? btwSlash.pane : (props.pane === 1 ? secondarySlash : primarySlash).pane;
   const selection = useTranscriptSelection(composer.deviceId);
+  const footerPreferences = useTurnFooterPreferences(composer.deviceId);
   const quote = (text: string) => {
     composer.draft.update(draft => appendTranscriptQuote(draft, text));
     focusPane(props.pane);
@@ -5067,269 +5250,70 @@ function SessionTranscriptList(props: SessionTranscriptListProps) {
   const initialKey = untracked(props.sessionKey);
   const initialLoading = untracked(props.isLoadingEmpty);
   const displayedKey = signal(initialKey);
-  const frozenSnapshot = signal<TranscriptSnapshot | null>(null);
   const stage = signal<TranscriptStage>(
     initialLoading ? (isHeadlessMotionSync() ? "loading-shown" : "waiting-load") : "settled",
   );
   const stageOpacity = createAnimatedValue(initialLoading && !isHeadlessMotionSync() ? 0 : 1);
 
   let lastLive: TranscriptSnapshot | null = null;
-  let mountedListEl: ListRef | undefined;
   let stageViewEl: ViewRef | undefined;
   let stageHeight = 0;
-  let activeFade: CompositeAnimation | null = null;
-  let fadeSeq = 0;
-  let fadeInRaf: number | null = null;
   let graceTimer: ReturnType<typeof setTimeout> | null = null;
-  let switchStartedAt = Date.now();
-
-  const fadeOutMs = () =>
-    motionReduced()
-      ? 75
-      : motionDuration(MOTION_DURATION.sessionFadeOutMobile, {
-          desktopMs: MOTION_DURATION.sessionFadeOutDesktop,
-        });
-  const fadeInMs = () =>
-    motionReduced()
-      ? 100
-      : motionDuration(MOTION_DURATION.sessionFadeInMobile, {
-          desktopMs: MOTION_DURATION.sessionFadeInDesktop,
-        });
-  const loadingFadeOutMs = () => (motionReduced() ? 70 : 95);
 
   const cancelGrace = () => {
-    if (graceTimer !== null) {
-      clearTimeout(graceTimer);
-      graceTimer = null;
-    }
+    if (graceTimer !== null) clearTimeout(graceTimer);
+    graceTimer = null;
   };
-  const cancelFadeInRaf = () => {
-    if (fadeInRaf !== null) {
-      if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(fadeInRaf);
-      fadeInRaf = null;
-    }
-  };
-  const stopFade = () => {
-    fadeSeq += 1;
-    cancelFadeInRaf();
-    activeFade?.stop();
-    activeFade = null;
-  };
-  const fadeTo = (
-    toValue: number,
-    duration: number,
-    easing: [number, number, number, number],
-    onDone?: () => void,
-  ) => {
-    stopFade();
-    const mySeq = fadeSeq;
-    activeFade = Animated.timing(stageOpacity, { toValue, duration, easing });
-    void activeFade.start(({ finished }) => {
-      if (fadeSeq !== mySeq) return;
-      activeFade = null;
-      if (finished) onDone?.();
-    });
-  };
-  const startFadeIn = () => {
-    stopFade();
-    const mySeq = fadeSeq;
-    const run = () => {
-      fadeInRaf = null;
-      if (fadeSeq !== mySeq) return;
-      fadeTo(1, fadeInMs(), MOTION_EASE_DRAWER_BEZIER);
-    };
-    if (typeof requestAnimationFrame === "function") {
-      fadeInRaf = requestAnimationFrame(run);
-    } else {
-      run();
-    }
-  };
-  const scheduleGrace = (targetKey: string) => {
-    cancelGrace();
-    const remaining = Math.max(0, MOTION_DURATION.sessionLoadingGrace - (Date.now() - switchStartedAt));
-    graceTimer = setTimeout(() => {
-      graceTimer = null;
-      if (
-        untracked(displayedKey) === targetKey &&
-        untracked(stage) === "waiting-load" &&
-        untracked(props.isLoadingEmpty)
-      ) {
-        stage.set("loading-shown");
-        stageOpacity.set(0);
-        startFadeIn();
-      }
-    }, remaining);
-  };
-  const commitTarget = (targetKey: string) => {
-    cancelGrace();
-    stopFade();
-    props.onCommitSession?.(targetKey);
-    lastLive = null;
-    const loading = untracked(props.isLoadingEmpty);
-    batch(() => {
-      frozenSnapshot.set(null);
-      displayedKey.set(targetKey);
-      if (isHeadlessMotionSync()) {
-        stage.set(loading ? "loading-shown" : "settled");
-      } else {
-        stage.set(loading ? "waiting-load" : "settled");
-      }
-    });
-    if (isHeadlessMotionSync()) {
+  const showStage = (next: "settled" | "loading-shown") => {
+    stage.set(next);
+    if (isHeadlessMotionSync() || motionReduced()) {
       stageOpacity.set(1);
       return;
     }
-    stageOpacity.set(0);
-    if (loading) {
-      scheduleGrace(targetKey);
-    } else {
-      startFadeIn();
-    }
+    // One short fade for both cached and newly loaded transcripts.
+    stageOpacity.set(0.85);
+    void stageOpacity.timing(1, {
+      duration: motionDuration(MOTION_DURATION.sessionFadeInMobile, {
+        desktopMs: MOTION_DURATION.sessionFadeInDesktop,
+      }),
+      easing: MOTION_LINEAR,
+    });
   };
 
-  if (initialLoading && !isHeadlessMotionSync()) {
-    scheduleGrace(initialKey);
-  }
-
-  // Track session switches: dissolve outgoing session out cleanly before mounting incoming.
   effect(() => {
-    const nextKey = props.sessionKey();
-    const shownKey = untracked(displayedKey);
-    const currentStage = untracked(stage);
-
-    if (nextKey === shownKey) {
-      // User toggled A -> B -> A mid fade-out: recover smoothly back to full opacity.
-      if (currentStage === "fading-out" && !untracked(props.isLoadingEmpty)) {
-        stopFade();
-        batch(() => {
-          frozenSnapshot.set(null);
-          stage.set("settled");
-        });
-        if (mountedListEl) {
-          props.scrollController.attach(mountedListEl);
-          props.onListRef(mountedListEl);
-        }
-        fadeTo(1, fadeInMs(), MOTION_EASE_DRAWER_BEZIER);
-      }
-      return;
+    const key = props.sessionKey();
+    const switched = key !== untracked(displayedKey);
+    if (switched) {
+      cancelGrace();
+      props.onCommitSession?.(key);
+      lastLive = null;
+      displayedKey.set(key);
     }
-
-    switchStartedAt = Date.now();
-    cancelGrace();
-
-    if (isHeadlessMotionSync()) {
-      commitTarget(nextKey);
-      return;
-    }
-
-    // Canvas is already invisible (waiting for load or queued for first-frame fade-in): swap straight in.
-    if (currentStage === "waiting-load" || fadeInRaf !== null) {
-      commitTarget(nextKey);
-      return;
-    }
-
-    // Already dissolving an older view to 0: let the active fade finish and land directly on `nextKey`.
-    if (currentStage === "fading-out") {
-      return;
-    }
-
-    const outgoing = lastLive && lastLive.key === shownKey ? lastLive : null;
-    if (!outgoing) {
-      commitTarget(nextKey);
-      return;
-    }
-
-    // Detach scroll controller immediately so the incoming session's data updates
-    // cannot jump the fading-out list's scroll position.
-    props.scrollController.attach(undefined);
-    batch(() => {
-      frozenSnapshot.set(outgoing);
-      stage.set("fading-out");
-    });
-    fadeTo(0, fadeOutMs(), MOTION_EASE_STANDARD_BEZIER, () => {
-      commitTarget(untracked(props.sessionKey));
-    });
-  });
-
-  // Track loading completion for the currently displayed session.
-  effect(() => {
     const loading = props.isLoadingEmpty();
-    const nextKey = props.sessionKey();
-    const shownKey = untracked(displayedKey);
-    const currentStage = untracked(stage);
-    if (nextKey !== shownKey) return;
-
+    const current = untracked(stage);
     if (isHeadlessMotionSync()) {
-      if (loading && currentStage !== "loading-shown") stage.set("loading-shown");
-      else if (!loading && currentStage !== "settled") stage.set("settled");
+      stage.set(loading ? "loading-shown" : "settled");
       return;
     }
-
     if (!loading) {
-      if (currentStage === "waiting-load") {
-        cancelGrace();
-        stage.set("settled");
-        stageOpacity.set(0);
-        startFadeIn();
-      } else if (currentStage === "loading-shown") {
-        const staysWelcome = Boolean(untracked(() => props.empty?.())) && Boolean(props.emptyView);
-        if (staysWelcome) {
-          // Blank session confirmed: keep the welcome view anchored at identical bounds
-          // and let its caption switch calmly from "Loading..." to the welcome title.
-          stage.set("settled");
-        } else if (fadeInRaf !== null) {
-          // Loading view has not even begun fading in yet (opacity is still 0).
-          stopFade();
-          stage.set("settled");
-          stageOpacity.set(0);
-          startFadeIn();
-        } else {
-          // Messages arrived after a slow remote load: dissolve loading state out, then fade list in.
-          batch(() => {
-            frozenSnapshot.set({
-              key: shownKey,
-              rows: [],
-              railRows: [],
-              hasEarlier: false,
-              visibleTurnCount: 0,
-              showEmpty: true,
-              showLoading: true,
-            });
-            stage.set("fading-out");
-          });
-          fadeTo(0, loadingFadeOutMs(), MOTION_EASE_STANDARD_BEZIER, () => {
-            if (untracked(props.sessionKey) !== shownKey) {
-              commitTarget(untracked(props.sessionKey));
-              return;
-            }
-            batch(() => {
-              frozenSnapshot.set(null);
-              stage.set("settled");
-            });
-            stageOpacity.set(0);
-            startFadeIn();
-          });
-        }
-      }
+      cancelGrace();
+      if (switched || current !== "settled") showStage("settled");
       return;
     }
-
-    // Re-entered loading on the same session while settled & empty.
-    if (currentStage === "settled") {
-      switchStartedAt = Date.now();
-      stage.set("waiting-load");
-      stageOpacity.set(0);
-      scheduleGrace(shownKey);
-    }
+    if (!switched && (graceTimer !== null || current === "loading-shown")) return;
+    stage.set("waiting-load");
+    graceTimer = setTimeout(() => {
+      graceTimer = null;
+      if (untracked(displayedKey) === key && untracked(props.isLoadingEmpty)) showStage("loading-shown");
+    }, MOTION_DURATION.sessionLoadingGrace);
   });
 
-  const activeSnapshot = (): TranscriptSnapshot => {
-    const frozen = frozenSnapshot();
-    if (frozen) return frozen;
+  // The list, rail, header and empty state share the same snapshot during a flush.
+  const activeSnapshot = computed<TranscriptSnapshot>(() => {
     const currentKey = props.sessionKey();
     const shownKey = displayedKey();
     // During the synchronous flush right after selectSession(B), hold A's last live
-    // snapshot until the switch effect freezes it so `<List>` never empties for 1 frame.
+    // snapshot until the new key is committed.
     if (!isHeadlessMotionSync() && currentKey !== shownKey && lastLive && lastLive.key === shownKey) {
       return lastLive;
     }
@@ -5350,14 +5334,15 @@ function SessionTranscriptList(props: SessionTranscriptListProps) {
       lastLive = snap;
     }
     return snap;
-  };
+  });
 
+  const railRows = computed(() => activeSnapshot().railRows);
   const turnRowsByKey = computed(() => {
     const map = new Map<string, TurnRow>();
-    for (const row of activeSnapshot().railRows) map.set(row.key, row);
+    for (const row of railRows()) map.set(row.key, row);
     return map;
   });
-  const isTransitioning = () => stage() === "fading-out" || stage() === "waiting-load";
+  const isTransitioning = () => stage() === "waiting-load";
   props.scrollController.setStartReachHandler(() => {
     if (isTransitioning() || !props.hasEarlier() || props.loadingEarlier()) return;
     props.onLoadEarlier();
@@ -5365,7 +5350,7 @@ function SessionTranscriptList(props: SessionTranscriptListProps) {
   cleanup(() => {
     props.scrollController.setStartReachHandler(null);
     cancelGrace();
-    stopFade();
+    void stageOpacity.stop();
   });
   // The list inserts a folded group's steps where the group sits and keeps the rows under the
   // click where they were, so opening a group near the bottom edge puts its steps below the
@@ -5421,7 +5406,6 @@ function SessionTranscriptList(props: SessionTranscriptListProps) {
           <View style={{ flex: 1, minHeight: 0 }}>
             <List<TranscriptBlockRow>
               ref={el => {
-                mountedListEl = el;
                 if (!untracked(isTransitioning)) {
                   props.scrollController.attach(el);
                   props.onListRef(el);
@@ -5429,8 +5413,7 @@ function SessionTranscriptList(props: SessionTranscriptListProps) {
               }}
               smoothWheel
               keyboardDismissMode={compactLayout() ? "on-drag" : undefined}
-              wheelLineHeight={CONVERSATION_WHEEL_LINE_HEIGHT}
-              scrollEventThrottle={16}
+              scrollEventThrottle={0}
               viewabilityConfig={{ minimumViewTime: 80 }}
               style={{ flex: 1, minHeight: 0 }}
               each={activeSnapshot().rows}
@@ -5465,7 +5448,7 @@ function SessionTranscriptList(props: SessionTranscriptListProps) {
                 if (!isTransitioning()) props.onViewableItemsChange(info.viewableItems);
               }}
               contentStyle={{
-                paddingHorizontal: props.paddingHorizontal ? props.paddingHorizontal() : paneColumnPadX(activeSnapshot().railRows.length >= 2),
+                paddingHorizontal: props.paddingHorizontal ? props.paddingHorizontal() : paneColumnPadX(railRows().length >= 2),
                 paddingTop: space.xl - TRANSCRIPT_TURN_GAP,
                 paddingBottom: shortTypingViewport() ? space.xs : space.x3l + space.md,
                 gap: 0,
@@ -5475,6 +5458,7 @@ function SessionTranscriptList(props: SessionTranscriptListProps) {
               {row => (
                 <TranscriptSelectionContext.Provider value={selection}>
                   <TranscriptBlockCell
+                    footerPreferences={footerPreferences}
                     row={row}
                     pane={props.pane}
                     livePane={props.livePane}
@@ -5546,7 +5530,7 @@ function SessionTranscriptList(props: SessionTranscriptListProps) {
           <TranscriptSelectionToolbar selection={selection} onQuote={quote} onBtw={btw} />
           <If when={!props.hideRail?.()}>
             <TurnJumpRail
-              rows={() => activeSnapshot().railRows}
+              rows={railRows}
               previewOf={key => turnJumpPreviewFromRow(turnRowsByKey().get(key))}
               activeKey={props.activeRailKey}
               onJump={props.onJumpTurn}
@@ -5555,12 +5539,11 @@ function SessionTranscriptList(props: SessionTranscriptListProps) {
             />
           </If>
 
-          <If when={stage() === "settled" && !props.scrollController.following()}>
-            <LatestPill
-              accessibilityLabel={props.latestAccessibilityLabel}
-              onPress={props.onJumpLatest}
-            />
-          </If>
+          <LatestPill
+            visible={() => stage() === "settled" && !props.scrollController.following()}
+            accessibilityLabel={props.latestAccessibilityLabel}
+            onPress={props.onJumpLatest}
+          />
         </If>
       </View>
       <If when={!props.isBtw}>
@@ -5571,31 +5554,39 @@ function SessionTranscriptList(props: SessionTranscriptListProps) {
 }
 
 function remapPaneUiStateForTransfer(kind: "swap" | "promote"): void {
-  if (kind === "swap") {
-    expandedUserMessages.update(keys =>
-      keys.map(key => (key.startsWith("btw-") ? key : key.startsWith("sec-") ? key.slice(4) : `sec-${key}`)),
-    );
-    thinkingOverrides.update(current => {
-      const next: Record<string, boolean> = {};
-      for (const [key, value] of Object.entries(current)) {
-        if (key.startsWith("sec-live-thinking")) next[key.slice(4)] = value;
-        else if (key.startsWith("live-thinking")) next[`sec-${key}`] = value;
-        else next[key] = value;
+  const userEntries = [...expandedUserMessageSignals.entries()]
+    .filter(([, sig]) => untracked(sig))
+    .map(([key]) => key);
+  const thinkingEntries = [...thinkingExpandedSignals.entries()]
+    .map(([key, sig]) => [key, untracked(sig)] as const)
+    .filter(([, value]) => value);
+
+  batch(() => {
+    resetExpandedUserMessages();
+    resetThinkingOverrides();
+    if (kind === "swap") {
+      for (const key of userEntries) {
+        const nextKey = key.startsWith("btw-") ? key : key.startsWith("sec-") ? key.slice(4) : `sec-${key}`;
+        userMessageExpandedSignal(nextKey).set(true);
       }
-      return next;
-    });
-    return;
-  }
-  expandedUserMessages.update(keys =>
-    keys.flatMap(key => (key.startsWith("btw-") ? [key] : key.startsWith("sec-") ? [key.slice(4)] : [])),
-  );
-  thinkingOverrides.update(current => {
-    const next: Record<string, boolean> = {};
-    for (const [key, value] of Object.entries(current)) {
-      if (key.startsWith("sec-live-thinking")) next[key.slice(4)] = value;
-      else if (!key.startsWith("live-thinking")) next[key] = value;
+      for (const [key, value] of thinkingEntries) {
+        const nextKey = key.startsWith("sec-live-thinking")
+          ? key.slice(4)
+          : key.startsWith("live-thinking")
+            ? `sec-${key}`
+            : key;
+        thinkingExpandedSignal(nextKey).set(value);
+      }
+      return;
     }
-    return next;
+    for (const key of userEntries) {
+      if (key.startsWith("btw-")) userMessageExpandedSignal(key).set(true);
+      else if (key.startsWith("sec-")) userMessageExpandedSignal(key.slice(4)).set(true);
+    }
+    for (const [key, value] of thinkingEntries) {
+      if (key.startsWith("sec-live-thinking")) thinkingExpandedSignal(key.slice(4)).set(value);
+      else if (!key.startsWith("live-thinking")) thinkingExpandedSignal(key).set(value);
+    }
   });
 }
 
@@ -5767,8 +5758,8 @@ function Transcript() {
           resetExpandedCards();
           resetFullReplySignals();
           liveStreamedTurnIds.clear();
-          thinkingOverrides.set({});
-          expandedUserMessages.set([]);
+          resetThinkingOverrides();
+          resetExpandedUserMessages();
         });
       }
     }
@@ -6043,7 +6034,7 @@ function createComposerSlash(pane: ComposerSlashPane) {
   const handoff = () => !pane.isBtw && (pane.index === 1 ? secondaryComposerDraft : primaryComposerDraft).acpHandoff();
   const placement = signal<Placement>("top");
   const selectedIndex = signal(0);
-  const dismissedDraft = signal<string | null>(null);
+  const dismissed = signal(false);
   const picked = signal<{ key: string; name: string; id: string; version?: string } | null>(null);
   const tokenOpen = computed(() => /^\/\S*$/.test(pane.draft()));
   const caret = signal<{ text: string; end: number } | null>(null);
@@ -6052,12 +6043,18 @@ function createComposerSlash(pane: ComposerSlashPane) {
     const text = pane.draft();
     const selection = caret();
     const end = selection?.text === text ? selection.end : text.length;
-    const match = /\s(\/[^\s/]*)$/.exec(text.slice(0, end));
-    if (!match) return null;
-    const token = match[1]!;
+    // A leading slash belongs to the command picker. Only inspect the
+    // candidate at the caret, without copying the rest of a pasted draft.
+    const start = text.lastIndexOf("/", end - 1);
+    if (start <= 0 || !/\s/.test(text[start - 1]!)) return null;
+    const token = text.slice(start, end);
+    if (/\s/.test(token)) return null;
+    const suffix = /[^\s/]*/y;
+    suffix.lastIndex = end;
+    suffix.test(text);
     return {
-      start: end - token.length,
-      end: end + /^[^\s/]*/.exec(text.slice(end))![0].length,
+      start,
+      end: suffix.lastIndex,
       query: token,
     };
   });
@@ -6096,11 +6093,8 @@ function createComposerSlash(pane: ComposerSlashPane) {
   });
   const rows = computed(() => sections().flatMap(section => section.rows));
   const visible = () => Boolean(pane.sessionKey()) && focusedPane() === pane.index && !searchOpen()
-    && (tokenOpen() || Boolean(inlineToken())) && !mentionOpen() && dismissedDraft() !== pane.draft();
-  const dismiss = () => {
-    const draft = pane.draft();
-    if (draft) dismissedDraft.set(draft);
-  };
+    && (tokenOpen() || Boolean(inlineToken())) && !mentionOpen() && !dismissed();
+  const dismiss = () => dismissed.set(true);
   const cancel = () => {
     if (inlineToken()) dismiss();
     else pane.draft.set("");
@@ -6490,7 +6484,10 @@ function createComposerSlash(pane: ComposerSlashPane) {
       cleanup(() => clearInterval(poll));
     });
     effect(() => {
+      // Dismiss only until the next edit or session change, even if the same text returns.
+      pane.sessionKey();
       pane.draft();
+      dismissed.set(false);
       selectedIndex.set(0);
     });
     effect(() => {
@@ -6554,8 +6551,8 @@ function submitSideQuestionPrompt(rawText?: string): void {
     return;
   }
   const hasReasoningOverride = sideQuestionReasoningOverride() !== undefined;
-  const contextOverride = sideQuestionContextLengthOverride();
   const explicitModel = sideQuestionModelOverride();
+  const contextOverride = sideQuestionContextLengthOverride(btwEffectiveModelId());
   const modelId = explicitModel ?? (hasReasoningOverride || contextOverride !== null ? btwEffectiveModelId() : null);
   void askSideQuestion(
     {
@@ -6563,7 +6560,9 @@ function submitSideQuestionPrompt(rawText?: string): void {
       modelId,
       hasExplicitReasoning: hasReasoningOverride,
       reasoningPreset: sideQuestionReasoningOverride() ?? null,
-      contextWindowOverride: contextOverride,
+      contextWindowOverride: contextOverride ?? (explicitModel
+        ? contextOverrideForModelPick(parent.sessionId, parent.deviceId, explicitModel)
+        : undefined),
     },
     text,
   );
@@ -6676,7 +6675,6 @@ function SlashCommandRow(props: {
       }}
       hoverStyle={popoverRowHoverStyle()}
       activeStyle={popoverRowActiveStyle()}
-      focusVisibleStyle={focusRingStyle(-1)}
     >
       {props.children}
     </View>
@@ -7070,7 +7068,7 @@ function ComposerPermissionShield(props: {
           width: props.showLabel ? undefined : boxSize(),
           paddingHorizontal: props.showLabel ? space.sm : undefined,
           gap: props.showLabel ? space.xs : undefined,
-          height: boxSize(),
+          minHeight: boxSize(),
           borderRadius: radii.pill,
           backgroundColor: pickerActive()
             ? props.embedded && !touch() ? palette().panelRaised : palette().surfaceSubtle
@@ -7117,12 +7115,7 @@ function PermissionModeSurface(props: { placement: Placement; align: "start" | "
     permissionModePlacement.set("top");
   });
   const hoveredKey = signal<string | null>(null);
-  const rowRects = signal<Record<string, { y: number; height: number }>>({});
-  const recordRowRect = (key: string, y: number, height: number) => {
-    const old = rowRects()[key];
-    if (old && old.y === y && old.height === height) return;
-    rowRects.update(current => ({ ...current, [key]: { y, height } }));
-  };
+  const rowRects = createRowMetrics();
   const targetSessionId = () => permissionModeTarget()?.sessionId ?? activeSessionId();
   const targetDevice = () => permissionModeTarget()?.deviceId ?? activeSessionDevice();
   const isPreCreatedBtw = () => Boolean(permissionModeTarget()?.btw) && !sideQuestionChildId();
@@ -7154,10 +7147,7 @@ function PermissionModeSurface(props: { placement: Placement; align: "start" | "
         style={{ position: "relative", gap: POPOVER_ROW_GAP }}
       >
         <SlidingRowHighlight
-          activeRect={() => {
-            const key = hoveredKey();
-            return key ? (rowRects()[key] ?? null) : null;
-          }}
+          activeRect={() => rowRects.rect(hoveredKey())}
           backgroundColor={listRowHoverBg}
           radius={radii.pill}
         />
@@ -7172,7 +7162,7 @@ function PermissionModeSurface(props: { placement: Placement; align: "start" | "
                 accessibilityDescription={detail()}
                 tooltip={<TooltipBubble shape="soft" text={detail()} placement={props.align === "end" ? "left" : "right"} />}
                 onMouseEnter={() => hoveredKey.set(key)}
-                onLayout={event => recordRowRect(key, event.bounds.origin.y, event.bounds.size.height)}
+                onLayout={event => rowRects.set(key, event.bounds.origin.y, event.bounds.size.height)}
                 onPress={() => {
                   const target = permissionModeTarget();
                   permissionModeTarget.set(null);
@@ -7361,7 +7351,7 @@ function ContextUsageRing(props: {
   const boxSize = () => props.embedded ? COMPOSER_INNER_CONTROL_SIZE : COMPOSER_CONTROL_HEIGHT;
   const animatePillMorph = () => {
     if (!props.embedded || isHeadlessMotionSync() || motionReduced()) return;
-    buttonRef?.animateLayout({ type: "spring", stiffness: 520, damping: 44 });
+    buttonRef?.animateLayout({ type: "linear", duration: MOTION_DURATION.fast });
   };
   return (
     <If when={usageForPane()}>
@@ -7423,7 +7413,7 @@ function ContextUsageRing(props: {
                 position: "relative",
                 width: expanded() ? undefined : boxSize(),
                 minWidth: boxSize(),
-                height: boxSize(),
+                minHeight: boxSize(),
                 paddingHorizontal: expanded() ? 3 : 0,
                 alignItems: "center",
                 justifyContent: "center",
@@ -7474,7 +7464,7 @@ function ContextUsageRing(props: {
                   style={{
                     position: "relative",
                     overflow: "hidden",
-                    height: 20,
+                    minHeight: 20,
                     minWidth: 42,
                     paddingHorizontal: space.sm,
                     alignItems: "center",
@@ -7884,7 +7874,7 @@ function ContextUsageSurface(props: { usage: NonNullable<ReturnType<typeof popov
               const tokens = Number(value);
               if (!Number.isFinite(tokens) || tokens <= 0) return;
               if (target().isBtw) {
-                sideQuestionContextLengthOverride.set(tokens);
+                setSideQuestionContextLength(btwEffectiveModelId(), tokens);
                 return;
               }
               void chooseContextLength(tokens, sessionModelTarget(), { keepOpen: true });
@@ -7902,7 +7892,7 @@ function ContextUsageSurface(props: { usage: NonNullable<ReturnType<typeof popov
           disabled={compactDisabled()}
           onPress={() => { if (!compactDisabled()) void triggerCompact(); }}
           style={{
-            height: compactLayout() ? layout.touchTarget : 32,
+            minHeight: compactLayout() ? layout.touchTarget : 32,
             width: "100%",
             paddingHorizontal: space.md,
             borderRadius: radii.pill,
@@ -8334,7 +8324,6 @@ function ComposerAttachmentStrip(props: {
                   flexDirection: "row",
                   alignItems: "center",
                   maxWidth: 164,
-                  height: 34,
                   minHeight: 34,
                   maxHeight: 34,
                   gap: space.xs,
@@ -8371,7 +8360,7 @@ function ComposerAttachmentStrip(props: {
                     else={
                       <View
                         style={{
-                          height: 22,
+                          minHeight: 22,
                           minWidth: 28,
                           paddingHorizontal: space.chip,
                           borderRadius: radii.pill,
@@ -8641,6 +8630,7 @@ interface SessionComposerProps {
   references?: () => readonly SessionReferenceCandidate[];
   onRemoveReference?: (key: string) => void;
   onSubmit: () => void;
+  onSteer?: () => void;
   onStop: () => void;
   onFocusPane?: () => void;
   onFocusChange?: (focused: boolean) => void;
@@ -8691,6 +8681,11 @@ function SessionComposer(props: SessionComposerProps) {
   const handoff = (props.pane === 1 ? secondaryComposerDraft : primaryComposerDraft).acpHandoff;
   const handoffBusy = () => props.pane !== "btw" && messagePaneHasWork(props.pane);
   const showInlineAgent = () => props.pane !== "btw" && isAcpAgentType(agentTypeOf(props.sessionId(), props.deviceId?.()));
+  const acpRunning = () => showInlineAgent() && props.running() && Boolean(props.onSteer);
+  const submit = () => {
+    if (acpRunning()) props.onSteer?.();
+    else props.onSubmit();
+  };
   const paneWidth = signal(0);
   const localDrag = props.dragActive ?? signal(false);
   const localComposing = signal(false);
@@ -8711,6 +8706,7 @@ function SessionComposer(props: SessionComposerProps) {
   const policyDevice = () => props.deviceId?.() || fleetDeviceContext();
   const placeholder = () => {
     if (props.pane === "btw" || !props.running() || isDisabled()) return props.placeholder();
+    if (acpRunning()) return tr("session.placeholderRunning");
     const policy = midTurnSendPolicy(policyDevice());
     if (props.references?.().length || policy === "queue") return tr("sessions.composerQueuePlaceholder");
     return tr(policy === "immediate" ? "session.placeholderRunning" : "session.placeholder");
@@ -8724,7 +8720,7 @@ function SessionComposer(props: SessionComposerProps) {
   const editorLineHeight = () => Math.round(editorFontSize() * 1.5);
   const compactSuggestionCap = () => collapseInline() && !props.draft() && Boolean(props.promptSuggestion?.());
   const editorMaxHeight = () =>
-    editorLineHeight() * (shortTypingViewport() ? 1 : compactSuggestionCap() ? 2 : CHAT_COMPOSER_MAX_LINES);
+    lineBoxHeight(editorLineHeight() * (shortTypingViewport() ? 1 : compactSuggestionCap() ? 2 : CHAT_COMPOSER_MAX_LINES));
   // Text, selections and undo history belong to this pane's draft owner.
   const editorOwner = computed(() =>
     JSON.stringify([
@@ -8811,6 +8807,16 @@ function SessionComposer(props: SessionComposerProps) {
   const showAgentTrigger = () => (!collapseInline() || showInlineAgent()) && props.showAgentPicker !== false;
   const canSend = () => props.canSend() && (props.pane === "btw" || !handoff()
     || (handoff()?.status === "ready" && !handoffBusy()));
+  // ACP follow-ups are explicit live steering. Keep Stop independently
+  // reachable while the user is typing, including in a narrow split pane.
+  const canSubmit = () => !acpRunning() && canSend();
+  const steerAction = () => (
+    <If when={acpRunning() && canSend()}>
+      <Button label={tr("sessions.steer")} size="sm" variant="secondary"
+        testID={props.pane === 1 ? "secondary-acp-steer" : "acp-steer"}
+        disabled={isDisabled()} onPress={submit} />
+    </If>
+  );
   const showModelTrigger = () => props.showModelPicker !== false;
   const showPermissionTrigger = () =>
     Boolean(props.showPermissionShield) &&
@@ -8916,7 +8922,7 @@ function SessionComposer(props: SessionComposerProps) {
                       disabled={isDisabled()}
                       fontSize={editorFontSize()}
                       lineHeight={editorLineHeight()}
-                      minHeight={editorLineHeight()}
+                      minHeight={lineBoxHeight(editorLineHeight())}
                       maxHeight={editorMaxHeight()}
                       autoFocus={props.autoFocus}
                       pickerOpen={pickerOpen}
@@ -8955,7 +8961,7 @@ function SessionComposer(props: SessionComposerProps) {
                           props.inputRef?.(undefined);
                         }
                       }}
-                      onSubmit={props.onSubmit}
+                      onSubmit={submit}
                       onPickerKey={props.onKeyPress}
                       onPaste={event => {
                         if (!isDisabled()) props.onPaste?.(event, insertTextAtSelection);
@@ -8965,7 +8971,7 @@ function SessionComposer(props: SessionComposerProps) {
                 }}
               </Each>
               <If when={suggestionActive()}>
-                <View style={{ height: editorLineHeight(), justifyContent: "center", flexShrink: 0 }}>
+                <View style={{ height: lineBoxHeight(editorLineHeight()), justifyContent: "center", flexShrink: 0 }}>
                   <IconButton
                     icon="arrow-right"
                     shape="circle"
@@ -8987,7 +8993,7 @@ function SessionComposer(props: SessionComposerProps) {
                 <View
                   testID="composer-left-capsule"
                   style={{
-                    height: COMPOSER_CAPSULE_HEIGHT,
+                    minHeight: COMPOSER_CAPSULE_HEIGHT,
                     width: showAgentTrigger() ? undefined : COMPOSER_CAPSULE_HEIGHT,
                     paddingHorizontal: showAgentTrigger() ? space.xs : 0,
                     borderRadius: radii.pill,
@@ -9114,7 +9120,7 @@ function SessionComposer(props: SessionComposerProps) {
                       <View
                         testID="composer-right-capsule"
                         style={{
-                          height: COMPOSER_CAPSULE_HEIGHT,
+                          minHeight: COMPOSER_CAPSULE_HEIGHT,
                           paddingHorizontal: space.xs,
                           borderRadius: radii.pill,
                           backgroundColor: "transparent",
@@ -9151,8 +9157,8 @@ function SessionComposer(props: SessionComposerProps) {
                     <View
                       testID="composer-action-capsule"
                       style={{
-                        height: COMPOSER_CAPSULE_HEIGHT,
-                        width: showPermissionTrigger() ? undefined : COMPOSER_CAPSULE_HEIGHT,
+                        minHeight: COMPOSER_CAPSULE_HEIGHT,
+                        width: showPermissionTrigger() || (acpRunning() && canSend()) ? undefined : COMPOSER_CAPSULE_HEIGHT,
                         paddingHorizontal: showPermissionTrigger() ? space.xs : 0,
                         borderRadius: radii.pill,
                         backgroundColor: "transparent",
@@ -9164,9 +9170,10 @@ function SessionComposer(props: SessionComposerProps) {
                       }}
                     >
                       {permissionTrigger(true)}
+                      {steerAction()}
                       <ComposerSubmitAction
                         running={props.running}
-                        canSend={canSend}
+                        canSend={canSubmit}
                         willQueue={() => props.pane !== "btw" && props.running()
                           && (Boolean(props.references?.().length) || midTurnSendPolicy(policyDevice()) === "queue")}
                         disabled={props.disabled}
@@ -9197,9 +9204,10 @@ function SessionComposer(props: SessionComposerProps) {
                 </If>
                 {contextTrigger(false)}
                 {permissionTrigger(false)}
+                {steerAction()}
                 <ComposerSubmitAction
                   running={props.running}
-                  canSend={canSend}
+                  canSend={canSubmit}
                   willQueue={() => props.pane !== "btw" && props.running()
                     && (Boolean(props.references?.().length) || midTurnSendPolicy(policyDevice()) === "queue")}
                   disabled={props.disabled}
@@ -9527,7 +9535,7 @@ function ComposerDock() {
               || tr(!compactLayout() && showTranscriptWelcome() ? "welcome.assistant.placeholder" : "session.placeholder")
       }
       disabled={() => composerDisabled() || creating()}
-      running={() => Boolean(runningTurnId())}
+      running={() => Boolean(runningTurnId() || runningTurns()[activeSessionKey() ?? ""])}
       canSend={hasPayload}
       compact={sessionsCompact}
       images={imageAttachments}
@@ -9538,6 +9546,7 @@ function ComposerDock() {
       onRemoveImage={id => removeAttachment(id)}
       onRemoveFile={id => removeFileAttachment(id)}
       onSubmit={() => void (followed() ? sendComposerTurn(composerText()) : primarySlash.submit())}
+      onSteer={() => void primarySlash.submit("immediate")}
       onStop={() => void stopRunningTurn()}
       onFocusPane={() => {
         if (anyRightSplitOpen()) focusPane(0);
@@ -9825,7 +9834,7 @@ function AgentPickerTrigger(props: {
         );
       }}
       style={{
-        height: props.embedded ? COMPOSER_INNER_CONTROL_SIZE : COMPOSER_CONTROL_HEIGHT,
+        minHeight: props.embedded ? COMPOSER_INNER_CONTROL_SIZE : COMPOSER_CONTROL_HEIGHT,
         minWidth: 0,
         flexShrink: 1,
         maxWidth: props.compact() ? 128 : 160,
@@ -9977,18 +9986,17 @@ function btwEffectiveReasoningLabel(): string {
   return match ? reasoningPresetLabel(match) : id;
 }
 
-function btwEffectiveContextLength(): number {
-  const override = sideQuestionContextLengthOverride();
-  if (override !== null && override > 0) return override;
+function btwEffectiveContextLength(modelId = btwEffectiveModelId()): number {
   const parent = btwParentSession();
-  return contextLengthForSession(parent.sessionId, parent.deviceId);
+  return sideQuestionContextLengthOverride(modelId)
+    ?? contextLengthForSession(parent.sessionId, parent.deviceId, modelId);
 }
 
 function btwExplicitContextLength(): number | null {
-  const override = sideQuestionContextLengthOverride();
-  if (override !== null && override > 0) return override;
+  const modelId = btwEffectiveModelId();
   const parent = btwParentSession();
-  return explicitContextLengthForSession(parent.sessionId, parent.deviceId);
+  return sideQuestionContextLengthOverride(modelId)
+    ?? explicitContextLengthForSession(parent.sessionId, parent.deviceId, modelId);
 }
 
 function pickerTargetModelId(): string | null {
@@ -10018,13 +10026,13 @@ function pickerTargetReasoningLabel(): string {
   return activeReasoningLabel();
 }
 
-function pickerTargetContextLength(): number {
+function pickerTargetContextLength(modelId: string): number {
   const target = modelPickerTarget();
-  if (target?.kind === "btw") return btwEffectiveContextLength();
+  if (target?.kind === "btw") return btwEffectiveContextLength(modelId);
   if (target?.kind === "session") {
-    return contextLengthForSession(target.sessionId, target.deviceId);
+    return contextLengthForSession(target.sessionId, target.deviceId, modelId);
   }
-  return contextLengthForSession(activeSessionId(), activeSessionDevice());
+  return contextLengthForSession(activeSessionId(), activeSessionDevice(), modelId);
 }
 
 function selectModelForPickerTarget(
@@ -10060,7 +10068,7 @@ function selectModelForPickerTarget(
       }
     }
     if (options && "contextWindowOverride" in options) {
-      sideQuestionContextLengthOverride.set(options.contextWindowOverride ?? DEFAULT_SESSION_CONTEXT_TOKENS);
+      setSideQuestionContextLength(modelId, options.contextWindowOverride ?? DEFAULT_SESSION_CONTEXT_TOKENS);
     }
     if (!options?.keepOpen) {
       modelPickerOpen.set(false);
@@ -10081,11 +10089,7 @@ function selectContextForPickerTarget(modelId: string, tokens: number): void {
   modelConfigPinnedId.set(modelId);
   modelCustomContextError.set("");
   if (pickerTargetIsBtw()) {
-    const switching = modelId !== btwEffectiveModelId();
-    sideQuestionContextLengthOverride.set(tokens);
-    if (switching) {
-      selectModelForPickerTarget(modelId, { contextWindowOverride: tokens, keepOpen: true });
-    }
+    selectModelForPickerTarget(modelId, { contextWindowOverride: tokens, keepOpen: true });
     return;
   }
   const sessionTarget = pickerTargetSession();
@@ -10245,7 +10249,7 @@ function ModelReasoningCapsule(props: {
           }
         }}
         style={{
-          height: compactLayout() ? layout.touchTarget : props.embedded ? COMPOSER_INNER_CONTROL_SIZE : COMPOSER_CONTROL_HEIGHT,
+          minHeight: compactLayout() ? layout.touchTarget : props.embedded ? COMPOSER_INNER_CONTROL_SIZE : COMPOSER_CONTROL_HEIGHT,
           minWidth: 0,
           flexShrink: 1,
           maxWidth: props.compact() ? 184 : 340,
@@ -10419,7 +10423,7 @@ function MentionHitRow(props: {
           flexDirection: "row",
           alignItems: "center",
           gap: space.sm + 2,
-          height: compactLayout() ? layout.touchTarget : 36,
+          minHeight: compactLayout() ? layout.touchTarget : 36,
           paddingLeft: space.md,
           paddingRight: props.hit().directory ? space.xs : space.md,
           cursor: "pointer",
@@ -10638,7 +10642,7 @@ function MentionPopoverSurface(props: { placement: Placement }) {
                     if (inline()) mentionInputRef()?.focus();
                   }}
                   style={{
-                    height: compactLayout() ? layout.touchTarget : 26,
+                    minHeight: compactLayout() ? layout.touchTarget : 26,
                     paddingHorizontal: space.sm + 1,
                     borderRadius: radii.pill,
                     borderCurve: "continuous",
@@ -10808,7 +10812,7 @@ function MentionPopoverSurface(props: { placement: Placement }) {
             onPress={() => attachCurrentMentionDir(mentionInputRef())}
             style={{
               flexShrink: 0,
-              height: 24,
+              minHeight: 24,
               paddingHorizontal: space.sm + 1,
               borderRadius: radii.pill,
               borderCurve: "continuous",
@@ -11144,17 +11148,12 @@ function AgentSubmenuContent(props: {
   tooltipPlacement?: () => Placement;
 }) {
   const hoveredKey = signal<string | null>(null);
-  const rowRects = signal<Record<string, { y: number; height: number }>>({});
+  const rowRects = createRowMetrics();
   effect(() => {
     props.kind();
     hoveredKey.set(null);
-    rowRects.set({});
+    rowRects.clear();
   });
-  const recordRowRect = (key: string, y: number, height: number) => {
-    const old = rowRects()[key];
-    if (old && old.y === y && old.height === height) return;
-    rowRects.update(current => ({ ...current, [key]: { y, height } }));
-  };
   const choices = () => (props.kind() === "builtin" ? props.builtinChoices() : props.externalChoices());
   const isExternal = () => props.kind() === "external";
   const hasChoices = () => choices().length > 0;
@@ -11168,11 +11167,7 @@ function AgentSubmenuContent(props: {
             style={{ position: "relative", gap: POPOVER_ROW_GAP }}
           >
             <SlidingRowHighlight
-              activeRect={() => {
-                if (props.locked()) return null;
-                const key = hoveredKey();
-                return key ? (rowRects()[key] ?? null) : null;
-              }}
+              activeRect={() => props.locked() ? null : rowRects.rect(hoveredKey())}
               backgroundColor={listRowHoverBg}
               radius={radii.pill}
             />
@@ -11186,7 +11181,7 @@ function AgentSubmenuContent(props: {
                   onHandoff={props.onHandoff}
                   tooltipPlacement={tooltipSide()}
                   slidingHighlight
-                  onRowLayout={(y, height) => recordRowRect(choice().id, y, height)}
+                  onRowLayout={(y, height) => rowRects.set(choice().id, y, height)}
                   onHover={() => hoveredKey.set(props.locked() ? null : choice().id)}
                 />
               )}
@@ -11359,7 +11354,7 @@ function AcpHandoffPicker(props: { target: AgentPickerTarget; placement: Placeme
 
 function AgentPickerSurface(props: { placement: Placement }) {
   const hoveredKey = signal<string | null>(null);
-  const rowRects = signal<Record<string, { y: number; height: number }>>({});
+  const rowRects = createRowMetrics();
   const hoveredSubmenu = signal<AgentSubmenuKind | null>(null);
   const pinnedSubmenu = signal<AgentSubmenuKind | null>(null);
   const mobileSubmenu = signal<AgentSubmenuKind | null>(null);
@@ -11397,11 +11392,6 @@ function AgentPickerSurface(props: { placement: Placement }) {
     closePickers();
   });
 
-  const recordRowRect = (key: string, y: number, height: number) => {
-    const old = rowRects()[key];
-    if (old && old.y === y && old.height === height) return;
-    rowRects.update(current => ({ ...current, [key]: { y, height } }));
-  };
 
   const target = () => agentPickerTarget();
   const useAlternateCatalog = () => agentPickerUsesAlternateCatalog(target());
@@ -11509,7 +11499,7 @@ function AgentPickerSurface(props: { placement: Placement }) {
                       ? hovered
                       : null;
                     const key = allowedHover ?? (active ? submenuRowKey(active) : null);
-                    return key ? (rowRects()[key] ?? null) : null;
+                    return rowRects.rect(key);
                   }}
                   backgroundColor={listRowHoverBg}
                   radius={radii.pill}
@@ -11523,7 +11513,7 @@ function AgentPickerSurface(props: { placement: Placement }) {
                         locked={pickerLocked}
                         settingsDeviceId={settingsDeviceId}
                         slidingHighlight
-                        onRowLayout={(y, height) => recordRowRect(choice().id, y, height)}
+                        onRowLayout={(y, height) => rowRects.set(choice().id, y, height)}
                         onHover={() => {
                           hoveredKey.set(pickerLocked() ? null : choice().id);
                           closeSubmenu();
@@ -11553,7 +11543,7 @@ function AgentPickerSurface(props: { placement: Placement }) {
                       if (el) triggerRefs.set("builtin", el);
                       else triggerRefs.delete("builtin");
                     }}
-                    onRowLayout={(y, height) => recordRowRect(submenuRowKey("builtin"), y, height)}
+                    onRowLayout={(y, height) => rowRects.set(submenuRowKey("builtin"), y, height)}
                     onMouseEnter={() => hoverSubmenuTrigger("builtin")}
                     onMouseLeave={leaveSubmenuTrigger}
                     onPress={() => pressSubmenuTrigger("builtin")}
@@ -11570,7 +11560,7 @@ function AgentPickerSurface(props: { placement: Placement }) {
                       if (el) triggerRefs.set("external", el);
                       else triggerRefs.delete("external");
                     }}
-                    onRowLayout={(y, height) => recordRowRect(submenuRowKey("external"), y, height)}
+                    onRowLayout={(y, height) => rowRects.set(submenuRowKey("external"), y, height)}
                     onMouseEnter={() => hoverSubmenuTrigger("external")}
                     onMouseLeave={leaveSubmenuTrigger}
                     onPress={() => pressSubmenuTrigger("external")}
@@ -12288,7 +12278,7 @@ function ModelPickerSurface(props: {
           flexDirection: "row",
           alignItems: "center",
           gap: space.xs,
-          height: compactLayout() ? 44 : 40,
+          minHeight: compactLayout() ? 44 : 40,
           paddingLeft: space.md,
           paddingRight: space.sm,
           borderBottomWidth: 1,
@@ -12343,7 +12333,7 @@ function ModelPickerSurface(props: {
                 tooltip={resolveTooltip(tr("sessions.modelFilterProvider"))}
                 onPress={() => props.onFilterOpen(!props.filterOpen)}
                 style={{
-                  height: 24,
+                  minHeight: 24,
                   maxWidth: 112,
                   paddingHorizontal: space.sm + 1,
                   borderRadius: radii.pill,
@@ -12397,7 +12387,7 @@ function ModelPickerSurface(props: {
             accessibilityState={{ selected: !activeProvider() }}
             onPress={() => selectProvider(null)}
             style={{
-              height: 24,
+              minHeight: 24,
               paddingHorizontal: space.sm + 2,
               borderRadius: radii.pill,
               borderCurve: "continuous",
@@ -12432,7 +12422,7 @@ function ModelPickerSurface(props: {
                   accessibilityState={{ selected: selected() }}
                   onPress={() => selectProvider(item().id)}
                   style={{
-                    height: 24,
+                    minHeight: 24,
                     paddingHorizontal: space.sm + 2,
                     borderRadius: radii.pill,
                     borderCurve: "continuous",
@@ -12678,7 +12668,6 @@ function ModelPickerList(props: {
                           flexDirection: "row",
                           alignItems: "center",
                           gap: space.chip,
-                          height: 24,
                           minHeight: 24,
                           paddingHorizontal: MODEL_PICKER_ROW_PAD_X,
                           borderRadius: radii.sm,
@@ -12932,7 +12921,7 @@ interface ModelParamRailOption {
   accessibilityLabel: string;
 }
 
-/** Compact single-row spring-sliding segmented track for reasoning & context parameters. */
+/** Compact single-row segmented track for reasoning & context parameters. */
 function ModelParamRail(props: {
   options: ReadonlyArray<ModelParamRailOption>;
   value: string;
@@ -12950,7 +12939,7 @@ function ModelParamRail(props: {
     frames.set({});
   });
   const activeFrame = () => (!wrap() && props.value ? frames()[props.value] : undefined);
-  const segHeight = () => (props.compact ? 30 : 26);
+  const segHeight = () => Math.max(props.compact ? 30 : 26, lineBoxHeight(textLineHeight(12, 1.3)));
   const trackRadius = () => (wrap() ? radii.md : radii.pill);
   const segRadius = () => (wrap() ? radii.sm : radii.pill);
 
@@ -13002,7 +12991,7 @@ function ModelParamRail(props: {
               onPress={() => {
                 if (props.disabled) return;
                 if (activeFrame() && opt().value !== props.value && !isHeadlessMotionSync() && !motionReduced()) {
-                  thumbRef()?.animateLayout({ type: "spring", stiffness: 520, damping: 44 });
+                  thumbRef()?.animateLayout({ type: "linear", duration: MOTION_DURATION.fast });
                 }
                 props.onSelect(opt().value);
               }}
@@ -13151,7 +13140,7 @@ function ModelConfigPanelContent(props: {
     return defaultReasoningPresetFor(props.modelId, choices(), props.deviceId);
   };
   const reasoningView = computed(() => modelReasoningPresentation(choices(), effectiveReasoningId()));
-  const currentContextTokens = () => pickerTargetContextLength();
+  const currentContextTokens = () => pickerTargetContextLength(props.modelId);
   const customActive = () => isCustomContextLength(currentContextTokens());
   const contextOptions = CONTEXT_LENGTH_PRESETS.map(preset => ({
     value: String(preset.tokens),
@@ -13268,7 +13257,7 @@ function ModelConfigPanelContent(props: {
         <If when={loadingReasoning()}>
           <View
             style={{
-              height: props.compact ? 36 : 32,
+              minHeight: props.compact ? 36 : 32,
               paddingHorizontal: space.md,
               borderRadius: radii.pill,
               backgroundColor: palette().segmentedTrackBg,
@@ -13290,7 +13279,7 @@ function ModelConfigPanelContent(props: {
         <If when={!loadingReasoning() && choices().length === 0}>
           <View
             style={{
-              height: props.compact ? 36 : 32,
+              minHeight: props.compact ? 36 : 32,
               paddingHorizontal: space.md,
               borderRadius: radii.pill,
               backgroundColor: palette().segmentedTrackBg,
@@ -13436,7 +13425,7 @@ function ModelConfigPanelContent(props: {
           <View style={{ gap: space.xs }}>
             <View
               style={{
-                height: props.compact ? 36 : 32,
+                height: Math.max(props.compact ? 36 : 32, lineBoxHeight(textLineHeight(12, 1.3)) + space.hair),
                 paddingLeft: space.md,
                 paddingRight: 3,
                 borderRadius: radii.pill,
@@ -13824,8 +13813,8 @@ function QueuedPanel() {
                         <View
                           testID={`queued-item-index-${index() + 1}`}
                           style={{
-                            width: 16,
-                            height: 16,
+                            minWidth: space.lg,
+                            minHeight: space.lg,
                             borderRadius: radii.xs,
                             backgroundColor: palette().surfaceSubtle,
                             alignItems: "center",
@@ -14773,6 +14762,7 @@ function SecondaryComposerDock() {
       onRemoveImage={id => removeSecondaryImageAttachment(id)}
       onRemoveFile={id => removeSecondaryFileAttachment(id)}
       onSubmit={() => void (followed() ? sendSecondaryTurn(secondaryComposerText()) : secondarySlash.submit())}
+      onSteer={() => void secondarySlash.submit("immediate")}
       onStop={() => void stopSecondaryTurn()}
       onFocusPane={() => focusPane(1)}
       onPaste={(event, insertText) => void handleSecondaryPaste(event, insertText)}

@@ -1,17 +1,13 @@
 // Motion, layout transition, and spinner primitives backed by NSH's native
 // LayoutAnimation, createMotion, ShaderTransition, and Canvas animations.
-// Follows Emil Kowalski & Apple Fluid Interfaces craft discipline:
-// - GPU-composited transitions (`transform`, `opacity`) and color-only paint fades (never `box-shadow`).
-// - Strong custom ease-out curves (`cubic-bezier(0.23, 1, 0.32, 1)`) — never `ease-in` on UI.
-// - Subtle tactile press feedback (`scale(0.97)`).
-// - Origin-aware popovers reveal all options together.
-// - Instant primary scene switching (100+/day navigation never blocks behind ShaderTransition).
+// Use native linear timing for paint, layout and transforms.
 
 import {
   Animated,
   Canvas,
   Easing,
   LayoutAnimation,
+  ShaderEffect,
   ShaderTransition,
   Text,
   View,
@@ -28,9 +24,7 @@ import {
   type Align,
   type AnimatedNode,
   type CompositeAnimation,
-  type Easing as EasingType,
   type JSX,
-  type LayoutAnimationConfig,
   type Motion,
   type MotionName,
   type MotionSpec,
@@ -39,10 +33,11 @@ import {
   type TextStyle,
   type ViewRef,
   type ViewStyle,
+  type WheelEvent,
 } from "nsh";
 import {
   MOTION_DURATION as sharedMotionDuration,
-  MOTION_EASE_DRAWER_BEZIER, MOTION_EASE_STANDARD, MOTION_EASE_STANDARD_BEZIER, REDUCED_MOTION_FADE_MS, motionReduced,
+  MOTION_LINEAR, REDUCED_MOTION_FADE_MS, motionReduced,
 } from "../../../../design-system/packages/nsh-ui/src/motion";
 import { SelectionCapsule as SharedSelectionCapsule, type CapsuleFrame, type SelectionCapsuleProps } from "../../../../design-system/packages/nsh-ui/src/selectionCapsule";
 import { createSheetMotion as createSharedSheetMotion, type SheetMotionOptions as SharedSheetMotionOptions } from "../../../../design-system/packages/nsh-ui/src/sheetMotion";
@@ -50,46 +45,21 @@ export type { SheetEdge } from "../../../../design-system/packages/nsh-ui/src/sh
 import { Collapsible } from "nsh/base";
 import { backendConnection, windowShellId } from "../bridge";
 import { formatDuration } from "../format";
-import { compactLayout, isLightAppearance, palette, radii } from "../theme";
+import { compactLayout, isLightAppearance, palette, radii, space } from "../theme";
 
 export {
-  MOTION_EASE_DRAWER, MOTION_EASE_DRAWER_BEZIER, MOTION_EASE_EXIT, MOTION_EASE_SMOOTH,
-  MOTION_EASE_SMOOTH_BEZIER, MOTION_EASE_STANDARD, MOTION_EASE_STANDARD_BEZIER, REDUCED_MOTION_FADE_MS,
-  createPopupFade, motionReduced, paintTransition, popoverOrigin,
+  MOTION_LINEAR, REDUCED_MOTION_FADE_MS,
+  createPopupFade, createRowMetrics, motionReduced, paintTransition, popoverOrigin,
   popupMenuTransform, pressTransition, SlidingRowHighlight, tactileActiveStyle, type PaintTransitionStyle,
 } from "../../../../design-system/packages/nsh-ui/src/motion";
 
 export const MOTION_DURATION = {
   ...sharedMotionDuration,
-  /** Session transcript dissolve-out before mounting the next session (ms). */
-  sessionFadeOutDesktop: 110,
-  sessionFadeOutMobile: 140,
   /** Session transcript dissolve-in once the next session is ready (ms). */
   sessionFadeInDesktop: 165,
   sessionFadeInMobile: 210,
   /** Grace window before surfacing a loading placeholder on slow/remote session loads (ms). */
   sessionLoadingGrace: 280,
-} as const;
-
-/** Critically damped default UI spring (Apple damping ratio ~1.0, no bounce). */
-export const MOTION_SPRING_DEFAULT = {
-  stiffness: 320,
-  damping: 36,
-  mass: 1,
-} as const;
-
-/** Snappy critically damped UI spring for compact controls. */
-export const MOTION_SPRING_SNAPPY = {
-  stiffness: 420,
-  damping: 41,
-  mass: 1,
-} as const;
-
-/** Critically damped spring for accordion / thinking / tool-card height disclosures (~250ms settle, zero overshoot). */
-export const MOTION_SPRING_DISCLOSURE = {
-  stiffness: 360,
-  damping: 34,
-  mass: 1,
 } as const;
 
 /**
@@ -106,18 +76,18 @@ export function isHeadlessMotionSync(): boolean {
   );
 }
 
-/**
- * Platform-calibrated duration (ms): phone/compact layouts receive full spatial
- * travel timing while desktop runs at ~2/3 and keyboard-triggered actions trim
- * further. Collapses to `REDUCED_MOTION_FADE_MS` when Reduce Motion is active.
- */
-export function motionDuration(
-  mobileMs: number,
-  opts?: { desktopMs?: number; trigger?: "pointer" | "keyboard" },
-): number {
+/** Use an explicit duration for each form factor. */
+export function motionDuration(mobileMs: number, opts?: { desktopMs: number }): number {
   if (motionReduced()) return REDUCED_MOTION_FADE_MS;
-  const base = compactLayout() ? mobileMs : (opts?.desktopMs ?? Math.round((mobileMs * 2) / 3));
-  return opts?.trigger === "keyboard" && !compactLayout() ? Math.round(base * 0.72) : base;
+  return compactLayout() ? mobileMs : opts?.desktopMs ?? mobileMs;
+}
+
+/** Only for wheel events forwarded to another view. NSH handles events over
+ * Scroll and List directly. Match nsh_core::scroll::wheel_line_height. */
+export function wheelDeltaPoints(event: Pick<WheelEvent, "delta" | "deltaMode">): number {
+  if (event.deltaMode === "points") return event.delta.y;
+  const line = platform.os === "windows" ? 33 : platform.os === "linux" ? 53 : 40;
+  return event.delta.y * line;
 }
 
 /** Shared screen-coordinate rectangle returned by `measureViewRect`. */
@@ -153,43 +123,18 @@ function reducedOpacitySpec(
   return {
     keyframes: { opacity: [from, to] },
     duration,
-    easing: MOTION_EASE_STANDARD_BEZIER,
+    easing: MOTION_LINEAR,
     ignoreReduceMotion: true,
   };
 }
 
-export type LayoutPresetName = "easeInEaseOut" | "spring" | "linear";
-
-const LAYOUT_EASE_OUT_CONFIG: LayoutAnimationConfig = {
-  duration: 180,
-  create: { type: "easeOut", property: "opacity", duration: 140 },
-  update: { type: "easeOut", duration: 180 },
-  delete: { type: "easeOut", property: "opacity", duration: 120 },
-};
-
-const LAYOUT_SPRING_CONFIG: LayoutAnimationConfig = {
-  duration: 200,
-  create: { type: "easeOut", property: "opacity", duration: 140 },
-  update: { type: "spring", springDamping: 1.0 },
-  delete: { type: "easeOut", property: "opacity", duration: 120 },
-};
-
-/** Runs a snappy native layout transition for the next tree commit (no-op under Reduce Motion). */
-export function animateLayout(
-  onEnd?: () => void,
-  preset: LayoutPresetName = "easeInEaseOut",
-): void {
+/** Run the next layout commit on the same linear clock as paint transitions. */
+export function animateLayout(onEnd?: () => void): void {
   if (motionReduced()) {
     onEnd?.();
     return;
   }
-  const config =
-    preset === "spring"
-      ? LAYOUT_SPRING_CONFIG
-      : preset === "linear"
-        ? LayoutAnimation.create(160, "linear", "opacity")
-        : LAYOUT_EASE_OUT_CONFIG;
-  LayoutAnimation.configureNext(config, onEnd);
+  LayoutAnimation.configureNext(LayoutAnimation.create(160, "linear", "opacity"), onEnd);
 }
 
 export type EnterMotionKind = Extract<
@@ -201,67 +146,23 @@ function buildEnterSpec(
   kind: EnterMotionKind,
   duration: number,
   delay: number,
-  easing: EasingType = MOTION_EASE_STANDARD_BEZIER,
 ): MotionSpec {
+  const keyframes: MotionSpec["keyframes"] = { opacity: [0, 1] };
   switch (kind) {
-    case "zoomIn":
-      return {
-        keyframes: { opacity: [0, 1], scale: [0.96, 1] },
-        duration,
-        delay,
-        easing,
-      };
+    case "zoomIn": keyframes.scale = [0.96, 1]; break;
     case "popIn":
-      return {
-        keyframes: { opacity: [0, 1], scale: [0.95, 1], translateY: [4, 0] },
-        duration,
-        delay,
-        easing,
-      };
-    case "fadeInDown":
-      return {
-        keyframes: { opacity: [0, 1], translateY: [-5, 0], scale: [0.97, 1] },
-        duration,
-        delay,
-        easing,
-      };
-    case "fadeInUp":
-      return {
-        keyframes: { opacity: [0, 1], translateY: [6, 0] },
-        duration,
-        delay,
-        easing,
-      };
-    case "fadeInLeft":
-      return {
-        keyframes: { opacity: [0, 1], translateX: [-6, 0] },
-        duration,
-        delay,
-        easing,
-      };
-    case "fadeInRight":
-      return {
-        keyframes: { opacity: [0, 1], translateX: [6, 0] },
-        duration,
-        delay,
-        easing,
-      };
-    case "fadeIn":
-    default:
-      return {
-        keyframes: { opacity: [0, 1] },
-        duration,
-        delay,
-        easing,
-      };
+      keyframes.scale = [0.95, 1];
+      keyframes.translateY = [4, 0];
+      break;
+    case "fadeInDown": keyframes.translateY = [-5, 0]; break;
+    case "fadeInUp": keyframes.translateY = [6, 0]; break;
+    case "fadeInLeft": keyframes.translateX = [-6, 0]; break;
+    case "fadeInRight": keyframes.translateX = [6, 0]; break;
   }
+  return { keyframes, duration, delay, easing: MOTION_LINEAR };
 }
 
-/**
- * Creates a crisp Emil-tuned entrance motion handle (`scale: 0.96→1`, `4–6px`
- * nudge, strong `cubic-bezier(0.23, 1, 0.32, 1)` ease-out). Collapses to a
- * calm 150ms opacity fade when Reduce Motion is enabled.
- */
+/** Reduced motion limits the entrance to opacity. */
 export function enterMotion(
   kind: EnterMotionKind = "fadeIn",
   duration: number = MOTION_DURATION.fast,
@@ -326,7 +227,7 @@ export function dockedPaneEnterSpec(edge: "left" | "right" | "bottom"): MotionSp
   return {
     keyframes,
     duration: motionDuration(340, { desktopMs: 260 }),
-    easing: MOTION_EASE_DRAWER_BEZIER,
+    easing: MOTION_LINEAR,
   };
 }
 
@@ -348,7 +249,7 @@ export function modalEnterMotion(): Motion {
     enter: {
       keyframes: { opacity: [0, 1], scale: [0.96, 1], translateY: [6, 0] },
       duration: motionDuration(360, { desktopMs: MOTION_DURATION.sheetInDesktop }),
-      easing: MOTION_EASE_DRAWER_BEZIER,
+      easing: MOTION_LINEAR,
     },
   });
 }
@@ -368,7 +269,7 @@ export function drawerEnterMotion(edge: "left" | "right" | "bottom" = "left"): M
     enter: {
       keyframes,
       duration: motionDuration(MOTION_DURATION.sheetInMobile, { desktopMs: MOTION_DURATION.drawerIn }),
-      easing: MOTION_EASE_DRAWER_BEZIER,
+      easing: MOTION_LINEAR,
     },
   });
 }
@@ -398,57 +299,8 @@ export function popoverEnterMotion(
     enter: {
       keyframes,
       duration,
-      easing: MOTION_EASE_STANDARD_BEZIER,
+      easing: MOTION_LINEAR,
     },
-  });
-}
-
-/** Decelerating non-uniform delay steps (ms) so group entrances feel organic and stay <= 280ms. */
-const NON_UNIFORM_STAGGER_DELAYS: ReadonlyArray<number> = [0, 34, 62, 84, 100];
-
-function computeNonUniformDelay(index: number, maxIndex: number, stepMs: number): number {
-  const cap = Math.max(0, Math.min(maxIndex, NON_UNIFORM_STAGGER_DELAYS.length - 1));
-  const clamped = Math.max(0, Math.min(index, cap));
-  const base = NON_UNIFORM_STAGGER_DELAYS[clamped] ?? 100;
-  const ratio = stepMs > 0 ? Math.min(1.15, stepMs / 34) : 1;
-  return Math.min(100, Math.round(base * ratio));
-}
-
-/**
- * Non-uniform staggered entrance for rare / first-run welcome moments (e.g.
- * `WelcomeStudio`). Shrinking delay gaps (`0, 34, 62, 84, 100ms`) with 180ms
- * duration keep total group entrance under 280ms. Collapses delays under Reduce Motion.
- */
-export function nonUniformStaggerMotion(
-  index: number,
-  maxIndex = 4,
-  kind: EnterMotionKind = "fadeInUp",
-): Motion {
-  if (motionReduced()) {
-    return createMotion({ enter: reducedOpacitySpec(0, 1, REDUCED_MOTION_FADE_MS) });
-  }
-  const delay = computeNonUniformDelay(index, maxIndex, 34);
-  return createMotion({
-    enter: buildEnterSpec(kind, 180, delay),
-  });
-}
-
-/**
- * Backwards-compatible staggered entrance upgraded to non-uniform decelerating
- * delays (capped at <= 100ms delay + 180ms duration = <= 280ms total).
- */
-export function staggerEnterMotion(
-  index: number,
-  maxIndex = 4,
-  kind: EnterMotionKind = "fadeInUp",
-  stepMs = 34,
-): Motion {
-  if (motionReduced()) {
-    return createMotion({ enter: reducedOpacitySpec(0, 1, REDUCED_MOTION_FADE_MS) });
-  }
-  const delay = computeNonUniformDelay(index, maxIndex, stepMs);
-  return createMotion({
-    enter: buildEnterSpec(kind, 180, delay),
   });
 }
 
@@ -503,7 +355,7 @@ export function Spinner(props: SpinnerProps) {
         flexShrink: 0,
         alignItems: "center",
         justifyContent: "center",
-        animationName: "spin",
+        animationName: lifecycle() === "background" || motionReduced() ? "none" : "spin",
         animationDuration: MOTION_DURATION.loop,
         animationTimingFunction: "linear",
         animationIterationCount: "infinite",
@@ -555,41 +407,8 @@ const MATRIX_CELL_RING_STEP: ReadonlyArray<number> = [
   7, -1, 3,
   6, 5, 4,
 ];
-const MATRIX_SAMPLES = 16;
-const MATRIX_INPUT_RANGE: number[] = Array.from({ length: MATRIX_SAMPLES + 1 }, (_, i) => i / MATRIX_SAMPLES);
-
-function matrixCellWaveRanges(ringStep: number): { opacity: number[]; scale: number[] } {
-  const opacity: number[] = [];
-  const scale: number[] = [];
-  if (ringStep < 0) {
-    // Center anchor cell: soft breathing heartbeat twice per orbit.
-    for (let i = 0; i <= MATRIX_SAMPLES; i += 1) {
-      const t = i / MATRIX_SAMPLES;
-      const wave = 0.5 - 0.5 * Math.cos(t * Math.PI * 4);
-      opacity.push(Number((0.76 + 0.24 * wave).toFixed(3)));
-      scale.push(Number((0.92 + 0.08 * wave).toFixed(3)));
-    }
-    return { opacity, scale };
-  }
-  const peak = ringStep / 8;
-  for (let i = 0; i <= MATRIX_SAMPLES; i += 1) {
-    const t = i / MATRIX_SAMPLES;
-    // Directional clockwise wake: sharp leading edge, soft trailing tail.
-    let delta = t - peak;
-    if (delta < 0) delta += 1;
-    // Leading head sits right at delta=0, trailing glow fades over delta in [0, 0.52].
-    const trail = delta <= 0.52
-      ? Math.pow(Math.cos((delta / 0.52) * (Math.PI / 2)), 1.6)
-      : delta >= 0.9
-        ? Math.pow(Math.cos(((1 - delta) / 0.1) * (Math.PI / 2)), 2)
-        : 0;
-    opacity.push(Number((0.22 + 0.78 * trail).toFixed(3)));
-    scale.push(Number((0.74 + 0.32 * trail).toFixed(3)));
-  }
-  return { opacity, scale };
-}
-
-const MATRIX_WAVE_TABLES = MATRIX_CELL_RING_STEP.map(matrixCellWaveRanges);
+// Each tick advances one cell around the perimeter. The center stays still.
+const MATRIX_INPUT_RANGE = Array.from({ length: 9 }, (_, i) => i / 8);
 
 /**
  * OpenBitFun brand loading indicator (`bars` 3-bar equalizer pulse or `matrix` 3×3
@@ -628,9 +447,9 @@ export function BrandSpinner(props: BrandSpinnerProps) {
     }
   });
 
-  const cellNodes = MATRIX_WAVE_TABLES.map(table => ({
-    opacity: phase.interpolate({ inputRange: MATRIX_INPUT_RANGE, outputRange: table.opacity }),
-    scale: phase.interpolate({ inputRange: MATRIX_INPUT_RANGE, outputRange: table.scale }),
+  const cellOpacity = MATRIX_CELL_RING_STEP.map(step => step < 0 ? 1 : phase.interpolate({
+    inputRange: MATRIX_INPUT_RANGE,
+    outputRange: MATRIX_INPUT_RANGE.map((_, i) => 1 - Math.min((i - step + 8) % 8, 4) * 0.19),
   }));
 
   return (
@@ -661,7 +480,7 @@ export function BrandSpinner(props: BrandSpinnerProps) {
                   animationName: lifecycle() === "background" || motionReduced() ? "none" : "pulse",
                   animationDuration: MOTION_DURATION.loop,
                   animationDelay: idx() * 140,
-                  animationTimingFunction: "ease-in-out",
+                  animationTimingFunction: "linear",
                   animationIterationCount: "infinite",
                 }}
               />
@@ -685,7 +504,6 @@ export function BrandSpinner(props: BrandSpinnerProps) {
         <Each of={[0, 1, 2, 3, 4, 5, 6, 7, 8]} key={cell => cell}>
           {cell => {
             const index = untracked(cell);
-            const node = cellNodes[index]!;
             return (
               <View
                 style={{
@@ -693,8 +511,7 @@ export function BrandSpinner(props: BrandSpinnerProps) {
                   height: "100%",
                   borderRadius: Math.max(1, Math.round((props.size ?? 16) * 0.12)),
                   backgroundColor: props.color ?? palette().accent,
-                  opacity: shouldRunMatrix() ? node.opacity : index === 4 ? 1 : 0.62,
-                  scale: shouldRunMatrix() ? node.scale : 1,
+                  opacity: shouldRunMatrix() ? cellOpacity[index] : index === 4 ? 1 : 0.62,
                 }}
               />
             );
@@ -734,12 +551,12 @@ export function ActiveFlowText(props: {
           Animated.timing(pulse, {
             toValue: 1,
             duration: 920,
-            easing: Easing.inOut(Easing.sin),
+            easing: Easing.linear,
           }),
           Animated.timing(pulse, {
             toValue: 0,
             duration: 920,
-            easing: Easing.inOut(Easing.sin),
+            easing: Easing.linear,
           }),
         ]),
       );
@@ -779,11 +596,10 @@ export function ActiveFlowText(props: {
 }
 
 /**
- * Crisp left-to-right travelling specular glint across short active status labels
- * (e.g. "Running", "Spawning", "运行中"). Driven by a single UI-thread AnimatedValue
- * per label with per-glyph GPU opacity interpolation so it stays razor-sharp across
- * all Light & Dark themes and native/web targets, collapsing to a single static
- * `<Text>` when inactive, reduced-motion, backgrounded, or under headless tests.
+ * Lightweight UI-thread luminous flow for short active status labels
+ * (e.g. "Running", "Spawning", "运行中"). Uses a single `<Text>` node with a
+ * single GPU opacity pulse (preserving kerning, ligatures, and complex scripts
+ * instead of splitting text into per-character `<Text>` nodes).
  */
 export function GlintFlowText(props: {
   active: boolean | (() => boolean);
@@ -831,63 +647,53 @@ export function GlintFlowText(props: {
   });
 
   const resolvedText = computed(() => (typeof props.text === "function" ? props.text() : props.text));
-  const glyphs = computed(() => Array.from(resolvedText()).map((ch, idx) => ({ key: `${idx}:${ch}`, ch, idx })));
-
-  const glyphOpacity = (idx: number, total: number, light: boolean): AnimatedNode => {
-    const center = 0.14 + (total <= 1 ? 0.5 : idx / (total - 1)) * 0.54;
-    const width = total <= 4 ? 0.19 : 0.135;
-    if (light) {
-      const a = Math.max(0.001, center - width * 1.35);
-      const b = Math.max(a + 0.002, center - width * 0.55);
-      const c = Math.max(b + 0.002, center);
-      const d = Math.min(0.996, Math.max(c + 0.002, center + width * 0.55));
-      const e = Math.min(0.999, Math.max(d + 0.002, center + width * 1.35));
-      return sweep.interpolate({
-        inputRange: [0, a, b, c, d, e, 1],
-        outputRange: [0.54, 0.54, 0.18, 0.98, 0.18, 0.54, 0.54],
-      });
-    }
-    const a = Math.max(0.001, center - width);
-    const b = Math.max(a + 0.002, center);
-    const c = Math.min(0.999, Math.max(b + 0.002, center + width));
-    return sweep.interpolate({
-      inputRange: [0, a, b, c, 1],
-      outputRange: [0.42, 0.42, 1, 0.42, 0.42],
-    });
-  };
+  const breathOpacity = sweep.interpolate({
+    inputRange: [0, 0.5, 1],
+    outputRange: [0.56, 1, 0.56],
+  });
 
   return (
-    <If
-      when={animated()}
-      else={
-        <Text style={[props.style, { color: palette().textMuted }]}>
-          {resolvedText()}
-        </Text>
-      }
+    <Text
+      style={[
+        props.style,
+        {
+          color: animated() ? palette().text : palette().textMuted,
+          opacity: animated() ? breathOpacity : 1,
+        },
+      ]}
     >
-      <View
-        accessibilityLabel={resolvedText()}
-        style={{ flexDirection: "row", alignItems: "center", flexShrink: 0 }}
-      >
-        <Each of={glyphs()} key={item => item.key}>
-          {item => (
-            <Text
-              accessibilityElementsHidden
-              style={[
-                props.style,
-                {
-                  color: palette().text,
-                  opacity: glyphOpacity(item().idx, glyphs().length, isLightAppearance()),
-                },
-              ]}
-            >
-              {item().ch}
-            </Text>
-          )}
-        </Each>
-      </View>
-    </If>
+      {resolvedText()}
+    </Text>
   );
+}
+
+/** Single shared 1 Hz clock signal for all live elapsed-duration captions. */
+const sharedSecondNow = signal(Date.now());
+let secondClockSubscribers = 0;
+let secondClockTimer: ReturnType<typeof setInterval> | null = null;
+
+function stopSharedSecondClock(): void {
+  if (secondClockTimer !== null) {
+    clearInterval(secondClockTimer);
+    secondClockTimer = null;
+  }
+}
+
+function syncSharedSecondClock(): void {
+  if (secondClockSubscribers <= 0 || lifecycle() === "background") {
+    stopSharedSecondClock();
+    return;
+  }
+  if (secondClockTimer === null) {
+    sharedSecondNow.set(Date.now());
+    secondClockTimer = setInterval(() => {
+      if (secondClockSubscribers <= 0 || lifecycle() === "background") {
+        stopSharedSecondClock();
+        return;
+      }
+      sharedSecondNow.set(Date.now());
+    }, 1000);
+  }
 }
 
 /**
@@ -906,33 +712,33 @@ export function ElapsedDurationText(props: {
     const reported = props.startedAt?.();
     return typeof reported === "number" && reported > 0 ? reported : mountedAt;
   };
-  const elapsedSec = signal(Math.max(0, Math.floor((Date.now() - originMs()) / 1000)));
-  let timer: ReturnType<typeof setInterval> | null = null;
-  const stopTimer = () => {
-    if (timer !== null) {
-      clearInterval(timer);
-      timer = null;
-    }
+  let subscribed = false;
+  const release = () => {
+    if (!subscribed) return;
+    subscribed = false;
+    secondClockSubscribers = Math.max(0, secondClockSubscribers - 1);
+    syncSharedSecondClock();
   };
   effect(() => {
-    const running = props.active ? props.active() : true;
+    const running = (props.active ? props.active() : true) && lifecycle() !== "background";
     if (!running) {
-      stopTimer();
+      release();
       return;
     }
-    elapsedSec.set(Math.max(0, Math.floor((Date.now() - originMs()) / 1000)));
-    if (timer === null) {
-      timer = setInterval(() => {
-        elapsedSec.set(Math.max(0, Math.floor((Date.now() - originMs()) / 1000)));
-      }, 1000);
+    if (!subscribed) {
+      subscribed = true;
+      secondClockSubscribers += 1;
+      syncSharedSecondClock();
     }
   });
-  cleanup(stopTimer);
+  cleanup(release);
 
   const visibleText = computed(() => {
     const running = props.active ? props.active() : true;
-    if (!running || elapsedSec() < minSeconds) return "";
-    const formatted = formatDuration(elapsedSec() * 1000);
+    if (!running) return "";
+    const elapsedSec = Math.max(0, Math.floor((sharedSecondNow() - originMs()) / 1000));
+    if (elapsedSec < minSeconds) return "";
+    const formatted = formatDuration(elapsedSec * 1000);
     return formatted ? `${props.prefix ?? ""}${formatted}` : "";
   });
 
@@ -978,7 +784,7 @@ export function liveBlockEnterMotion(opts?: {
       keyframes: { opacity: [0, 1], translateY: [travel, 0] },
       duration,
       delay,
-      easing: MOTION_EASE_STANDARD_BEZIER,
+      easing: MOTION_LINEAR,
     },
   });
 }
@@ -993,7 +799,7 @@ export function inlineStateEnterMotion(delay = 0): Motion {
       keyframes: { opacity: [0, 1], scale: [0.94, 1] },
       duration: MOTION_DURATION.popover,
       delay,
-      easing: MOTION_EASE_STANDARD_BEZIER,
+      easing: MOTION_LINEAR,
     },
   });
 }
@@ -1036,7 +842,7 @@ export function MorphSlot(props: {
     void motion.play({
       keyframes,
       duration,
-      easing: MOTION_EASE_STANDARD_BEZIER,
+      easing: MOTION_LINEAR,
     });
   });
 
@@ -1047,14 +853,7 @@ export function MorphSlot(props: {
   );
 }
 
-/**
- * Spring-animated height disclosure backed by NSH's native `<Collapsible reveal>`.
- * Lazily mounts `content` only on the first open so collapsed transcript cards
- * never build heavy diff/markdown trees or fire detail loads ahead of time, while
- * keeping content mounted across smooth spring collapses on desktop/mobile/web.
- * Inner content fades in cleanly once the height reveal opens (~40% progress)
- * and dissolves rapidly on collapse so no stray border peeks out.
- */
+/** Mount heavy body content only after the first open. NSH retains its state. */
 export function SmoothDisclosure(props: {
   open: () => boolean;
   style?: StyleProp<ViewStyle>;
@@ -1064,46 +863,13 @@ export function SmoothDisclosure(props: {
   content: () => JSX.Element;
 }) {
   const openedOnce = signal(untracked(() => props.open()));
-  const contentMotion = createMotion();
-  let wasOpen = untracked(() => props.open());
-
+  const contentMotion = enterMotion("fadeIn");
   effect(() => {
-    const isOpen = props.open();
-    if (isOpen && !untracked(openedOnce)) {
-      openedOnce.set(true);
-    }
-    if (isOpen !== wasOpen) {
-      wasOpen = isOpen;
-      if (!isHeadlessMotionSync()) {
-        if (motionReduced()) {
-          void contentMotion.play(reducedOpacitySpec(isOpen ? 0 : 1, isOpen ? 1 : 0, REDUCED_MOTION_FADE_MS));
-        } else if (isOpen) {
-          void contentMotion.play({
-            keyframes: { opacity: [0, 1], translateY: [-8, 0] },
-            delay: 30,
-            duration: 200,
-            easing: MOTION_EASE_DRAWER_BEZIER,
-          });
-        } else {
-          // Dissolve inner content & rail slightly faster than the height spring
-          // settles so no stray vertical border peeks out at the end of collapse.
-          void contentMotion.play({
-            keyframes: { opacity: [1, 0] },
-            duration: 130,
-            easing: MOTION_EASE_STANDARD_BEZIER,
-          });
-        }
-      }
-    }
+    if (props.open()) openedOnce.set(true);
   });
-
-  const shouldReveal = () => !isHeadlessMotionSync() && !motionReduced();
-
   return (
     <Collapsible
       open={props.open()}
-      reveal={shouldReveal()}
-      revealSpring={MOTION_SPRING_DISCLOSURE}
       style={props.style}
       content={
         <If when={openedOnce()}>
@@ -1127,7 +893,7 @@ export function SmoothDisclosure(props: {
 }
 
 /**
- * GPU-composited chevron rotation (`0deg → 90deg` on `cubic-bezier(0.23, 1, 0.32, 1)`).
+ * GPU-composited chevron rotation (`0deg → 90deg`).
  * Replaces abrupt `chevron-right` / `chevron-down` icon swaps on collapsible rows.
  */
 export function rotatingChevronStyle(expanded: boolean): ViewStyle {
@@ -1135,7 +901,7 @@ export function rotatingChevronStyle(expanded: boolean): ViewStyle {
     transform: [{ rotate: expanded ? "90deg" : "0deg" }],
     transitionProperty: motionReduced() ? "none" : "transform",
     transitionDuration: motionReduced() ? 0 : MOTION_DURATION.fast,
-    transitionTimingFunction: MOTION_EASE_STANDARD,
+    transitionTimingFunction: MOTION_LINEAR,
   };
 }
 
@@ -1152,7 +918,7 @@ export function subtleCrossfadeMotion(): Motion {
     enter: {
       keyframes: { opacity: [0.86, 1] },
       duration: 110,
-      easing: MOTION_EASE_STANDARD_BEZIER,
+      easing: MOTION_LINEAR,
     },
   });
 }
@@ -1189,7 +955,7 @@ export function SmoothSwap(props: {
                     translateX: [dir * travel, 0],
                   },
                   duration: motionDuration(360, { desktopMs: 185 }),
-                  easing: MOTION_EASE_DRAWER_BEZIER,
+                  easing: MOTION_LINEAR,
                 },
               })
             : subtleCrossfadeMotion();
@@ -1203,81 +969,127 @@ export function SmoothSwap(props: {
   );
 }
 
-function RollingDigit(props: {
+// Sweep across the glyphs as one native text run, preserving kerning, CJK and
+// ligatures. Only the ink's opacity changes, so every theme keeps its contrast.
+const ACTIVITY_SWEEP = `
+fn shade(uv: vec2f) -> vec4f {
+  let ink = sample_content(uv);
+  let center = fract(nsh.time / 2.4) * 1.8 - 0.4;
+  let wave = 1.0 - smoothstep(0.0, 0.4, abs(uv.x - center));
+  return vec4f(ink.rgb, ink.a * (0.72 + 0.28 * wave));
+}`;
+
+// Give a meaningful caption time to be read. Queue transitions and short-lived
+// returns to older parallel calls need to persist before replacing it.
+const ACTIVITY_READ_MS = 1400;
+const ACTIVITY_SETTLE_MS = 180;
+const ACTIVITY_TRANSIENT_MS = 1000;
+const ACTIVITY_INITIAL_GRACE_MS = 450;
+
+export interface ActivityCaption {
   text: string;
-  animate: boolean;
-  direction: 1 | -1;
-  style?: StyleProp<TextStyle>;
-}) {
-  const motion =
-    props.animate
-      ? motionReduced()
-        ? createMotion({ enter: reducedOpacitySpec(0.45, 1, REDUCED_MOTION_FADE_MS) })
-        : createMotion({
-            enter: {
-              keyframes: {
-                opacity: [0.15, 1],
-                translateY: [props.direction > 0 ? 6 : -6, 0],
-              },
-              duration: 160,
-              easing: MOTION_EASE_STANDARD_BEZIER,
-            },
-          })
-      : null;
-  return (
-    <Text
-      style={[
-        {
-          fontVariant: ["tabular-nums"],
-        },
-        props.style,
-        motion?.style,
-      ]}
-    >
-      {props.text}
-    </Text>
-  );
+  /** A resumed goal is still running after a newer sibling finished.
+   * A continuation is the last known goal during an inter-round gap. */
+  kind: "active" | "resumed" | "continuation" | "fallback";
 }
 
-/**
- * Smooth in-place numeric ticker: initial value renders statically; subsequent
- * increments/decrements slide only the digits vertically inside a clipped box
- * while surrounding row labels stay completely still.
- */
-export function RollingCount(props: {
-  value: () => number;
-  format?: (n: number) => string;
-  style?: StyleProp<TextStyle>;
+/** One stable line. Coalesce bursts into the latest caption, never a backlog. */
+export function ActivityFlowText(props: {
+  caption: () => ActivityCaption;
+  style: StyleProp<TextStyle>;
 }) {
-  let prev = untracked(() => props.value());
-  let dir: 1 | -1 = 1;
-  let tick = 0;
-  const entry = computed(() => {
-    const next = props.value();
-    if (next !== prev) {
-      dir = next >= prev ? 1 : -1;
-      prev = next;
-      tick += 1;
+  const instant = computed(() => isHeadlessMotionSync() || lifecycle() === "background");
+  const animated = computed(() => !instant() && !motionReduced());
+  // The matrix spinner is visible immediately. Give the first streamed phrase
+  // a chance to arrive before mounting a generic label for a fraction of a second.
+  const first = untracked(props.caption);
+  const initial = !untracked(instant) && first.kind === "fallback" ? "" : first.text;
+  const current = signal(initial);
+  let displayedKind = first.kind;
+  const outgoing = signal("");
+  const progress = createAnimatedValue(1);
+  const fadeOut = progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
+  const riseOut = progress.interpolate({ inputRange: [0, 1], outputRange: [0, -space.xs] });
+  const riseIn = progress.interpolate({ inputRange: [0, 1], outputRange: [space.xs, 0] });
+  let readableUntil = initial ? Date.now() + ACTIVITY_READ_MS : 0;
+  let pending: { caption: ActivityCaption; timer: ReturnType<typeof setTimeout> } | undefined;
+  let disposed = false;
+
+  function swap({ text: next, kind }: ActivityCaption) {
+    pending = undefined;
+    const previous = untracked(current);
+    displayedKind = kind;
+    readableUntil = kind === "fallback" ? 0 : Date.now() + ACTIVITY_READ_MS;
+    if (!untracked(animated)) {
+      progress.set(1);
+      outgoing.set("");
+      current.set(next);
+      return;
     }
-    return {
-      key: `${tick}:${next}`,
-      text: props.format ? props.format(next) : String(next),
-      animate: tick > 0,
-      direction: dir,
-    };
+    progress.set(0);
+    outgoing.set(previous);
+    current.set(next);
+    void progress.timing(1, { duration: MOTION_DURATION.contentSwap, easing: "linear" })
+      .then(({ finished }) => {
+        if (finished && !disposed) outgoing.set("");
+      });
+  }
+
+  effect(() => {
+    const next = props.caption();
+    const immediate = instant();
+    // Further argument fragments or output for the same task must not reset
+    // the timer. Only a different candidate can replace a pending change.
+    if (!immediate && pending?.caption.text === next.text && pending.caption.kind === next.kind) return;
+    const continuingPending = pending?.caption.text === next.text;
+    if (pending) clearTimeout(pending.timer);
+    pending = undefined;
+    const previous = untracked(current);
+    if (next.text === previous) return;
+    // When the remaining task finishes, don't replay the already completed
+    // sibling just because it was listed last in the batch.
+    if (next.kind === "continuation" && displayedKind === "resumed" && !continuingPending) return;
+    const transient = next.kind === "fallback" || next.kind === "resumed";
+    const settle = transient ? ACTIVITY_TRANSIENT_MS : ACTIVITY_SETTLE_MS;
+    const delay = previous
+      ? Math.max(settle, readableUntil - Date.now())
+      : next.kind === "fallback" ? ACTIVITY_INITIAL_GRACE_MS : 0;
+    if (immediate || delay <= 0) swap(next);
+    else pending = { caption: next, timer: setTimeout(() => swap(next), delay) };
   });
+  cleanup(() => {
+    disposed = true;
+    if (pending) clearTimeout(pending.timer);
+    void progress.stop();
+  });
+
   return (
-    <View style={{ overflow: "hidden", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-      <Each of={[entry()]} key={item => item.key}>
-        {item => (
-          <RollingDigit
-            text={item().text}
-            animate={item().animate}
-            direction={item().direction}
-            style={props.style}
-          />
+    <View style={{ flex: 1, minWidth: 0, overflow: "hidden" }} accessibilityLiveRegion="polite">
+      <If when={outgoing()}>
+        {text => (
+          <Text
+            accessibilityElementsHidden
+            style={[props.style, {
+              position: "absolute", left: 0, right: 0, top: 0,
+              color: palette().textSecondary, opacity: fadeOut, transform: [{ translateY: riseOut }],
+            }]}
+          >
+            {text()}
+          </Text>
         )}
-      </Each>
+      </If>
+      <View style={{ minWidth: 0, opacity: progress, transform: [{ translateY: riseIn }] }}>
+        <If when={animated() && shadersAvailable()} else={
+          <ActiveFlowText
+            active={animated} text={current} style={props.style}
+            mutedColor={() => palette().textSecondary} staticColor={() => palette().text}
+          />
+        }>
+          <ShaderEffect source={ACTIVITY_SWEEP} style={{ alignSelf: "flex-start", maxWidth: "100%" }}>
+            <Text style={[props.style, { color: palette().text }]}>{current()}</Text>
+          </ShaderEffect>
+        </If>
+      </View>
     </View>
   );
 }

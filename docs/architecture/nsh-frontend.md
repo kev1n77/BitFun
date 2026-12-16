@@ -17,12 +17,10 @@ window the NSH web target ran in during the migration.
 - **Native desktop.** `src/apps/desktop-nsh/App.tsx` installs the in-process
   connection (`src/jsonWireConnection.ts` over the `openbitfun/native` module) and
   the native window shell (`src/nshDesktopShell.ts`), then mounts this app.
-  Windows and Linux builds enter through `BundledFontsApp.tsx` to register the
-  bundled HarmonyOS Sans fonts before mount. The UI uses the SC face for Simplified
-  Chinese, the base face for English and system fonts for Traditional Chinese.
-  That entry also registers Fira Code (400/500/600), retained from the former React
-  UI. Code blocks, inline code, editors and terminals share the mono stack: Latin
-  uses Fira Code, and missing glyphs follow the active locale's UI font. Cached
+  Windows and Linux builds enter through `BundledFontsApp.tsx` to register
+  Fira Code (400/500/600) before mount. Code blocks, inline code, editors and
+  terminals share the mono stack. Latin uses Fira Code when available, and
+  missing glyphs follow the active locale's UI font. Cached
   widget styles include that family so changing the display language updates code too.
 - **Browser / phone.** `servedBackend.ts` installs `webSocketConnection.ts` when the
   page was served by a backend's OBP listener (`#nsh-params`).
@@ -158,8 +156,17 @@ process.
 - Default light and dark colors, semantic typography, spacing, and control
   sizes come from the design-system token sources in `design-system/packages`.
   After changing a shared token, run `node scripts/generate-nsh-design-tokens.mjs`.
-  The frontend color audit checks the generated NSH projection. The native
-  desktop entry registers the bundled HarmonyOS Sans families before mounting.
+  The frontend color audit checks the generated NSH projection.
+- UI and prose use `system-ui` at every display scale on all surfaces. The
+  display language orders installed Simplified and Traditional Chinese fallback
+  families. Chinese text requires a system font with those glyphs, such as
+  Noto Sans CJK on Linux. Windows RichEdit takes one face, so inputs request
+  Microsoft YaHei UI or Microsoft JhengHei UI directly.
+- Give text controls a minimum height so their content can grow. NSH applies
+  the OS text scale to font sizes and line heights. Where an editor, tab
+  indicator or virtual list needs a numeric slot height, use `lineBoxHeight`
+  on the app-scaled line height. It includes the OS text scale and rounds
+  outward to a device pixel. Keep the original line height on the text.
 - The shared desktop modal, dropdown menu, and Select use the design system's
   sizing, insets, and surfaces. Menus opened at a trigger or pointer use the same
   keyboard navigation and in-place confirmation. Escape cancels an in-place
@@ -205,8 +212,27 @@ all 12 scenes:
      like `Monochrome` (dark `#1c1c1f` `NavPanel` paired with `#ffffff`
      `SceneSurface`) legible across active rows. Every `fontSize` scales via
      `textSize(base)`.
-   - `src/ui/motion.tsx` provides `animateLayout`, `enterMotion`, `Spinner`, and
-     `<SceneTransition>` (`<ShaderTransition>` with `fallback="fade"`).
+   - `src/ui/motion.tsx` and the shared NSH design system use linear timing
+     for transitions and follow the system's reduced motion preference.
+     Active macOS and iOS display links request at least 120 Hz where the
+     screen and configured frame rate allow it. Windows uses the compositor
+     clock and requests a dynamic refresh boost while the ticker runs on
+     supported systems. GTK uses the frame clock. Android uses the NSH
+     runtime's system animators. The OS controls the actual refresh rate.
+   - NSH owns wheel motion on both axes of ordinary `Scroll` and `List`
+     views. The native `wheel_glide` uses a linear 100 ms interval for
+     discrete steps. A reversal starts at the displayed position. Precision
+     gestures and touch drags keep platform physics. Web uses browser
+     scrolling for ordinary gestures. Redirected wheel steps and animated
+     scroll commands use the shared timing. The companion uses `wheelDeltaPoints` only when
+     forwarding wheel input from the pet to its sibling view. Verify both
+     paths with the patched core's scroll tests, `scroll_compat` and
+     `node --test scripts/nsh-motion-runtime.test.mjs`.
+   - `src/agentEvents.ts` coalesces incoming text updates by display frame.
+     Only the mounted reply in `src/transcript/answerReveal.ts` paces the
+     line or character fade. Markdown tables use the native grid's top and
+     left borders and each cell's right and bottom borders. The scroll
+     wrapper in `src/ui/markdown.ts` adds only spacing.
    - `src/ui/overlays.tsx` provides centered `ModalDialog` (`ModalHeader`,
      bounded `ModalBody` `<Scroll>` `maxHeight: 540`, `ModalFooter` inside a
      full-bleed `<Overlay>`), anchored `DropdownMenu`, `ContextMenuOverlay`,
@@ -306,7 +332,7 @@ what the surface does show instead of claiming a behavior it does not have.
 | Mermaid replies | `infrastructure/markdown/MermaidBlock` | Streaming replies show the code as it arrives. Settled replies and Markdown document previews share the themed diagram block. Show source reveals the code below the diagram, and Copy code copies the original source. The sandboxed renderer uses the app bundle and keeps source available on unsupported surfaces or renderer failure. |
 | Published figures | `flow_chat`, `tools/visualize/CodexFigure` | FlowChat reads sealed snapshots from the original turn on the owning device. The renderer chooses native OpenUI, native figures, an isolated WebView or the reference card based on the figure and available capabilities. Archived calendar, layer, trace, waterfall, flame chart and illustrated tab declarations use shared native controls and restore reader state using the source device, workspace, session, turn and URI. Follow-ups append to the originating pane's draft. Explicit browser content and supported ECharts declarations use the WebView renderer and its existing sandbox. |
 | Reasoning notes (thinking) | `flow_chat` (`ThinkingDetailPanel`, `FlowThinkingItem`) | ported (`src/agentEvents.ts` keeps the two streams apart — the host sends a reasoning model's notes on the *same* `agentic://text-chunk` event with `contentType: "thinking"`, so a chunk that says so goes to `thinkingText` and only the rest becomes the answer; before that they were concatenated into the reply and the model's working showed up as its answer. A persisted turn carries the same notes in `modelRounds[].thinkingItems`, which `turnParts` turns into a `thinking` part drawn before that round's text, since the round does not record the order the two streams interleaved in. The block is collapsed like the desktop's: its header names `THINKING` (or `THINKING SUMMARY` for a provider's summary) and the size or `streaming`, and a press shows the notes. A thinking part is not part of `turnToText`, so a session row or a search hit never shows the model's working as what the turn said) |
-| Following the newest reply | `ScrollToBottomButton`, `ScrollToLatestBar` | done for the transcript (`src/scenes/SessionsScene.tsx`: `onScroll` decides whether the reader is within 32 px of the end, and while they are, a zero-height view at the bottom of the content is `reveal`ed after each change — a new turn, a streamed chunk, a thinking chunk, an opened session — so a growing reply stays in view with no measurement of the content's height. Scrolling up stops the following immediately, because a reply must not pull the text the reader is reading away, and a `Latest` chip then returns to the end and resumes it. `reveal` is applied after layout, which is why the follow lands on the content just added) |
+| Following the newest reply | `ScrollToBottomButton`, `ScrollToLatestBar` | `src/transcript/answerReveal.ts` fades incoming wrapped lines in bursts and new prose glyphs at lower rates. `src/transcriptScroll.ts` coalesces visible height changes into a native scroll to each measured position, including the final layout after the turn settles. Scrolling up pauses following. Returning to the bottom or choosing Latest resumes it. Long jumps skip unmounted history. |
 | Composer, sending, queue, model selector | `flow_chat` | partial (`submit_user_message` sends every message — the host decides start / steer / queue from `app.flow_chat.send_during_turn`, mobile and IM bots go through the same host function — and `Stop` is the host's `stop_dialog_turn`, which interrupts and falls back to cancellation itself; a host older than those commands still starts idle turns through `start_dialog_turn` and stops through `interrupt_dialog_turn` / `cancel_dialog_turn`; `Model: <name>` opens the catalog's chat models — `get_ai_model_catalog` filtered to chat-capable entries — and `Model: <name>` opens the catalog's chat models — `get_ai_model_catalog` filtered to chat-capable entries — and binds one with `update_session_model`, together with the reasoning the model can be set to: `project_ai_model_reasoning_catalog` projects that model's presets from its own `ai.models` entry (endpoint, limits and reasoning block, forwarded unchanged), `get_session_model_target` reports the preset the session currently runs at — an older host omits the field, which is not the same as `null`, so nothing is written for it — and `Reasoning: <label>` offers the model's default plus those presets. The two are written as one pair because the host validates them together: pressing a preset sends the preset alone, and switching model carries the current preset only when the new model declares it, since a preset the new model does not know would fail the whole change. A model whose provider declares no presets draws no control at all rather than an empty list. The main and split composers share an expandable Reasoning row and segmented choices in the model picker. The reasoning shortcut uses the same choices. Auto follows the advertised automatic preset when the provider declares one, or resets to the model default. The session owner acknowledges changes before the selected value moves, and a refusal keeps the options open for retry. Presets are read for the model's owning device, including qualified fleet references. The Context window row displays the saved capacity and edits it inline. It sends one context-only `ai_model_upsert` to the model owner, retains the draft if that device refuses the patch, and reports any output cap the host adjusted. The picker reads the owner's reasoning presets again because their availability can depend on the output cap. The model settings do not change limits already reported by the runtime for its last context sample. The model menu can expand a search field and filter by provider. Search matches model names, configuration names, IDs, and fleet device labels while preserving the catalog order and disabled rows. Arrow keys and Enter can select eligible matches. A split session on another device asks for the catalog relative to that device before showing any choices. An ambiguous `/model` query opens the same search with its text filled in. `submit_user_message` has only the session-level reasoning binding, so this surface offers no independent per-turn override; `Attach` reads the clipboard's image through `Clipboard.readImage`, chips it above the input while it can still be removed, and sends it as `imageContexts` — by `image_path` for a `file:` URL the host opens itself, by `data_url` for bytes that only exist in the clipboard; a message sent while a turn is running reaches that turn as `steer_dialog_turn` and the composer reads `Steer` for it, which is the desktop surface's default immediate-steering policy; the other policy is `Queue`, which hands the message to the host's own queue: `manage_dialog_queue` with a turn id this surface chooses, `agentType`, no attachments yet, and `displayContent` for the row's text; what the panel lists is the host's `list` snapshot, `Send now` sends `promote` with the running turn as `expectedActiveTurnId`, `Delete` sends `cancel` with an operation id, and the host does the draining, so a queued message survives a reload of this surface and keeps its place beside what another surface queued — a host that does not answer that command gets an explicit "update the host" line instead of a local list (rows older builds stored under `openbitfun.nsh.pending-queue.v1` are submitted to the host queue once); a host row moves through `reorder` against the `revision` of a snapshot read first, and a row the host reports as `steering_pending` or `blocked` is labelled with the host's own status and reason instead of reading as idle, and the desktop's mid-turn policy setting is read from `app.flow_chat.send_during_turn`, so `Queue` there makes queueing the composer's primary action while `Steer now` (the host's default) keeps steering it; the other route stays one press away either way. `Return` sends, as the desktop's composer does: the field is `submitBehavior: "submit"`, which the widget documents as leaving `Shift+Return` (and `Option`/`Alt+Return`) as line breaks, so a multi-line message is still possible, and while the reference panel is offering a row `Return` takes the tag instead of sending) |
 | Composer draft recovery | `flow_chat/store/sessionComposerStore.ts` | Text, images, file references, saved long pastes and session references follow the originating runtime and session across the primary and split composers. Pane switches, swaps, and closing a split retain the draft in memory. A send clears the submitted fields together, and a refusal restores that snapshot even after navigation if it has seen no newer edit. Delayed image reads and long-paste writes retain their captured owner. Long paste writes run on the owning workspace's device, and a controller connection replacement separates drafts from the previous connection. |
 | Session agent (harness profile / agent) | `HarnessProfileSelector`, `ChatInputModePreferenceService` | ported (`src/agentModeStore.ts`; since logic batch 3 the order, eligibility, aliases, per-session `switchable` and the resolved default come from the host's `get_session_mode_catalog`, `update_session_mode` refuses to rebind a started session (`session_mode_locked`) and records `last_mode_id`, and the text below describes the rules the host now applies; `get_available_modes` is the catalogue the panel draws for the active workspace — the four harness profiles `Minimal` / `Standard` / `Ultimate` / `Creative` first, then the agents and external ACP agents the host resolves, minus the modes the desktop keeps out of a session's agent list: `claw`, `multitask`, `plan`. A session that has not started a turn takes the press and is rebound with `update_session_mode`; once a session starts, this mode binding is locked. In a started ACP chat the picker offers a separate per-turn handoff as described below. The agent a new session starts as follows the preference both surfaces share, `app.flow_chat`: `default_mode_strategy: "fixed"` reads `default_mode_id`, anything else reads `last_mode_id`, and every choice is remembered by writing the `last_mode_id` leaf, so the object's other keys survive and the React surface reads the same value back. The session header names the agent of the session it opens, and the header of a row without a recorded agent shows the one this surface would send. A host without the command — an older build, or a Peer that does not answer it — leaves the composer on the agent it already had and says so in the panel rather than drawing an empty list) |
@@ -329,7 +355,7 @@ what the surface does show instead of claiming a behavior it does not have.
 | Feature point | React owner | NSH status |
 |---|---|---|
 | Assistant gallery & primary designation | `scenes/profile/views/NurseryGallery`, `AssistantCard` | ported (`AssistantsScene` opens on a card gallery, primary first and large, with open/close workspace, set-primary and delete per card and a create card below three assistants; `src/assistantStore.ts`: `get_assistant_workspaces`, `get_primary_assistant_workspace`, `create_assistant_workspace` (which opens the new assistant's page), `set_primary_assistant_workspace`, `reset_assistant_workspace`, `delete_assistant_workspace` behind `InlineConfirmBar` with primary-delete guard) |
-| Assistant config page | `scenes/profile/views/AssistantConfigPage`, `AssistantAvatarPicker`, `ScheduledJobsView` | Ported. The name and avatar use the assistant identity commands, and the Sessions tab opens that assistant's sessions. Scheduled sessions below the list use the same rows, scheduler previews and editor as Library › Routines. `list_cron_jobs { workspaceId }` scopes the list to the assistant's workspace on its runtime. Users can create, edit, pause, resume and delete routines there. Each run can start a session with the assistant or use one of its existing sessions. An unrelated edit preserves the saved target and schedule. |
+| Assistant config page | `scenes/profile/views/AssistantConfigPage`, `AssistantAvatarPicker`, `ScheduledJobsView` | Ported. The name and avatar use the assistant identity commands, and the Sessions tab opens that assistant's sessions. Scheduled sessions below the list use the same rows, scheduler previews and editor as the Routines page. `list_cron_jobs { workspaceId }` scopes the list to the assistant's workspace on its runtime. Users can create, edit, pause, resume and delete routines there. Each run can start a session with the assistant or use one of its existing sessions. An unrelated edit preserves the saved target and schedule. |
 | Persona & Soul Studio (`IDENTITY.md`, `SOUL.md`, `USER.md`) | `scenes/profile/views/AssistantConfigPage` | ported (the page's three persona links open an editor dialog with `SegmentedTabs` across the POSIX-joined files via `read_file_content`, treating missing files as empty drafts, the shared visual Markdown editor (source `Input` on request or when the fidelity guard needs it) with a live Markdown preview, `write_file_content` save, `reset_workspace_persona_files` behind `InlineConfirmBar`, and quick message launch via `startQuickPromptInSession(..., "Claw")`) |
 
 ### Agents
@@ -351,9 +377,23 @@ what the surface does show instead of claiming a behavior it does not have.
 
 ### Routines
 
+The Routines page (`task-board`) shows schedules for the selected runtime. The
+`routines` link, `todos` control destination and `surface.todos.open` action open it without changing the
+Library's selection of Assistants, Agents, Skills or Spaces. The sidebar
+normalizes `builtin.todos` and `builtin.routines` to `builtin.task-board` before
+deduplicating local and synced pins. Phones show Sessions, Routines and
+Library as separate tabs.
+
+The calendar sits next to the list on wide screens and below it on smaller
+screens. Its agenda shows the next run of each enabled routine due in the
+next 24 hours until the user picks a date. If the host caps the monthly
+preview, the calendar flags incomplete markers and requests the selected
+day from the scheduler. Upcoming restores the 24-hour list. The assistant detail page
+shares the editor and keeps its workspace scope across account sync events.
+
 | Feature point | React owner | NSH status |
 |---|---|---|
-| Scheduled Cron Jobs & 24 h feed | `scenes/cron`, `CronAPI` | ported (`RoutinesScene` + `src/routinesStore.ts`: `notify_cron_host_ready`, `cron://jobs-changed` subscription with `cleanup()`, `list_cron_jobs`, `create_cron_job`, `update_cron_job`, `delete_cron_job`, `ToggleSwitch` enable/pause, `All` / `Active` / `Paused` filter, Due in Next 24 Hours cards, preserving existing `"session"` targets) |
+| Scheduled Cron Jobs & 24 h feed | `scenes/cron`, `CronAPI` | ported (`RoutinesScene` + `src/routinesStore.ts`: `notify_cron_host_ready`, `cron://jobs-changed` subscription with `cleanup()`, `list_cron_jobs`, `create_cron_job`, `update_cron_job`, `delete_cron_job`, `ToggleSwitch` enable/pause, `All` / `Enabled` / `Paused` filter, next 24 hours agenda, preserving existing `"session"` targets) |
 | Interactive Month Calendar & Routine Editor | `scenes/cron` | ported (7-column Mon–Sun month calendar highlighting today and scheduled dates with day-click occurrence filter, alongside `Every` / `Cron` / `At` schedule editor with workspace and agent selection) |
 
 ### Devices & Connectors
@@ -571,8 +611,8 @@ generated `.d.ts` contracts. Check every item below in the same change:
    - Read the upstream NSH release notes and inspect the unpacked platform crate
      sources **before** rebasing. Drop any patch or workaround that upstream
      has already shipped instead of carrying dead patches forward.
-   - Rebase remaining product-policy patches (forced `reduce_motion = false`,
-     desktop `OPENBITFUN_NSH_DEV_SERVER` exit code `75`) into
+   - Rebase remaining product-policy patches (such as the desktop
+     `OPENBITFUN_NSH_DEV_SERVER` exit code `75`) into
      `patches/nsh-<version>/`, delete the previous `patches/nsh-<old>/`
      directory, and update the upstream crate SHA-256 `checksum` map in
      `scripts/nsh-motion-runtime.mjs`.

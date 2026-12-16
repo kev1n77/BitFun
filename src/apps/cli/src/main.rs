@@ -878,6 +878,8 @@ enum DaemonAction {
     Uninstall,
     /// Show daemon and auto-start service status
     Status,
+    #[command(hide = true)]
+    RestartAfterUpdate,
     /// Show or change whether this device accepts remote control (shared with Desktop)
     RemoteControl {
         #[arg(value_enum)]
@@ -1795,6 +1797,16 @@ async fn run_cli() -> Result<()> {
             DaemonAction::Install => daemon::install_service()?,
             DaemonAction::Uninstall => daemon::uninstall_service()?,
             DaemonAction::Status => daemon::print_status()?,
+            DaemonAction::RestartAfterUpdate => {
+                let outcome = daemon::restart_daemon_after_update(&std::env::current_exe()?);
+                if !matches!(
+                    outcome,
+                    daemon::DaemonUpdateRestartOutcome::DetachedRestarted
+                        | daemon::DaemonUpdateRestartOutcome::ServiceRestarted { .. }
+                ) {
+                    anyhow::bail!("CLI restart after update did not complete: {outcome:?}");
+                }
+            }
             DaemonAction::RemoteControl { setting } => {
                 use openbitfun_core::service::remote_connect::device;
                 if let Some(setting) = setting {
@@ -2079,6 +2091,29 @@ fn main() {
     {
         if let Err(error) = result {
             eprintln!("Installation lock failed: {error:#}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    use openbitfun_core::service::search::{
+        serve_workspace_search_stdio, WORKSPACE_SEARCH_STDIO_COMMAND,
+    };
+    if std::env::args_os()
+        .skip(1)
+        .eq([WORKSPACE_SEARCH_STDIO_COMMAND])
+    {
+        let result = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|error| error.to_string())
+            .and_then(|runtime| {
+                runtime.block_on(serve_workspace_search_stdio(
+                    std::io::stdin().lock(),
+                    std::io::stdout().lock(),
+                ))
+            });
+        if let Err(error) = result {
+            eprintln!("Workspace search failed: {error}");
             std::process::exit(1);
         }
         return;

@@ -44,22 +44,6 @@ Windows and Linux native desktop distributions bundle the original Regular (400)
 Medium (500), and SemiBold (600) WOFF2 faces used by the former React desktop UI.
 The complete license and copyright notice ship under `nsh/third-party/fonts/fira-code/LICENSE.txt`.
 
-## HarmonyOS Sans Fonts
-
-- Project: HarmonyOS Sans Fonts
-- Provider: Huawei Device Co., Ltd.
-- License: HarmonyOS Sans Fonts License Agreement
-- Copyright: Copyright 2021 Huawei Device Co., Ltd.
-
-Windows and Linux native desktop distributions bundle unmodified copies of the Base and
-Simplified Chinese variable fonts (Version 2.040), exposing the design system's
-Regular (400), Medium (500), Semibold (600), and Bold (700) weights. They do not bundle the
-Traditional Chinese font family. Apple GUI distributions and Traditional
-Chinese UI text use platform system fonts instead.
-
-The complete license agreement and a font-specific notice are included only in
-these desktop packages under `nsh/third-party/fonts/harmonyos-sans/`.
-
 ## models.dev catalog data
 
 - Project: models.dev
@@ -87,6 +71,33 @@ the canonical copies of both files beside the bundled snapshot under
 
 The device list uses the Font Awesome Linux brand icon as the mark for a device
 that runs Linux, redrawn at row icon size by narrowing its view box.
+
+## FlashGrep
+
+OpenBitFun links FlashGrep for indexed workspace search. The source is available
+at https://github.com/openBitFun/FlashGrep.
+
+MIT License
+
+Copyright (c) 2026 openBitFun contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ## anydoc
 

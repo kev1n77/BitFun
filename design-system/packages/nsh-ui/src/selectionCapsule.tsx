@@ -1,6 +1,6 @@
 import { Animated, View, cleanup, createAnimatedValue, effect, signal, untracked,
   type CompositeAnimation, type ViewStyle } from "nsh";
-import { MOTION_DURATION, MOTION_EASE_SELECTION_BEZIER, motionReduced } from "./motion";
+import { MOTION_DURATION, MOTION_LINEAR, motionReduced } from "./motion";
 
 /** Measured layout box for one tab inside a tablist container. */
 export interface CapsuleFrame {
@@ -45,7 +45,7 @@ export function SelectionCapsule(props: SelectionCapsuleProps) {
   cleanup(stopFlight);
 
   const moveTo = (x: number, w: number, alpha: number, duration: number, done?: () => void) => {
-    const config = { duration, easing: MOTION_EASE_SELECTION_BEZIER };
+    const config = { duration, easing: MOTION_LINEAR };
     const animation = Animated.parallel([
       Animated.timing(center, { ...config, toValue: x }),
       Animated.timing(width, { ...config, toValue: w }),
@@ -91,9 +91,10 @@ export function SelectionCapsule(props: SelectionCapsuleProps) {
       return;
     }
 
+    const duration = props.compact ? MOTION_DURATION.capsuleMobile : MOTION_DURATION.capsuleDesktop;
     if (Math.abs(from.y - target.y) <= 4) {
       displayedBox.set(target);
-      moveTo(x, target.width, 1, props.compact ? MOTION_DURATION.capsuleMobile : MOTION_DURATION.capsuleDesktop);
+      moveTo(x, target.width, 1, duration);
       return;
     }
 
@@ -102,7 +103,7 @@ export function SelectionCapsule(props: SelectionCapsuleProps) {
       center.set(x - shift);
       width.set(target.width);
       displayedBox.set(target);
-      moveTo(x, target.width, 1, MOTION_DURATION.fast);
+      moveTo(x, target.width, 1, duration);
     });
   });
 
@@ -121,7 +122,10 @@ export function SelectionCapsule(props: SelectionCapsuleProps) {
               width: box().width,
               ...(mode() === "underline" ? { bottom: -1, height: 2 } : { top: box().y, height: box().height }),
               opacity,
-              transform: [{ translateX: center.sub(midpoint(box())) }, { scaleX: width.div(box().width) }],
+              transform: [
+                { translateX: center.sub(midpoint(box())) },
+                { scaleX: width.div(box().width) },
+              ],
             },
             props.style(),
           ]}

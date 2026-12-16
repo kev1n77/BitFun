@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Packages the native NSH desktop app and its drag-to-install disk image in
-// `target/desktop-nsh/` (OpenBitFun.app and OpenBitFun_<version>_<arch>.dmg by default).
+// `target/desktop-nsh/` (OpenBitFun.app and OpenBitFun-Desktop-<version>-macos-<arch>.dmg).
 //
 // Layout (mirrors what the backend looks for; see `scripts/desktop-nsh-package-common.mjs`):
 //   Contents/MacOS/<Name>                            the NSH runner (`openbitfun-nsh`)
@@ -12,11 +12,10 @@
 //   Contents/Resources/resources/{worker_host.js,ext-host/extension-host.js}
 //   Contents/Resources/resources/dsh-profile/        DeepSeek Harness bridge
 //   Contents/Resources/resources/agent-companion-pets/  built-in companion pet sprites
-//   Contents/Resources/flashgrep/flashgrep-<triple>  workspace search daemon
 //
 // Usage: node scripts/package-desktop-nsh-macos.mjs [--profile release|release-fast] [--skip-build]
 //          [--skip-dmg] [--updater-archive] [--product-config <product.jsonc>]
-// `--updater-archive` also writes `<Name>-nsh_<version>_<arch>.app.tar.gz` (and its
+// `--updater-archive` also writes `<Name>-Desktop-<version>-macos-<arch>.app.tar.gz` (and its
 // minisign `.sig` when TAURI_SIGNING_PRIVATE_KEY is set): the native app's in-app update
 // package, listed in the release manifest as `platforms["darwin-<arch>-nsh"]`
 // (`src/apps/desktop/src/backend_protocol/native_commands/update.rs`). Release builds pass
@@ -32,9 +31,9 @@ import {
   copyResources,
   copyUiBundle,
   dshProfileResource,
-  flashgrepResource,
   packageTargetTriple,
   parseArgs,
+  preserveLegacyPackages,
   productIcon,
   requireFiles,
   resolvePackageProduct,
@@ -45,6 +44,7 @@ import {
   writePackageInfo,
   writeWebBundleManifest,
 } from "./desktop-nsh-package-common.mjs";
+import { desktopPackageFiles } from "./release-assets.mjs";
 
 if (process.platform !== "darwin") {
   console.error("package-desktop-nsh-macos: macOS only");
@@ -56,7 +56,6 @@ const target = packageTargetTriple(options.target);
 if (!["aarch64-apple-darwin", "x86_64-apple-darwin"].includes(target)) {
   throw new Error(`Unsupported macOS target: ${target}`);
 }
-const arch = target.split("-")[0];
 const { identity, productEnv } = resolvePackageProduct(options);
 const outDir = join(root, "target/desktop-nsh");
 const nshOut = join(outDir, "nsh-release");
@@ -64,6 +63,8 @@ const webOut = join(outDir, "web-release");
 if (!options.skipBuild) await buildAll({ ...options, nshOut, webOut, productEnv, identity });
 
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+const artifact = { appName: identity.fileStem, version: pkg.version, os: "macos", arch: target };
+const files = desktopPackageFiles(artifact);
 const appName = identity.displayName;
 const executable = identity.fileStem;
 const app = join(outDir, `${appName}.app`);
@@ -94,22 +95,13 @@ copyUiBundle(nshOut, join(contents, "Resources/nsh"), identity);
 const webSite = join(webOut, "OpenBitFun");
 if (!existsSync(webSite)) console.warn("no web bundle; browsers and phones will get the build hint page");
 writeWebBundleManifest(webSite, identity);
-const flashgrep = flashgrepResource(target);
 copyResources(
   [
-    ...backendResources({ webSite, flashgrep, dshProfile: dshProfileResource() }),
+    ...backendResources({ webSite, dshProfile: dshProfileResource() }),
     [productIcon(identity, "macos"), "AppIcon.icns"],
   ],
   join(contents, "Resources"),
 );
-// Strip unstripped symbols from the staged copy (leaving the SHA-256-verified
-// cache in `resources/flashgrep/` untouched), then give it an ad hoc signature
-// so the sealed bundle verifies (release signing replaces it with the Developer
-// ID signature, `scripts/ci/package-native-macos-release.sh`).
-const stagedFlashgrep = join(contents, "Resources", flashgrep[1]);
-run("strip", ["-x", stagedFlashgrep]);
-run("codesign", ["--force", "--sign", "-", stagedFlashgrep]);
-
 
 const xml = value => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const plist = `<?xml version="1.0" encoding="UTF-8"?>
@@ -141,18 +133,19 @@ writePackageInfo(app, { ...options, identity, version: pkg.version, executable: 
 console.log(`packaged ${app}`);
 
 if (!process.argv.includes("--skip-dmg")) {
-  const dmgArch = arch === "x86_64" ? "x64" : arch;
-  const dmg = join(outDir, `${identity.fileStem}_${pkg.version}_${dmgArch}.dmg`);
+  const dmg = join(outDir, files.installer);
   const extras = identity.isDefaultProduct ? [join(root, "src/apps/desktop/dmg-extras")] : [];
   run("bash", [join(root, "scripts/macos/create-dmg.sh"), app, dmg, ...extras]);
+  preserveLegacyPackages(outDir, artifact);
   console.log(`packaged ${dmg}`);
 }
 
 if (options.updaterArchive) {
-  const archive = join(outDir, `${identity.fileStem}-nsh_${pkg.version}_${arch}.app.tar.gz`);
+  const archive = join(outDir, files.updater);
   rmSync(archive, { force: true });
   run("tar", ["-czf", archive, "-C", outDir, `${appName}.app`], { env: { ...process.env, COPYFILE_DISABLE: "1" } });
   const signature = signUpdaterArchive(archive);
+  preserveLegacyPackages(outDir, artifact, "updater");
   console.log(`updater archive ${archive}${signature ? ` (signature ${signature})` : " (unsigned)"}`);
 }
 

@@ -13,6 +13,8 @@ export interface LiveToolItem {
   planParameters?: string;
   /** Bounded partial JSON argument stream kept while `ParamsPartial` fragments arrive. */
   partialParams?: string;
+  /** Keep a closed caption across queueing and the handoff to execution. */
+  streamedActivityLabel?: string;
   /** True while tool arguments are still streaming (`EarlyDetected` / `ParamsPartial`). */
   streamingParams?: boolean;
   detail: string;
@@ -45,6 +47,7 @@ export function liveToolToCallView(tool: LiveToolItem): ToolCallView {
     detail: tool.progressMessage || tool.detail,
     ...(tool.input !== undefined ? { input: tool.input } : {}),
     ...(tool.streamingParams ? { streamingParams: true } : {}),
+    ...(tool.streamedActivityLabel ? { streamedActivityLabel: tool.streamedActivityLabel } : {}),
     ...(tool.planParameters ? { planParameters: tool.planParameters } : {}),
     status: tool.status,
     ...(tool.error ? { error: tool.error } : {}),
@@ -96,6 +99,18 @@ export function replayStepStartTime(rounds: readonly LiveRoundMeta[]): StepStart
 }
 
 const MAX_PARTIAL_PARAM_BUFFER = 8192;
+
+// Read only a *closed* leading JSON string. Never promote a nested key, code
+// sample, or half-written word to the header. Started supplies the full input.
+function leadingActivityLabel(buffer: string): string | undefined {
+  const match = /^\s*\{\s*"activity_label"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(buffer.slice(0, 512));
+  if (!match) return undefined;
+  try {
+    return JSON.parse(match[1]) as string;
+  } catch {
+    return undefined;
+  }
+}
 
 const EXEC_PARTIAL_NAMES = new Set([
   "bash", "execcommand", "runcode", "runcommand", "shell", "exec", "terminal", "writestdin",
@@ -293,6 +308,7 @@ export function applyToolEvent<T extends LiveRoundMeta>(
         status: nextStatus,
         detail: nextDetail,
         partialParams,
+        streamedActivityLabel: existing.streamedActivityLabel ?? (partialParams ? leadingActivityLabel(partialParams) : undefined),
         streamingParams,
         ...(partialInput !== undefined ? { input: partialInput } : {}),
         planParameters,

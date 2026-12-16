@@ -17,7 +17,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     make_slim_tool_params, project_remote_plan_tool, ChatImageAttachment, ChatMessage,
-    ChatMessageItem, RemoteChatHistoryTurn, RemotePlanTool, RemoteToolStatus,
+    ChatMessageItem, RemoteChatHistoryRound, RemoteChatHistoryTurn, RemotePlanTool,
+    RemoteToolStatus,
 };
 
 /// Tool names whose full input travels to mobile clients (they render it).
@@ -322,8 +323,15 @@ pub fn diff_stats_of(input: &serde_json::Value) -> Option<TranscriptDiffStats> {
         first_input_string(input, DIFF_OLD_TEXT_KEYS, false),
         first_input_string(input, DIFF_NEW_TEXT_KEYS, false),
     ) {
-        let units = old_text.encode_utf16().count() + new_text.encode_utf16().count();
-        if units > MAX_EXACT_DIFF_STATS_UNITS {
+        // UTF-8 byte length bounds the number of UTF-16 units from above.
+        // Only count when necessary, and stop as soon as the limit is exceeded.
+        if old_text.len() + new_text.len() > MAX_EXACT_DIFF_STATS_UNITS
+            && old_text
+                .encode_utf16()
+                .chain(new_text.encode_utf16())
+                .nth(MAX_EXACT_DIFF_STATS_UNITS)
+                .is_some()
+        {
             let (old_count, new_count) = (count_lines(old_text), count_lines(new_text));
             return Some(TranscriptDiffStats {
                 added: new_count.saturating_sub(old_count),
@@ -332,22 +340,21 @@ pub fn diff_stats_of(input: &serde_json::Value) -> Option<TranscriptDiffStats> {
         }
         let mut remaining: std::collections::HashMap<&str, usize> =
             std::collections::HashMap::new();
-        let old_lines: Vec<&str> = old_text.split('\n').collect();
-        for line in &old_lines {
+        let mut removed = 0;
+        for line in old_text.split('\n') {
             *remaining.entry(line).or_default() += 1;
+            removed += 1;
         }
-        let new_lines: Vec<&str> = new_text.split('\n').collect();
-        let mut common = 0;
-        for line in &new_lines {
+        let mut added = 0;
+        for line in new_text.split('\n') {
             if let Some(count) = remaining.get_mut(line).filter(|count| **count > 0) {
                 *count -= 1;
-                common += 1;
+                removed -= 1;
+            } else {
+                added += 1;
             }
         }
-        return Some(TranscriptDiffStats {
-            added: new_lines.len() - common,
-            removed: old_lines.len() - common,
-        });
+        return Some(TranscriptDiffStats { added, removed });
     }
     first_input_string(input, WRITE_CONTENT_KEYS, true).map(|content| TranscriptDiffStats {
         added: count_lines(content),
@@ -598,6 +605,25 @@ pub enum TranscriptItemView {
     },
 }
 
+/// Model timing of one turn, projected for the conversation footer's rate
+/// metrics. Additive: older clients ignore it, and a turn whose rounds carry
+/// no usable timing omits the field entirely instead of recording zeros.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TranscriptTurnTiming {
+    /// Request start to first effective output of the turn's first model
+    /// round. Later tool-driven calls are not added.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ttft_ms: Option<u64>,
+    /// Sum of the turn's model round request durations (request start to
+    /// stream completion, including TTFT, excluding tool execution and
+    /// permission waits). Omitted when any round lacks usable timing or
+    /// retried, where the aggregate would mix all attempts' tokens with one
+    /// attempt's time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_time_ms: Option<u64>,
+}
+
 /// Net file change recorded by snapshots for one dialog turn.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -636,6 +662,10 @@ pub struct TranscriptTurnView {
     pub effective_model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration_ms: Option<u64>,
+    /// Model timing for footer rate metrics; omitted when the turn's rounds
+    /// carry no usable timing. Additive: older clients ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timing: Option<TranscriptTurnTiming>,
     pub start_time_ms: u64,
     /// When the assistant last wrote: the last round's end (or start), else the
     /// turn's start.
@@ -850,6 +880,40 @@ pub fn build_transcript_view(turns: Vec<RemoteChatHistoryTurn>) -> Vec<Transcrip
     turns.into_iter().map(transcript_turn_view).collect()
 }
 
+/// Footer rate timing of one turn's rounds. TTFT is the first model round's;
+/// the aggregate model time is only summed when every round carries a positive
+/// duration and none retried, mirroring the retired web UI's rate rule (timing
+/// covers the accepted attempt while tokens cover all attempts). Returns
+/// `None` when neither value is usable, so the view omits the field.
+fn turn_timing(rounds: &[RemoteChatHistoryRound]) -> Option<TranscriptTurnTiming> {
+    let ttft_ms = rounds.first().and_then(|round| round.ttft_ms);
+    let mut model_time_ms: Option<u64> = None;
+    if !rounds.is_empty() {
+        let mut total: u64 = 0;
+        let mut usable = true;
+        for round in rounds {
+            if round.attempt_count.unwrap_or(1) > 1 {
+                usable = false;
+                break;
+            }
+            match round.duration_ms {
+                Some(duration) if duration > 0 => total = total.saturating_add(duration),
+                _ => {
+                    usable = false;
+                    break;
+                }
+            }
+        }
+        if usable && total > 0 {
+            model_time_ms = Some(total);
+        }
+    }
+    (ttft_ms.is_some() || model_time_ms.is_some()).then(|| TranscriptTurnTiming {
+        ttft_ms,
+        model_time_ms,
+    })
+}
+
 fn transcript_turn_view(turn: RemoteChatHistoryTurn) -> TranscriptTurnView {
     let mut ordered = Vec::new();
     let mut sequence = 0usize;
@@ -878,6 +942,7 @@ fn transcript_turn_view(turn: RemoteChatHistoryTurn) -> TranscriptTurnView {
             .collect::<Vec<_>>();
         (!durations.is_empty()).then(|| durations.iter().sum())
     });
+    let timing = turn_timing(&turn.rounds);
 
     for (round_idx, round) in turn.rounds.into_iter().enumerate() {
         for item in round.thinking_items {
@@ -1008,22 +1073,26 @@ fn transcript_turn_view(turn: RemoteChatHistoryTurn) -> TranscriptTurnView {
     // parent call is not in this turn has nowhere to be drawn and is dropped,
     // which is what remote clients always did.
     let mut items: Vec<TranscriptItemView> = Vec::new();
-    let mut subagent: Vec<(String, TranscriptItemView)> = Vec::new();
+    let mut children = std::collections::HashMap::<String, Vec<TranscriptItemView>>::new();
     for entry in ordered {
         if entry.is_subagent {
             if let Some(parent) = entry.parent_task_tool_id {
-                subagent.push((parent, entry.item));
+                children.entry(parent).or_default().push(entry.item);
             }
             continue;
         }
         items.push(entry.item);
     }
-    for (parent, child) in subagent {
-        if let Some(TranscriptItemView::Tool { tool, .. }) = items
-            .iter_mut()
-            .find(|item| matches!(item, TranscriptItemView::Tool { tool, .. } if tool.id == parent))
-        {
-            tool.subagent_items.push(child);
+    // Match each parent once, in transcript order. A duplicate id still gives
+    // its children to the first call, including children recorded before it.
+    for item in &mut items {
+        if children.is_empty() {
+            break;
+        }
+        if let TranscriptItemView::Tool { tool, .. } = item {
+            if let Some(nested) = children.remove(&tool.id) {
+                tool.subagent_items = nested;
+            }
         }
     }
 
@@ -1059,6 +1128,7 @@ fn transcript_turn_view(turn: RemoteChatHistoryTurn) -> TranscriptTurnView {
         error_detail: turn.error_detail,
         effective_model,
         duration_ms,
+        timing,
         start_time_ms: turn.start_time_ms,
         assistant_timestamp_ms,
         token_usage: turn.token_usage,
@@ -1287,7 +1357,7 @@ fn last_settled_prefix(turns: &[TranscriptTurnView]) -> Option<&TranscriptTurnVi
 /// oldest first; `cursor` is what the client passed back from its last read.
 pub fn session_transcript_view(
     session_id: impl Into<String>,
-    turns: Vec<TranscriptTurnView>,
+    mut turns: Vec<TranscriptTurnView>,
     cursor: Option<&str>,
     has_earlier: bool,
 ) -> SessionTranscriptView {
@@ -1306,7 +1376,8 @@ pub fn session_transcript_view(
 
     match anchor {
         Some((position, kept_through_index)) => {
-            let after = turns[position + 1..].to_vec();
+            // Move the suffix, including its tool payloads and attachments.
+            let after = turns.split_off(position + 1);
             let next_cursor = last_settled_prefix(&after)
                 .map(cursor_for)
                 .or_else(|| cursor.map(ToOwned::to_owned));
@@ -1480,6 +1551,8 @@ mod tests {
                 end_time_ms: Some(2_500),
                 effective_model_name: Some("model-a".to_string()),
                 duration_ms: Some(1_400),
+                ttft_ms: Some(300),
+                attempt_count: Some(1),
                 text_items: vec![
                     RemoteChatHistoryTextItem {
                         id: "text-sub".to_string(),
@@ -1617,6 +1690,46 @@ mod tests {
     }
 
     #[test]
+    fn children_keep_order_and_match_the_first_parent_only() {
+        let mut turn = history_turn(0, false);
+        let round = &mut turn.rounds[0];
+        let mut duplicate = round.tool_items[0].clone();
+        duplicate.order_index = Some(4);
+        round.tool_items.push(duplicate);
+        for (parent, text, order) in [
+            ("tool-task", "early", 0),
+            ("missing", "orphan", 5),
+            ("tool-task", "late", 6),
+        ] {
+            round.text_items.push(RemoteChatHistoryTextItem {
+                id: text.into(),
+                content: text.into(),
+                is_subagent: true,
+                parent_task_tool_id: Some(parent.into()),
+                order_index: Some(order),
+            });
+        }
+        let view = build_transcript_view(vec![turn]);
+        let items = &view[0].items;
+        assert_eq!(items.len(), 4);
+        let TranscriptItemView::Tool { tool, .. } = &items[2] else {
+            panic!("parent")
+        };
+        let ids: Vec<_> = tool
+            .subagent_items
+            .iter()
+            .map(|child| match child {
+                TranscriptItemView::Text { id, .. } => id.as_str(),
+                _ => panic!("text child"),
+            })
+            .collect();
+        assert_eq!(ids, ["early", "text-sub", "late"]);
+        assert!(
+            matches!(&items[3], TranscriptItemView::Tool { tool, .. } if tool.subagent_items.is_empty())
+        );
+    }
+
+    #[test]
     fn view_wire_shape_is_camel_case_and_tagged() {
         let view = build_transcript_view(vec![history_turn(0, false)]);
         let json = serde_json::to_value(&view[0]).unwrap();
@@ -1671,7 +1784,9 @@ mod tests {
 
         // Turn 1 settles: the next read carries just that turn.
         let second = build_transcript_view(vec![history_turn(0, false), history_turn(1, false)]);
+        let payload = second[1].items.as_ptr();
         let delta = session_transcript_view("s", second, Some(&cursor), false);
+        assert_eq!(delta.turns[0].items.as_ptr(), payload);
         assert_eq!(delta.mode, "after");
         assert_eq!(delta.kept_through_index, Some(0));
         assert_eq!(delta.turns.len(), 1);
@@ -2118,6 +2233,17 @@ mod tests {
             stats(serde_json::json!({ "old_text": "same", "new_text": "same" })),
             Some((0, 0))
         );
+        // Multi-byte inputs at the UTF-16 limit still use exact counts.
+        let old = "中".repeat(50_000);
+        let new = "🌱".repeat(25_000);
+        assert_eq!(
+            stats(serde_json::json!({ "old_text": old, "new_text": new })),
+            Some((1, 1))
+        );
+        assert_eq!(
+            stats(serde_json::json!({ "old_text": old, "new_text": new + "x" })),
+            Some((0, 0))
+        );
         // Over 100k UTF-16 units: line counts only.
         let big_old = "\u{4E2D}\n".repeat(30_000);
         let big_new = "\u{4E2D}\n".repeat(80_000);
@@ -2230,5 +2356,82 @@ mod tests {
         assert_eq!(legacy.subagent_session_id, None);
         assert_eq!(legacy.subagent_model_id, None);
         assert_eq!(legacy.subagent_model_display_name, None);
+    }
+
+    fn timed_round(
+        duration_ms: Option<u64>,
+        ttft_ms: Option<u64>,
+        attempt_count: Option<u32>,
+    ) -> RemoteChatHistoryRound {
+        RemoteChatHistoryRound {
+            id: "round".into(),
+            start_time_ms: 1_100,
+            end_time_ms: Some(2_500),
+            duration_ms,
+            ttft_ms,
+            attempt_count,
+            effective_model_name: Some("model-a".into()),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn turn_timing_sums_model_time_and_reads_the_first_round_ttft() {
+        let mut turn = history_turn(0, false);
+        turn.rounds = vec![
+            timed_round(Some(1_000), Some(300), Some(1)),
+            timed_round(Some(2_000), Some(120), None),
+        ];
+        let projected = build_transcript_view(vec![turn]).remove(0);
+        assert_eq!(
+            projected.timing,
+            Some(TranscriptTurnTiming {
+                ttft_ms: Some(300),
+                model_time_ms: Some(3_000),
+            }),
+            "TTFT is the first model round's; the rate denominator sums every round"
+        );
+        let wire = serde_json::to_value(&projected).unwrap();
+        assert_eq!(
+            wire["timing"],
+            serde_json::json!({ "ttftMs": 300, "modelTimeMs": 3000 })
+        );
+    }
+
+    #[test]
+    fn a_retried_round_keeps_ttft_but_omits_the_aggregate_model_time() {
+        let mut turn = history_turn(0, false);
+        turn.rounds = vec![
+            timed_round(Some(1_000), Some(300), Some(2)),
+            timed_round(Some(2_000), Some(120), Some(1)),
+        ];
+        let projected = build_transcript_view(vec![turn]).remove(0);
+        assert_eq!(
+            projected.timing,
+            Some(TranscriptTurnTiming {
+                ttft_ms: Some(300),
+                model_time_ms: None,
+            }),
+            "timing covers the accepted attempt while tokens cover all attempts"
+        );
+    }
+
+    #[test]
+    fn missing_round_timing_is_omitted_and_legacy_payloads_deserialize() {
+        let mut turn = history_turn(0, false);
+        turn.rounds = vec![timed_round(None, None, None)];
+        let projected = build_transcript_view(vec![turn]).remove(0);
+        assert_eq!(projected.timing, None);
+        let wire = serde_json::to_value(&projected).unwrap();
+        assert!(
+            wire.get("timing").is_none(),
+            "a turn without usable timing never travels a fake zero"
+        );
+        // A record written before the field existed still reads.
+        let restored: TranscriptTurnView = serde_json::from_value(wire).unwrap();
+        assert_eq!(restored.timing, None);
+        // An untimed turn with no rounds at all also omits the field.
+        let empty = build_transcript_view(vec![RemoteChatHistoryTurn::default()]).remove(0);
+        assert_eq!(empty.timing, None);
     }
 }

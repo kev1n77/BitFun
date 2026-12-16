@@ -64,7 +64,7 @@ import {
 import { BotCharacter, Icon, type IconName } from "./icons";
 import {
   MOTION_DURATION,
-  MOTION_EASE_STANDARD,
+  MOTION_LINEAR,
   Spinner,
   isHeadlessMotionSync,
   motionReduced,
@@ -557,7 +557,11 @@ export function ToggleSwitch(props: ToggleSwitchProps) {
       thumbColor={thumbColor()}
       style={pressTransition(MOTION_DURATION.fast)}
       trackStyle={paintTransition(MOTION_DURATION.fast)}
-      thumbStyle={{ transitionProperty: "transform", transitionDuration: MOTION_DURATION.fast, transitionTimingFunction: MOTION_EASE_STANDARD }}
+      thumbStyle={{
+        transitionProperty: motionReduced() ? "none" : "transform",
+        transitionDuration: motionReduced() ? 0 : MOTION_DURATION.base,
+        transitionTimingFunction: MOTION_LINEAR,
+      }}
       labelStyle={textStyle("label")}
       focusVisibleStyle={focusRingStyle()}
       disabledOpacity={disabledOpacity()}

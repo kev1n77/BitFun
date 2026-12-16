@@ -757,6 +757,7 @@ const FLEET_ROUTES: &[FleetRouting] = &[
     target("save_web_search_credential"),
     owner("scan_workspace_info",                                       Workspace, "request.workspaceId"),
     owner("search_build_index",                                        Workspace, "request.workspaceId"),
+    owner("search_clear_index",                                        Workspace, "request.workspaceId"),
     owner("search_file_contents",                                      Workspace, "request.workspaceId"),
     owner("search_filenames",                                          Workspace, "request.workspaceId"),
     owner("search_files",                                              Workspace, "request.workspaceId"),
@@ -1128,6 +1129,7 @@ mod tests {
                 "fleet_bot_set_verbose",
                 "fleet_bots",
                 "fleet_call",
+                "fleet_check_peer_update",
                 "fleet_device_detail",
                 "fleet_events",
                 "fleet_models",
@@ -1136,6 +1138,7 @@ mod tests {
                 "fleet_recent_sessions",
                 "fleet_subscribe",
                 "fleet_ui_bundle",
+                "fleet_update_peer",
             ])
         );
         for verb in entry.iter().chain(

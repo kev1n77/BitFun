@@ -14,7 +14,8 @@
 import { Scroll, Text, View, cleanup, computed, openUrl, signal, untracked, type ScrollRef, type ViewRef } from "nsh";
 import { TextView } from "nsh/base";
 import { contentWidth } from "../contentWidthStore";
-import { CONVERSATION_WHEEL_LINE_HEIGHT, createTranscriptScrollController } from "../transcriptScroll";
+import { lineCountOf } from "../format";
+import { createTranscriptScrollController } from "../transcriptScroll";
 import { FLEET_ENTRY_LOST, fleetErrorKind } from "../fleetTypes";
 import { localizeHostError, tr } from "../i18n";
 import {
@@ -420,7 +421,7 @@ function handleLink(event: { url: string }): void {
 
 function UserBubble(props: { text: string; pending?: boolean }) {
   const expanded = signal(false);
-  const longText = () => props.text.length > 600 || props.text.split("\n").length > 10;
+  const longText = computed(() => props.text.length > 600 || lineCountOf(props.text, 11) > 10);
   return (
     <View style={{ alignSelf: "flex-end", maxWidth: "72%" }}>
       <View
@@ -638,7 +639,6 @@ function Thread(props: { height: number }) {
       <View style={{ flex: 1, minHeight: 0, position: "relative" }}>
         <Scroll
           smoothWheel
-          wheelLineHeight={CONVERSATION_WHEEL_LINE_HEIGHT}
           ref={el => {
             scrollRef = el;
             threadScroll.attach(el);

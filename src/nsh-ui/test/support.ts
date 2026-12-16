@@ -350,6 +350,8 @@ export function fakeTranscriptTurns(rawTurns: unknown[]): FixtureRecord[] {
     else if (sawDuration) view.durationMs = roundDuration;
     const usage = asRecord(pick(turn, "tokenUsage", "token_usage"));
     if (usage) view.tokenUsage = usage;
+    const timing = asRecord(pick(turn, "timing"));
+    if (timing) view.timing = timing;
     const recovery = asRecord(pick(turn, "recovery"));
     if (recovery) {
       view.recovery = {
@@ -812,6 +814,7 @@ const DEFAULT_CONFIGS: Record<string, unknown> = {
   "app.ai_experience": {
     enable_session_title_generation: true,
     enable_workspace_search: false,
+    workspace_search_budget_gib: 2,
     quick_actions: [
       { id: "commit", label: "Commit", prompt: "Commit all current code changes", enabled: true },
       { id: "create_pr", label: "Create PR", prompt: "Create a Pull Request", enabled: false },
@@ -864,6 +867,7 @@ const DEFAULT_CONFIGS: Record<string, unknown> = {
   "ai.browser_control_preferred_browser": "",
   "app.flow_chat.show_permission_mode_control": true,
   "app.flow_chat.auto_show_selection_toolbar": true,
+  "app.flow_chat.turn_footer": { model: true, duration: true, token_usage: true, ttft: false, output_rate: false },
   "app.flow_chat.send_during_turn": "queue",
   "app.flow_chat.file_link_open_behavior": "auto",
   "app.ai_experience.voice_input.enabled": true,
@@ -1195,6 +1199,7 @@ const SETTINGS_DESCRIPTOR: Record<string, Record<string, unknown>> = {
   "app.ai_experience.enable_prompt_suggestion": {"constrained": false, "default": true},
   "app.ai_experience.enable_session_title_generation": {"constrained": false, "default": true},
   "app.ai_experience.enable_workspace_search": {"constrained": false, "default": false},
+  "app.ai_experience.workspace_search_budget_gib": {"constrained": false, "default": 2},
   "app.ai_experience.voice_input.default_language": {"constrained": false, "default": "auto"},
   "app.ai_experience.voice_input.enabled": {"constrained": false, "default": true},
   "app.ai_experience.voice_input.max_recording_seconds": {"constrained": false, "default": 60},
@@ -1202,6 +1207,11 @@ const SETTINGS_DESCRIPTOR: Record<string, Record<string, unknown>> = {
   "app.auto_update": {"constrained": true, "default": true, "type": "boolean"},
   "app.close_button_behavior": {"constrained": true, "default": "minimize_to_tray", "enum": ["ask", "minimize_to_tray", "quit"], "type": "string"},
   "app.flow_chat.auto_show_selection_toolbar": {"constrained": true, "default": true, "type": "boolean"},
+  "app.flow_chat.turn_footer.model": { constrained: true, default: true, type: "boolean" },
+  "app.flow_chat.turn_footer.duration": { constrained: true, default: true, type: "boolean" },
+  "app.flow_chat.turn_footer.token_usage": { constrained: true, default: true, type: "boolean" },
+  "app.flow_chat.turn_footer.ttft": { constrained: true, default: false, type: "boolean" },
+  "app.flow_chat.turn_footer.output_rate": { constrained: true, default: false, type: "boolean" },
   "app.flow_chat.file_link_open_behavior": {"constrained": true, "default": "auto", "enum": ["auto", "inline_preview", "external_app"], "type": "string"},
   "app.hooks.enabled": {"constrained": false, "default": true},
   "app.hooks.project_hooks_enabled": {"constrained": false, "default": false},

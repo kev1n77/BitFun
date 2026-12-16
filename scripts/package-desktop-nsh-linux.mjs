@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Packages the native NSH desktop app for Linux: `target/desktop-nsh/linux/<Name>/`
-// and `target/desktop-nsh/<Name>-nsh_<version>_<arch>-linux.tar.gz` (`OpenBitFun` for
+// and `target/desktop-nsh/<Name>-Desktop-<version>-linux-<arch>.tar.gz` (`OpenBitFun` for
 // the default product).
 //
 // Layout (what `nsh-linux-app` and the backend look for; see
@@ -10,7 +10,6 @@
 //   nsh/{bundle.nshc,app.json,assets}    the UI bundle (app.json: product id/name)
 //   nsh-web/                             the same UI for browsers/phones (OBP)
 //   resources/{worker_host.js,ext-host/extension-host.js,dsh-profile/}
-//   flashgrep/flashgrep-<triple>-musl    workspace search daemon
 //   <productId>.desktop, <productId>.png desktop entry and icon for an installer
 //   <productId>-nsh.apparmor             WebKit sandbox profile for /opt/<productId>
 //
@@ -22,6 +21,7 @@
 
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { desktopPackageFiles } from "./release-assets.mjs";
 import {
   backendResources,
   buildAll,
@@ -29,8 +29,9 @@ import {
   copyResources,
   copyUiBundle,
   dshProfileResource,
-  flashgrepResource,
+  packageTargetTriple,
   parseArgs,
+  preserveLegacyPackages,
   productIcon,
   requireFiles,
   resolvePackageProduct,
@@ -69,22 +70,13 @@ cpSync(so, join(app, "libopenbitfun_desktop_lib.so"));
 copyUiBundle(nshOut, join(app, "nsh"), identity);
 
 writeWebBundleManifest(join(webOut, "OpenBitFun"), identity);
-const flashgrep = flashgrepResource(options.target);
 copyResources(
   backendResources({
     webSite: join(webOut, "OpenBitFun"),
-    flashgrep,
     dshProfile: dshProfileResource(),
   }),
   app,
 );
-if (!options.target || options.target === process.env.HOST_TRIPLE) {
-  try {
-    run("strip", ["--strip-unneeded", join(app, flashgrep[1])]);
-  } catch {
-    console.warn(`[desktop-package] strip unavailable for ${flashgrep[1]}; shipping unstripped copy`);
-  }
-}
 const icon = productIcon(identity, "linux");
 if (existsSync(icon)) cpSync(icon, join(app, `${identity.productId}.png`));
 writeFileSync(
@@ -109,11 +101,12 @@ profile ${identity.productId}-nsh /opt/${identity.productId}/openbitfun-nsh flag
 }
 `);
 
-const arch = (options.target ?? process.arch).includes("aarch64") || process.arch === "arm64" ? "aarch64" : "x86_64";
+const artifact = { appName, version: pkg.version, os: "linux", arch: packageTargetTriple(options.target) };
 writePackageInfo(app, { ...options, identity, version: pkg.version, inBundle: true, executable: "openbitfun-nsh" });
-const archive = join(outDir, `${appName}-nsh_${pkg.version}_${arch}-linux.tar.gz`);
+const archive = join(outDir, desktopPackageFiles(artifact).installer);
 rmSync(archive, { force: true });
 run("tar", ["-czf", archive, "-C", join(outDir, "linux"), appName]);
+preserveLegacyPackages(outDir, artifact);
 console.log(`packaged ${app}\narchive ${archive}`);
 if (!options.skipBuild) {
   runDesktopTargetGc({ profile: options.profileDir, target: options.target, productEnv });

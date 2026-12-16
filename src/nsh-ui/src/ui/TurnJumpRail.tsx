@@ -30,6 +30,7 @@ import {
   palette,
   radii,
   space,
+  lineBoxHeight,
   textLineHeight,
   textSize,
 } from "../theme";
@@ -426,8 +427,7 @@ function TurnJumpPreview(props: {
             borderCurve: "continuous",
             borderWidth: 1,
             borderColor: palette().borderStrong,
-            backgroundColor: palette().glassOverlayBg,
-            backdropFilter: "blur(16px)",
+            backgroundColor: palette().surfaceElevated,
             boxShadow: palette().shadowOverlay,
             gap: space.xs,
             pointerEvents: "none",
@@ -621,6 +621,7 @@ function TurnJumpGroupPopover(props: {
     return out;
   });
 
+  const groupRowHeight = () => Math.max(GROUP_ROW_HEIGHT, lineBoxHeight(textLineHeight(12, 1.35)));
   const listMaxHeight = computed(() => {
     const chromeHeight = 46 + (showFilter() ? 38 : 0) + (showSubRanges() ? 34 : 0);
     return Math.max(100, props.maxHeight() - chromeHeight);
@@ -639,8 +640,8 @@ function TurnJumpGroupPopover(props: {
         accessibilityState={{ selected: isCurrent() }}
         onPress={() => props.onSelectTurn(item().key)}
         style={{
-          height: GROUP_ROW_HEIGHT,
-          minHeight: GROUP_ROW_HEIGHT,
+          height: groupRowHeight(),
+          minHeight: groupRowHeight(),
           flexDirection: "row",
           alignItems: "center",
           gap: space.sm,
@@ -706,8 +707,7 @@ function TurnJumpGroupPopover(props: {
             borderCurve: "continuous",
             borderWidth: 1,
             borderColor: palette().borderStrong,
-            backgroundColor: palette().glassOverlayBg,
-            backdropFilter: "blur(16px)",
+            backgroundColor: palette().surfaceElevated,
             boxShadow: palette().shadowOverlay,
             gap: space.xs,
           }}
@@ -811,7 +811,7 @@ function TurnJumpGroupPopover(props: {
                         flexDirection: "row",
                         alignItems: "center",
                         gap: space.xs,
-                        height: 22,
+                        minHeight: 22,
                         paddingHorizontal: space.sm,
                         borderRadius: radii.pill,
                         borderWidth: 1,
@@ -894,12 +894,12 @@ function TurnJumpGroupPopover(props: {
                   listRef = el;
                 }}
                 style={{
-                  height: Math.min(listMaxHeight(), displayedItems().length * GROUP_ROW_HEIGHT),
+                  height: Math.min(listMaxHeight(), displayedItems().length * groupRowHeight()),
                   minHeight: 0,
                 }}
                 each={displayedItems()}
                 keyExtractor={item => item.key}
-                estimatedItemSize={GROUP_ROW_HEIGHT}
+                estimatedItemSize={groupRowHeight()}
               >
                 {item => renderTurnRow(item)}
               </List>

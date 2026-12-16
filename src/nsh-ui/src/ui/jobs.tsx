@@ -54,7 +54,7 @@ import { ATTENTION_INDENT, PromptAttention, formatAge } from "./attention";
 import { DeviceBadge, StateLabel, StateMark, deviceException as fleetDeviceException, markState, type DeviceException, type MarkState } from "./fleet";
 import { OpenBitFunLogoMark } from "./studio";
 import { Icon } from "./icons";
-import { MOTION_DURATION, MOTION_EASE_STANDARD, drawerEnterMotion, enterMotion, paintTransition, pressTransition, tactileActiveStyle } from "./motion";
+import { MOTION_DURATION, MOTION_LINEAR, drawerEnterMotion, enterMotion, paintTransition, pressTransition, tactileActiveStyle } from "./motion";
 import { FloatingNotice, DropdownMenu, ModalDialog, pushToast, ToastHost, registerEscapeDismiss } from "./overlays";
 import { FieldInput, resolveTooltip, Button, IconButton, TextField, focusRingStyle } from "./primitives";
 
@@ -137,7 +137,7 @@ export function CitationChip(props: CitationChipProps) {
         style={{
           flexDirection: "row",
           alignItems: "center",
-          height: space.xl,
+          minHeight: space.xl,
           maxWidth: 280,
           paddingHorizontal: space.chip,
           borderRadius: radii.sm,
@@ -173,7 +173,7 @@ export function citedHighlightStyle(active: boolean): ViewStyle {
     backgroundColor: active ? palette().accentSoft : "transparent",
     transitionProperty: "background-color",
     transitionDuration: active ? 0 : CITATION_FADE_MS,
-    transitionTimingFunction: MOTION_EASE_STANDARD,
+    transitionTimingFunction: MOTION_LINEAR,
   };
 }
 
@@ -288,7 +288,7 @@ function CardTextAction(props: {
       onBlur={() => props.onFocusChange?.(false)}
       hitSlop={compactLayout() ? undefined : touchSlop(controlHeight.xs)}
       style={{
-        height: compactLayout() ? layout.touchTarget : controlHeight.xs,
+        minHeight: compactLayout() ? layout.touchTarget : controlHeight.xs,
         minWidth: compactLayout() ? layout.touchTarget : undefined,
         justifyContent: "center",
         alignItems: "center",
@@ -1048,7 +1048,7 @@ export function SuperComposer(props: SuperComposerProps) {
                 alignItems: "center",
                 alignSelf: "flex-start",
                 gap: space.xs,
-                height: controlHeight.xs,
+                minHeight: controlHeight.xs,
                 paddingHorizontal: space.chip,
                 borderRadius: radii.sm,
                 borderCurve: "continuous",
@@ -1271,7 +1271,7 @@ function SuggestionChipItem(props: { text: string; onPick: (text: string) => voi
       onPress={() => props.onPick(props.text)}
       hitSlop={compactLayout() ? undefined : touchSlop(controlHeight.sm)}
       style={{
-        height: compactLayout() ? layout.touchTarget : controlHeight.sm,
+        minHeight: compactLayout() ? layout.touchTarget : controlHeight.sm,
         justifyContent: "center",
         flexShrink: 0,
         borderRadius: radii.md,
@@ -1285,7 +1285,7 @@ function SuggestionChipItem(props: { text: string; onPick: (text: string) => voi
     >
       <View
         style={{
-          height: compactLayout() ? controlHeight.md : controlHeight.sm,
+          minHeight: compactLayout() ? controlHeight.md : controlHeight.sm,
           justifyContent: "center",
           paddingHorizontal: space.md,
           borderRadius: radii.md,
@@ -1455,7 +1455,7 @@ export function ConversationRow(props: ConversationRowProps) {
       style={{
         flexDirection: "row",
         alignItems: "center",
-        height: compactLayout() ? layout.touchTarget : layout.navItemHeight,
+        minHeight: compactLayout() ? layout.touchTarget : layout.navItemHeight,
         paddingHorizontal: space.sm,
         gap: space.sm,
         borderRadius: radii.md,
@@ -1581,7 +1581,7 @@ export function ConversationHistory(props: { onOpen?: () => void } = {}) {
           accessibilityLabel={tr("history.showMore")}
           onPress={() => void loadMoreConversations()}
           style={{
-            height: compactLayout() ? layout.touchTarget : layout.navItemHeight,
+            minHeight: compactLayout() ? layout.touchTarget : layout.navItemHeight,
             justifyContent: "center",
             paddingHorizontal: space.sm,
             paddingLeft: space.sm + space.lg + space.sm,

@@ -66,6 +66,8 @@ export interface ToolCallView {
   input?: unknown;
   /** True while tool parameters are still streaming before `Started`. */
   streamingParams?: boolean;
+  /** A complete model-authored caption available even if Started omits the input. */
+  streamedActivityLabel?: string;
   /** Persisted execution status (e.g. `completed`, `error`, `running`, `cancelled`). */
   status?: string;
   interruptionReason?: string;
@@ -442,6 +444,51 @@ export function turnDurationMs(turn: unknown): number | null {
   return typeof duration === "number" && Number.isFinite(duration) && duration >= 0 ? duration : null;
 }
 
+function positiveNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+/**
+ * The turn's model timing, as the host recorded it. Tolerates a snake_case
+ * record and missing fields; returns `null` when the host carried no timing.
+ */
+function turnTimingOf(turn: unknown): { ttftMs: number | null; modelTimeMs: number | null } | null {
+  const view = viewOf(turn);
+  if (!view) return null;
+  const record = turn as Record<string, unknown>;
+  const timing = (view.timing ?? record.timing) as Record<string, unknown> | undefined;
+  if (!timing || typeof timing !== "object") return null;
+  // A recorded zero reads as "not measured", never as a real 0ms/0 t/s value.
+  const ttftMs = positiveNumber(timing.ttftMs ?? timing.ttft_ms);
+  const modelTimeMs = positiveNumber(timing.modelTimeMs ?? timing.model_time_ms);
+  if (ttftMs === null && modelTimeMs === null) return null;
+  return { ttftMs, modelTimeMs };
+}
+
+/** The turn's time to first token in milliseconds, when the host recorded one. */
+export function turnTtftMs(turn: unknown): number | null {
+  return turnTimingOf(turn)?.ttftMs ?? null;
+}
+
+/** The turn's summed model request time in milliseconds, the rate denominator. */
+export function turnModelTimeMs(turn: unknown): number | null {
+  return turnTimingOf(turn)?.modelTimeMs ?? null;
+}
+
+/**
+ * The turn's average output rate in tokens per second, or `null` when the host
+ * did not report usable output tokens and model time. Mirrors the retired web
+ * UI's rule: output tokens divided by the summed model request time.
+ */
+export function turnOutputRate(turn: unknown): number | null {
+  const modelTimeMs = turnModelTimeMs(turn);
+  if (modelTimeMs === null) return null;
+  const outputTokens = positiveNumber(viewOf(turn)?.tokenUsage?.outputTokens);
+  if (outputTokens === null) return null;
+  const rate = outputTokens / (modelTimeMs / 1000);
+  return Number.isFinite(rate) && rate > 0 ? rate : null;
+}
+
 /** True when the turn holds any answer, reasoning or tool call. */
 export function turnHasAssistantContent(turn: unknown): boolean {
   return (viewOf(turn)?.items.length ?? 0) > 0;
@@ -727,6 +774,31 @@ export function formatCompactDuration(durationMs?: number | null): string {
 }
 
 /**
+ * An output rate as a bare number with up to one decimal ("82.4", "82"), or ""
+ * when it is absent or would read as `0.0`, so the footer never shows a fake
+ * zero speed. Trailing `.0` is trimmed, matching the retired web UI's
+ * `maximumFractionDigits: 1`.
+ */
+export function formatRate(tokensPerSecond: number | null): string {
+  if (tokensPerSecond === null || !Number.isFinite(tokensPerSecond) || tokensPerSecond <= 0) return "";
+  const rounded = tokensPerSecond.toFixed(1);
+  return rounded === "0.0" ? "" : rounded.replace(/\.0$/, "");
+}
+
+/**
+ * A time to first token as "850ms" or "1.09s" (two decimals, trailing zeros
+ * trimmed), or "" when absent. Sub-second latencies stay in milliseconds so a
+ * fast first token never reads as a rounded-down "0s".
+ */
+export function formatTtft(ttftMs: number | null): string {
+  if (ttftMs === null || !Number.isFinite(ttftMs) || ttftMs <= 0) return "";
+  if (ttftMs < 1000) return `${Math.round(ttftMs)}ms`;
+  const seconds = ttftMs / 1000;
+  const text = seconds >= 100 ? String(Math.round(seconds)) : seconds.toFixed(2).replace(/\.?0+$/, "");
+  return `${text}s`;
+}
+
+/**
  * Locale-aware duration formatter following OpenBitFun's carry policy: rounded
  * seconds carry cleanly into minutes, and rounded minutes carry cleanly into
  * hours (never rendering `1h 60m` or `0m 60s`).
@@ -928,10 +1000,16 @@ export function markdownPreviewSlice(text: string, cut: number): string {
   return openFence ? `${slice}\n${openFence}` : slice;
 }
 
-/** How many lines a text has, for "Show N more lines" labels. */
-export function lineCountOf(text: string): number {
+/** Count line feeds without allocating substrings. Clamped previews can stop early. */
+export function lineCountOf(text: string, limit = Infinity): number {
   if (!text) return 0;
   let count = 1;
-  for (let i = 0; i < text.length; i += 1) if (text.charCodeAt(i) === 10) count += 1;
+  let start = 0;
+  while (count < limit) {
+    const end = text.indexOf("\n", start);
+    if (end < 0) break;
+    start = end + 1;
+    count++;
+  }
   return count;
 }

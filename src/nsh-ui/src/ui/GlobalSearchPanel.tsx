@@ -1,4 +1,4 @@
-import { Animated, cleanup, computed, createAnimatedValue, effect, Scroll, signal, Text, untracked, View, windowSize, type AnimatedNode, type CompositeAnimation, type InputRef, type ScrollRef, type ViewRef, type ViewStyle } from "nsh";
+import { Animated, cleanup, computed, createAnimatedValue, effect, Scroll, signal, Text, untracked, View, safeArea, windowSize, type AnimatedNode, type CompositeAnimation, type InputRef, type ScrollRef, type ViewRef, type ViewStyle } from "nsh";
 import { Dialog } from "nsh/base";
 import { formatPlural } from "../format";
 import { designTokens } from "../generated/designTokens";
@@ -8,7 +8,8 @@ import {
   type SearchItem, type SearchScope,
 } from "../globalSearchStore";
 import { localizeHostError, tr, type MessageKey } from "../i18n";
-import { activeWorkspaceId, deviceContext } from "../state";
+import { WorkspaceIndexStatus } from "./WorkspaceIndexStatus";
+import { activeWorkspace, activeWorkspaceId, deviceContext } from "../state";
 import { compactLayout, componentAppearance, controlHeight, designControlColors, layout, palette, space, textStyle } from "../theme";
 import { UiTheme } from "../../../../design-system/packages/nsh-ui/src/appearance";
 import { ScrollArea } from "../../../../design-system/packages/nsh-ui/src/content";
@@ -17,7 +18,7 @@ import { cardFrameStyle } from "../../../../design-system/packages/nsh-ui/src/su
 import type { IconName } from "./icons";
 import {
   MOTION_DURATION,
-  MOTION_EASE_STANDARD_BEZIER,
+  MOTION_LINEAR,
   REDUCED_MOTION_FADE_MS,
   isHeadlessMotionSync,
   motionDuration,
@@ -58,7 +59,7 @@ export function GlobalSearchPanel(props: {
   open?: () => boolean;
   commands: (query: string) => SearchItem[];
   settings: (query: string) => SearchItem[];
-  capabilities: (query: string) => SearchItem[];
+  capabilities: (query: string, commands: readonly SearchItem[]) => SearchItem[];
   activate: (item: SearchItem) => void;
   icon: (item: SearchItem, fallback: IconName) => IconName;
   shortcut: string;
@@ -98,7 +99,7 @@ export function GlobalSearchPanel(props: {
       duration: motionReduced() ? REDUCED_MOTION_FADE_MS
         : opening ? motionDuration(MOTION_DURATION.base, { desktopMs: MOTION_DURATION.menuIn })
         : MOTION_DURATION.menuOut,
-      easing: MOTION_EASE_STANDARD_BEZIER,
+      easing: MOTION_LINEAR,
     });
     activeAnim = animation;
     void animation.start(({ finished }) => {
@@ -145,7 +146,7 @@ function GlobalSearchDialogContent(props: {
   open: () => boolean;
   commands: (query: string) => SearchItem[];
   settings: (query: string) => SearchItem[];
-  capabilities: (query: string) => SearchItem[];
+  capabilities: (query: string, commands: readonly SearchItem[]) => SearchItem[];
   activate: (item: SearchItem) => void;
   icon: (item: SearchItem, fallback: IconName) => IconName;
   shortcut: string;
@@ -174,7 +175,7 @@ function GlobalSearchDialogContent(props: {
     const commands = scope === "content" ? [] : props.commands(query);
     return [
       ...(overview ? frequentCommands.flatMap(id => commands.filter(item => item.id === id)) : commands),
-      ...(scope === "content" ? [] : props.capabilities(query)),
+      ...(scope === "content" ? [] : props.capabilities(query, commands)),
       ...(scope === "all" && !searchActionPrefix() ? [...props.settings(query), ...searchWorkspaceItems(query)] : []),
     ];
   });
@@ -314,6 +315,7 @@ function GlobalSearchDialogContent(props: {
       style={{
         position: "absolute", left: 0, top: 0, right: 0, bottom: 0, alignItems: "center",
         justifyContent: "center", padding: compactLayout() ? space.md : metrics.viewportGutter,
+        paddingBottom: (compactLayout() ? space.md : metrics.viewportGutter) + safeArea().bottom,
         pointerEvents: props.open() ? "box-none" : "none",
       }}
     >
@@ -340,7 +342,7 @@ function GlobalSearchDialogContent(props: {
             onClear={() => { edit(""); input?.focus(); }} clearTestID="global-search-clear"
             clearVariant="text" clearLabel={tr("common.clear")}
             trailing={<If when={searchBusy()}><Spinner size={13} color={palette().accent} /></If>}
-            style={{ flex: 1, height: controlHeight.sm }} />}
+            style={{ flex: 1 }} />}
           trailing={
             <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
               <If when={!compactLayout() && searchQuery().length === 0}><KbdHint keys={props.shortcut} /></If>
@@ -384,6 +386,9 @@ function GlobalSearchDialogContent(props: {
                     <Text style={{ ...textStyle("caption", { color: palette().textMuted }), fontWeight: "600", flex: 1 }}>
                       {title()}
                     </Text>
+                    <If when={group().kind === "file"}>
+                      <WorkspaceIndexStatus workspace={activeWorkspace()} deviceId={deviceContext()} />
+                    </If>
                     <If when={detail()}>
                       <Text style={{ ...textStyle("caption", { color: palette().textMuted, tabular: true }), paddingRight: ROW_PAD }}>
                         {summary(group().total)}

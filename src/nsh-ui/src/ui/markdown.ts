@@ -342,26 +342,21 @@ function buildMarkdownStyles(p: Palette, compact: boolean, base: number): TextVi
       marginTop: compact ? 2 : 4,
       marginBottom: compact ? 2 : 4,
     },
+    // NSH draws top/left on the grid and right/bottom on each cell.
+    // A second border or rounded clip on the scroll wrapper doubles those edges.
     table: {
-      borderRadius: 10,
-      borderCurve: "continuous",
-      borderWidth: 1,
-      borderColor: p.borderSubtle,
-      backgroundColor: p.surfaceTertiary,
       marginTop: compact ? 2 : 4,
       marginBottom: compact ? 2 : 4,
-      overflow: "hidden",
+    },
+    tableGrid: {
+      borderColor: p.borderSubtle,
+      backgroundColor: p.surfaceTertiary,
     },
     tableHead: {
       backgroundColor: p.surfaceSubtle,
     },
-    tableRow: {
-      borderBottomWidth: 1,
-      borderColor: p.borderSubtle,
-    },
     tableCell: {
-      paddingHorizontal: 12,
-      paddingVertical: 8,
+      borderColor: p.borderSubtle,
       fontSize: textSize(tableBase),
       lineHeight: textLineHeight(tableBase, 1.48),
       color: p.text,
@@ -731,7 +726,20 @@ function legacyVisualizeDirective(line: string): { path: string; title?: string;
 /** Returns whether a reply contains either the current or legacy figure marker. */
 export function hasVisualizeDirective(text: string): boolean {
   if (!text) return false;
-  return text.includes(VISUALIZE_START) || text.split(/\r?\n/).some(line => Boolean(legacyVisualizeDirective(line)));
+  if (text.includes(VISUALIZE_START)) return true;
+  // Fast reject: legacy directives always carry `visualize` and a `{...}` payload on the same line.
+  let pos = text.indexOf("visualize");
+  if (pos < 0 || !text.includes("{")) return false;
+  while (pos >= 0) {
+    const lineStart = text.lastIndexOf("\n", pos) + 1;
+    const rawLineEnd = text.indexOf("\n", pos);
+    const lineEnd = rawLineEnd < 0 ? text.length : rawLineEnd;
+    const line = text.slice(lineStart, lineEnd);
+    if (line.includes("{") && legacyVisualizeDirective(line)) return true;
+    if (rawLineEnd < 0) break;
+    pos = text.indexOf("visualize", rawLineEnd + 1);
+  }
+  return false;
 }
 
 function slugFromFigurePath(path: string): string {

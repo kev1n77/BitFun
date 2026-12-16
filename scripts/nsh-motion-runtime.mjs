@@ -1,12 +1,11 @@
-// NSH 0.9.0 consults the OS again below TSX (including style and layout
-// transitions). Apply the product policy at its platform input. Stage immutable
-// copies per patch digest so Cargo, other apps and concurrent builds stay isolated.
+// Stage immutable copies per patch digest so Cargo, other apps and concurrent
+// builds stay isolated. Rendering and accessibility follow each native host.
 // When upgrading NSH, update `patches/nsh-<version>/` and the crate
 // `checksum` table below per `docs/architecture/nsh-frontend.md#upgrading-nsh`.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync,
+  cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync,
   realpathSync, renameSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
@@ -91,8 +90,8 @@ export function platformSource(platform, env = process.env) {
   return crateSource(`nsh-platform-${platform}`, checksum[platform], [path.join(patches, platform + '.patch')], env);
 }
 
-// Shared scroll-physics fixes (`wheel_glide` ease-out curve and stall-free
-// wheel settle) apply to every native desktop and mobile runner.
+// Shared line distances and linear display-clock interpolation apply to
+// every native desktop and mobile runner.
 export function coreSource(env = process.env) {
   return crateSource('nsh-core', checksum.core, [path.join(patches, 'core.patch')], env);
 }
@@ -168,7 +167,9 @@ export function harmonyRuntimeEnv(env) {
   const lock = path.join(root, 'src/apps/mobile-nsh/nsh.lock');
   const adapter = JSON.parse(readFileSync(lock, 'utf8')).packages.find(pkg => pkg.name === 'nsh-platform-harmonyos');
   const patch = path.join(patches, 'harmonyos.patch');
-  const home = prepare('harmonyos', [lock, patch], stage => {
+  const iconGenerator = path.join(root, 'scripts', 'harmonyos-icon.mjs');
+  const mark = path.join(root, 'design-system/packages/ui/src/brand/assets/openbitfun-app-mark.png');
+  const home = prepare('harmonyos', [lock, patch, iconGenerator, mark], stage => {
     const url = new URL(adapter.source.slice(4).split('?')[0]);
     const repository = path.join(env.NSH_HOME || path.join(homedir(), '.nsh'), 'nshms', '.git', url.hostname, url.pathname.slice(1));
     const archive = path.join(stage, 'source.tar');
@@ -187,39 +188,14 @@ export function harmonyRuntimeEnv(env) {
     run('tar', ['-xf', archive], dest, env);
     rmSync(archive);
     applyPatch(dest, patch);
+    run(process.execPath, [iconGenerator, mark, path.join(dest, 'template/AppScope/resources/base/media')], stage, env);
   });
   return { ...env, NSH_HOME: home };
 }
 
 export function androidRuntimeEnv(env) {
-  const source = platformSource('android', env);
-  const animator = path.join(patches, 'FrameAnimator.java');
-  const runtime = prepare('dex', [path.join(patches, 'android.patch'), animator], stage => {
-    const sdk = env.ANDROID_HOME || env.ANDROID_SDK_ROOT || (process.platform === 'win32'
-      ? path.join(env.LOCALAPPDATA, 'Android/Sdk') : path.join(homedir(), process.platform === 'darwin' ? 'Library/Android/sdk' : 'Android/Sdk'));
-    const jar = path.join(sdk, 'platforms/android-35/android.jar');
-    const build = readdirSync(path.join(sdk, 'build-tools')).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).at(-1);
-    const jdk = name => env.JAVA_HOME ? path.join(env.JAVA_HOME, 'bin', name) : name;
-    const classes = path.join(stage, 'classes');
-    mkdirSync(classes);
-    const java = path.join(source, 'java');
-    const files = readdirSync(java, { recursive: true }).filter(file => file.endsWith('.java')).map(file => path.join(java, file));
-    // javac argument files handle source paths with spaces and Windows command length limits.
-    writeFileSync(path.join(stage, 'sources.txt'), [...files, animator].map(file => JSON.stringify(file)).join('\n'));
-    run(jdk('javac'), ['--release', '17', '-encoding', 'UTF-8', '-classpath', jar, '-d', classes, '@sources.txt'], stage, env);
-    run(jdk('jar'), ['cf', 'classes.jar', '-C', classes, '.'], stage, env);
-    run(jdk('java'), ['-cp', path.join(sdk, 'build-tools', build, 'lib/d8.jar'), 'com.android.tools.r8.D8',
-      '--min-api', '26', '--lib', jar, '--output', stage, 'classes.jar'], stage, env);
-    // NSH enumerates these ABI directories, builds the app’s own libnsh.so for
-    // each requested ABI, and copies our dex into the package.
-    for (const mode of ['dev', 'release']) {
-      const dest = path.join(stage, 'android', mode);
-      for (const abi of ['arm64-v8a', 'armeabi-v7a', 'x86_64']) mkdirSync(path.join(dest, 'lib', abi), { recursive: true });
-      copyFileSync(path.join(stage, 'classes.dex'), path.join(dest, 'classes.dex'));
-    }
-    for (const file of ['classes', 'classes.jar', 'classes.dex', 'sources.txt']) rmSync(path.join(stage, file), { recursive: true });
-  });
-  return mobileCargoEnv({ ...env, NSH_RUNTIME: runtime }, [coreSource(env), source]);
+  // Let NSH supply its Java runtime and system animators for each ABI.
+  return mobileCargoEnv(env, [coreSource(env), platformSource('android', env)]);
 }
 
 export function runtimeEnv(target, env, development = false) {
