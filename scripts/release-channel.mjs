@@ -35,11 +35,14 @@ export function isDesktopReleaseRun(event, tag) {
 export function resolveReleaseChannel(value = 'stable', version = '') {
   const channel = String(value || 'stable').trim().toLowerCase();
   if (channel === 'beta' && isV2Beta(version)) {
+    // Publishing the bridge and checking for its successor use different tags.
+    const feed = version === '2.0.0-beta.6' ? 'preview' : 'beta';
     return {
       channel,
+      updaterTag: `channel-v2-${feed}`,
       primaryUpdaterEndpoint:
-        'https://github.com/openBitFun/OpenBitFun/releases/download/channel-v2-beta/latest-v1.json',
-      fallbackUpdaterEndpoint: 'https://openbitfun.com/release/v2/beta/latest-v1.json',
+        `https://github.com/openBitFun/OpenBitFun/releases/download/channel-v2-${feed}/latest-v1.json`,
+      fallbackUpdaterEndpoint: `https://openbitfun.com/release/v2/${feed}/latest-v1.json`,
       githubChannelTag: 'channel-v2-beta',
     };
   }

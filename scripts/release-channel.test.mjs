@@ -35,6 +35,16 @@ test('stable and beta channels resolve to isolated updater feeds', () => {
   }
 });
 
+test('beta.6 publishes on the old feed but reads only the new feed', () => {
+  const old = resolveReleaseChannel('beta', '2.0.0-beta.5');
+  const bridge = resolveReleaseChannel('beta', '2.0.0-beta.6');
+  assert.equal(old.updaterTag, old.githubChannelTag);
+  assert.equal(bridge.githubChannelTag, old.updaterTag);
+  assert.equal(bridge.updaterTag, 'channel-v2-preview');
+  assert.ok(bridge.primaryUpdaterEndpoint.endsWith('/channel-v2-preview/latest-v1.json'));
+  assert.ok(bridge.fallbackUpdaterEndpoint.endsWith('/v2/preview/latest-v1.json'));
+});
+
 test('channel promotion follows SemVer including beta precedence', () => {
   assert.equal(compareReleaseVersions('1.0.0-beta.2', '1.0.0-beta.1'), 1);
   assert.equal(compareReleaseVersions('1.0.0-beta', '0.2.19'), 1);

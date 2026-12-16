@@ -288,6 +288,11 @@ tag against the prerelease branch history and derives the payload version from i
 The workflow publishes the signed assets to the version's GitHub pre-release
 and advances `channel-v2-beta/latest-v1.json` after verification. Official
 builds fall back to `https://openbitfun.com/release/v2/beta/latest-v1.json`.
+Keep that channel and its mirror at `2.0.0-beta.6` for older installations.
+The bridge itself checks `channel-v2-preview/latest-v1.json` and
+`https://openbitfun.com/release/v2/preview/latest-v1.json`. Seed the new
+feed with the bridge manifest before promotion and publish `2.0.0-preview`
+only to the new feed. Fork builds use the fork for both endpoints.
 The mutable channel tag defaults to the repository's default branch. The
 versioned tag on the prerelease branch supplies all build inputs.
 The first version is installed manually. Windows installations created with the

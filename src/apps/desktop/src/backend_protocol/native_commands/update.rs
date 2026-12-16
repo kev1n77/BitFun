@@ -204,7 +204,13 @@ fn release_from_manifest(
 ) -> Result<Option<Release>, String> {
     let version = semver::Version::parse(manifest.version.trim_start_matches('v'))
         .map_err(|error| format!("The update manifest has an invalid version: {error}"))?;
-    if is_v2_beta(current) && !is_v2_beta(&version) {
+    // The last numbered Beta reads the Preview feed. An older client
+    // must still see only numbered builds, even on a misconfigured mirror.
+    let bridge = is_v2_beta(current) && current.pre.as_str() == "beta.6";
+    let preview = (version.major, version.minor, version.patch) == (2, 0, 0)
+        && version.build.is_empty()
+        && version.pre.as_str() == "preview";
+    if is_v2_beta(current) && !is_v2_beta(&version) && !(bridge && preview) {
         return Err("The 2.0 Beta update feed returned a version outside its channel".into());
     }
     if version <= *current {
@@ -1153,6 +1159,42 @@ mod tests {
             update_api::read_record_for_kind(dir.path(), &current, &update_api::platform(), "app")
                 .unwrap_err();
         assert!(error.contains("installation format"), "{error}");
+    }
+
+    #[test]
+    fn only_beta_six_can_cross_to_preview() {
+        let check = |from: &str, to: &str| {
+            release_from_manifest(
+                manifest(
+                    to,
+                    json!({
+                        "windows-x86_64-nsh": {
+                            "url": "https://example.test/portable.zip", "signature": "portable",
+                            "setup": {"url": "https://example.test/setup.exe", "signature": "setup"}
+                        }
+                    }),
+                ),
+                &semver::Version::parse(from).unwrap(),
+                "windows-x86_64-nsh",
+                WINDOWS_SETUP_KIND,
+            )
+        };
+        let five = "2.0.0-beta.5";
+        let six = "2.0.0-beta.6";
+        let preview = "2.0.0-preview";
+        assert!(check(five, preview).is_err());
+        assert!(check(five, six).unwrap().is_some());
+        assert!(check(six, six).unwrap().is_none());
+        let update = check(six, preview).unwrap().unwrap();
+        assert_eq!(update.platform.unwrap().signature, "setup");
+        for other in [
+            "2.0.0",
+            "2.0.0-preview+other",
+            "2.0.1-preview",
+            "2.0.0-nightly",
+        ] {
+            assert!(check(six, other).is_err());
+        }
     }
 
     #[test]
