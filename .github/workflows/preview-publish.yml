@@ -1,0 +1,149 @@
+name: Sign and publish desktop rehearsal
+on:
+  push:
+    branches: ['test/preview-publish-*']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: fork-preview-migration
+  cancel-in-progress: false
+jobs:
+  collect:
+    if: github.repository_id == '1154081790'
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.select.outputs.version }}
+      source: ${{ steps.select.outputs.source }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check immutable producer and download all desktops
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          case "$GITHUB_REF_NAME" in
+            test/preview-publish-beta5) version=2.0.0-beta.5; run=49723980880; source=d41eb8fccf4305a24801d979be57bf612489cb72 ;;
+            test/preview-publish-beta6) version=2.0.0-beta.6; run=49724424932; source=05ee26ea21c6eb6c9378376465641cc74e048f3f ;;
+            test/preview-publish-v1) version=1.0.13; run=49724547730; source=e74ef2304937a24855e49dbd9d1404856d120de1 ;;
+            test/preview-publish-preview) version=2.0.0-preview; run=49724680211; source=e538e119e6332a2b645235be4a157e33a6c1e834 ;;
+            *) exit 1 ;;
+          esac
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$source" \
+            '.head_sha==$sha and .head_repository.id==1154081790 and .event=="push" and
+             .path==".github/workflows/preview-upgrade.yml" and .conclusion=="success"'
+          echo "source=$source" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          mkdir assets
+          for platform in linux-x64 macos-arm64 windows-x64; do
+            gh run download "$run" -n "desktop-$version-$platform" -D assets
+          done
+          if [[ "$version" == 2.0.0-beta.5 ]]; then
+            cd assets
+            mv "OpenBitFun-nsh_${version}_aarch64.app.tar.gz" "OpenBitFun-Desktop-$version-macos-arm64.app.tar.gz"
+            mv "OpenBitFun_${version}_aarch64.dmg" "OpenBitFun-Desktop-$version-macos-arm64.dmg"
+            mv "OpenBitFun-nsh_${version}_x86_64-linux.tar.gz" "OpenBitFun-Desktop-$version-linux-x64.tar.gz"
+            mv "OpenBitFun-nsh_${version}_x64-windows-installer.exe" "OpenBitFun-Desktop-$version-windows-x64.exe"
+          fi
+          ls -l
+      - name: Prepare DEB and rehearse dpkg installation
+        if: steps.select.outputs.version == '1.0.13' || steps.select.outputs.version == '2.0.0-preview'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/preview-test/debian.sh
+      - name: Adapt Preview setup to the NSIS maintenance contract
+        if: steps.select.outputs.version == '2.0.0-preview'
+        run: |
+          sudo apt-get install -y nsis
+          cp scripts/ci/preview-test/legacy.nsi assets/
+          makensis assets/legacy.nsi
+          rm assets/legacy.nsi
+      - name: Inspect archive layouts, versions and compiled endpoints
+        run: python3 scripts/ci/preview-test/verify.py
+      - uses: actions/upload-artifact@v6
+        with:
+          name: prepared-desktops
+          path: assets/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 2
+  windows:
+    needs: collect
+    runs-on: windows-2022
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ needs.collect.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: prepared-desktops
+          path: assets
+      - name: Install and verify the Windows launch path and feed
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'Desktop Upgrade Test'
+          function Install-DesktopTestPackage($file, $parameters) {
+            $setup = Start-Process -FilePath (Resolve-Path $file).Path -ArgumentList $parameters -Wait -PassThru
+            if ($setup.ExitCode -ne 0) { throw "Installer failed: $($setup.ExitCode)" }
+            if (!(Test-Path "$dir/openbitfun-desktop.exe")) { throw 'Relaunch path missing' }
+          }
+          function Test-DesktopFeed($file, $feed) {
+            $bytes = [IO.File]::ReadAllBytes($file)
+            if (![Text.Encoding]::ASCII.GetString($bytes).Contains("https://github.com/kev1n77/BitFun/releases/download/$feed/latest-v1.json")) { throw "Unexpected feed: $file" }
+          }
+          $v = $env:VERSION
+          $old = 'OpenBitFun-Desktop-1.0.13-windows-x64.exe'
+          if ($v -eq '2.0.0-preview') {
+            gh release download v1.0.13 --repo kev1n77/BitFun --pattern $old --dir assets
+            if ($LASTEXITCODE) { exit 1 }
+          }
+          if ($v -in '1.0.13','2.0.0-preview') {
+            Install-DesktopTestPackage "assets/$old" "/S /D=$dir"
+            Test-DesktopFeed "$dir/openbitfun-desktop.exe" 'channel-test-v1'
+            if ($v -eq '1.0.13') { exit 0 }
+            Install-DesktopTestPackage "assets/OpenBitFun-Desktop-$v-windows-x64-from-v1.exe" "/S /UPDATE /D=$dir"
+          } else {
+            Install-DesktopTestPackage "assets/OpenBitFun-Desktop-$v-windows-x64.exe" ('/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="' + $dir + '"')
+          }
+          if ((Get-Content "$dir/openbitfun-package.json" -Raw | ConvertFrom-Json).version -ne $v) { throw 'Wrong installed version' }
+          if (!(Get-ChildItem "$dir/unins*.dat")) { throw 'Setup registration missing' }
+          $feed = if ($v -eq '2.0.0-beta.5') { 'channel-test-beta-bridge' } else { 'channel-v2-preview' }
+          Test-DesktopFeed "$dir/openbitfun_desktop_lib.dll" $feed
+  publish:
+    needs: [collect, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    env:
+      VERSION: ${{ needs.collect.outputs.version }}
+      SOURCE: ${{ needs.collect.outputs.source }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: prepared-desktops
+          path: assets
+      - name: Sign, verify and index all delivery formats
+        env:
+          OPENBITFUN_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          OPENBITFUN_SIGNING_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          OPENBITFUN_SIGNING_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
+        run: |
+          set -euo pipefail
+          bash scripts/sign-release-assets.sh assets/*
+          node scripts/write-minisign-public-key.mjs --out assets/minisign.pub
+          node scripts/ci/preview-test/manifest.mjs
+      - name: Publish a prerelease and verify the channel pointers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/preview-test/delivery.sh
