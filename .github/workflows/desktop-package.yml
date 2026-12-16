@@ -30,7 +30,7 @@ concurrency:
 
 env:
   UPDATE_CHANNEL: channel-peer-device-update
-  PACKAGE_SOURCE: bd5ce646e4ac0ab89cac6b17da4edcbe06e914c6
+  PACKAGE_SOURCE: 3d9b4b3a959e677d22ec681574b32d8fa5ffd676
 
 jobs:
   package:
