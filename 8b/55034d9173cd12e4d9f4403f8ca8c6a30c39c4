@@ -1,0 +1,26 @@
+src/crates/assembly/core/src/agentic/tools/implementations/view_image_tool.rs
+  s_0eeaec722a63f0::t_f9e0f451ac7ee8 892-894
+src/crates/assembly/core/src/agentic/execution/execution_engine.rs
+  s_0eeaec722a63f0::t_26714eb8a915a1 2475,6302-6303,6305-6307,6310-6311,6315-6328,6334-6336,6341,6353,6358-6360,6366-6368,6384,6392-6393,8260-8263
+  s_0eeaec722a63f0::t_ac5ee4d7dd2c9e 4764-4765,4775,4779
+  s_0eeaec722a63f0::t_dfa718244281b8 2016-2018,2022-2025,2030-2038,2040,2447-2451,2454-2457,2464-2474,4766
+  s_0eeaec722a63f0::t_0e35eee7cbd154 2019-2021,2026-2029,2383-2391,2452-2453,2458-2463,6304,6308-6309,6312-6314,6329-6333,6337-6340,6342-6352,6354-6357,6361-6365,6369-6383,6385-6391
+  s_0eeaec722a63f0::t_3c5ecd48e5cb56 34-35,4767-4774,4776,4778
+  s_0eeaec722a63f0::t_098d98effe1384 2476,6301
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8b55034d9173cd12e4d9f4403f8ca8c6a30c39c4",
+  "prompts": {},
+  "sessions": {
+    "s_0eeaec722a63f0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27cd0-2c22-7622-8f6a-e51d8011d503",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
