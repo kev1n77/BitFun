@@ -1,0 +1,23 @@
+src/nsh-ui/test/multi-device-ux-parity.test.tsx
+  s_d563f940e5654b::t_b096f699032950 982-1054
+src/nsh-ui/src/bridge.ts
+  s_d563f940e5654b::t_2b819811b31017 713-719
+src/nsh-ui/src/attachmentStore.ts
+  s_d563f940e5654b::t_2b819811b31017 5,10,531-533,591-592,598-601,650
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e9119fdeff208dda92a78c7e40ff2bb65b92ba39",
+  "prompts": {},
+  "sessions": {
+    "s_d563f940e5654b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28320-d291-7450-b687-0a29e3f44b55",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
