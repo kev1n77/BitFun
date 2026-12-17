@@ -1,0 +1,27 @@
+src/crates/assembly/core/src/agentic/coordination/coordinator/tests/model_selection.rs
+  s_34369997709bd3::t_35db12422cb290 549-600,609-616,665-667,717,725,746,813,903
+  s_34369997709bd3::t_e2a68cf764e4f4 881-884
+  s_34369997709bd3::t_f18c565a94b52e 651-660,878-880,885-886
+  s_34369997709bd3::t_3d03cd7eb796b9 4-5,601-608,617-650,661-664,767-768,782-783,797-798,835-837,839-840,859-877,887-902
+  s_34369997709bd3::t_1ec1c512379374 772,787,802,829-834,846-858
+  s_34369997709bd3::t_97d3d1572b3440 904
+src/crates/assembly/core/src/agentic/coordination/coordinator.rs
+  s_34369997709bd3::t_746cc0fb26ed30 13208,13211,13214-13222,13224-13226,13229-13230,13234,13238-13239,13243-13247,13577,13581
+  s_34369997709bd3::t_3d03cd7eb796b9 13227-13228,13231-13233,13235-13237,13240-13242
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fba0c0f6bf309693b0ddab04a0a8dba1de928358",
+  "prompts": {},
+  "sessions": {
+    "s_34369997709bd3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a281f9-6d97-7301-ba6b-f75125897edb",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
