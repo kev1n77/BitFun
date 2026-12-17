@@ -1,0 +1,16 @@
+src/crates/assembly/core/src/service/remote_connect/bot/feishu.rs
+  h_eaae4a2bcffe7f 769-780,1794
+src/crates/services/services-integrations/src/remote_connect/bot/feishu.rs
+  h_eaae4a2bcffe7f 122-125,128-129,1397-1402,1418-1433
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "77472c6c1cee878d78cc760d3eb6d9a08114dd8d",
+  "prompts": {},
+  "humans": {
+    "h_eaae4a2bcffe7f": {
+      "author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
