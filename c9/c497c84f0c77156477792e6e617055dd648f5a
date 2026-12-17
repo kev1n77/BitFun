@@ -1,0 +1,23 @@
+src/nsh-ui/src/theme.ts
+  s_a1d63d36df97e2::t_4f7fa38073cbe1 1251,1254-1257
+src/nsh-ui/test/file-scrollbar.test.tsx
+  s_a1d63d36df97e2::t_814aaab80919e5 1-21
+src/nsh-ui/test/fixtures/fileScrollbars.tsx
+  s_a1d63d36df97e2::t_8445e579d48be0 1-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c9c497c84f0c77156477792e6e617055dd648f5a",
+  "prompts": {},
+  "sessions": {
+    "s_a1d63d36df97e2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28344-ef11-7f72-9076-6adb5d7b1568",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
