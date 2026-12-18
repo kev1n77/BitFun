@@ -1,0 +1,45 @@
+src/apps/desktop-nsh/native/Cargo.toml
+  s_38774f58721c92::t_343e60413db3cf 58
+src/apps/desktop-nsh/native/src/desktop_pointer.rs
+  s_38774f58721c92::t_1c343b9bdaeee1 1-150
+src/apps/desktop-nsh/native/src/lib.rs
+  s_38774f58721c92::t_eea3a9cefe8ee7 18-20,196-205
+src/apps/desktop-nsh/src/nativeTransport.ts
+  s_38774f58721c92::t_2b23e365869a83 17,53-55
+src/nsh-ui/src/agentEvents.ts
+  s_38774f58721c92::t_f0b76b163bf0f1 28,1030,1342,1880,2007-2013,2028,2043-2045,2059-2060,2153-2155,2159,2238-2244
+src/nsh-ui/src/companionStore.ts
+  s_38774f58721c92::t_690f7b9e379c8c 9-10,29,72,417,714-715,719-729,731-732,734-735
+src/nsh-ui/src/desktopPresence.tsx
+  s_38774f58721c92::t_7fedf3d7751290 342,413
+src/nsh-ui/src/nshDesktopShell.ts
+  s_38774f58721c92::t_f3267f7e03626e 19,381
+src/nsh-ui/src/turnVisuals.ts
+  s_38774f58721c92::t_9e3704591f34cf 1-27
+src/nsh-ui/src/ui/companion.tsx
+  s_38774f58721c92::t_49af2e37987a1b 2-3,41-43,134,147-148,167-168,170-180,188,193,201-203,205,224,343,395,447-451,456,485
+src/nsh-ui/src/ui/petMotion.ts
+  s_38774f58721c92::t_b041ff3a85d4a9 1-272
+src/nsh-ui/src/windowShell.ts
+  s_38774f58721c92::t_64c32ecd12b737 13-26
+src/nsh-ui/test/desktop-presence.test.tsx
+  s_38774f58721c92::t_340588a57fa041 17,48,112,271-378
+src/nsh-ui/test/fixtures/presenceApp.tsx
+  s_38774f58721c92::t_9c45789c1546a8 7-8,17,22-23,29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ea016c428c648a9f1f709068d85f7e441f388fbd",
+  "prompts": {},
+  "sessions": {
+    "s_38774f58721c92": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28401-28c7-7173-bf91-26cf97551cab",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
