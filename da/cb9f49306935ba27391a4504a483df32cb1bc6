@@ -1,0 +1,21 @@
+src/nsh-ui/src/scenes/SessionsScene.tsx
+  s_38774f58721c92::t_b64a14e05eeeea 1106-1109,15945
+src/nsh-ui/src/ui/SessionWidthHandles.tsx
+  s_38774f58721c92::t_b64a14e05eeeea 11,14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "dacb9f49306935ba27391a4504a483df32cb1bc6",
+  "prompts": {},
+  "sessions": {
+    "s_38774f58721c92": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28401-28c7-7173-bf91-26cf97551cab",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
