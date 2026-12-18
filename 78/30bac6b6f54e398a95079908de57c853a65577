@@ -1,0 +1,17 @@
+src/crates/assembly/core/src/agentic/coordination/coordinator.rs
+  h_eaae4a2bcffe7f 10646-10667
+  h_eaae4a2bcffe7f 10668
+src/crates/assembly/core/src/service/remote_connect/bot/command_router.rs
+  h_eaae4a2bcffe7f 3654-3666,3785-3806,3835-3836
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7830bac6b6f54e398a95079908de57c853a65577",
+  "prompts": {},
+  "humans": {
+    "h_eaae4a2bcffe7f": {
+      "author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
