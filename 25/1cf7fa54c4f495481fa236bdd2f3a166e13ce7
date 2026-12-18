@@ -1,0 +1,29 @@
+src/nsh-ui/src/locales/en-US.ts
+  s_38774f58721c92::t_b7448ef215a438 3017-3018
+src/nsh-ui/src/locales/zh-CN.ts
+  s_38774f58721c92::t_aa870b56b0f9eb 3016-3017
+src/nsh-ui/src/locales/zh-TW.ts
+  s_38774f58721c92::t_a9368e8731a0a2 3016-3017
+src/nsh-ui/src/scenes/SessionsScene.tsx
+  s_38774f58721c92::t_e5a3d865f059d5 188,1099,1103,1616,3293,3353,3356,4511,4834,7720,8645-8646,8663,8695,12514,12608,12640,14231,14773,14834,15942,15945,15947-15948,15996,15998,16011
+src/nsh-ui/src/ui/SessionWidthHandles.tsx
+  s_38774f58721c92::t_2471c3aab6d764 1-141
+src/nsh-ui/test/session-width.test.tsx
+  s_38774f58721c92::t_8a9cdb723ff40d 1-133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "251cf7fa54c4f495481fa236bdd2f3a166e13ce7",
+  "prompts": {},
+  "sessions": {
+    "s_38774f58721c92": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28401-28c7-7173-bf91-26cf97551cab",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
