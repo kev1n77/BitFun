@@ -1,0 +1,73 @@
+docs/interactive-capabilities/README.md
+  s_a1d63d36df97e2::t_046e26262879d3 32,34
+docs/interactive-capabilities/technical/tauri-command-map.json
+  s_a1d63d36df97e2::t_d7e35b53ac625e 5,7-8,5144,5247-5262
+src/apps/cli/src/peer_host/commands/git.rs
+  s_a1d63d36df97e2::t_ef2214f98039c8 22,71,88-131
+src/apps/cli/src/peer_host/commands/mod.rs
+  s_a1d63d36df97e2::t_7652175d2cc393 602,929
+src/apps/desktop/src/api/git_api.rs
+  s_a1d63d36df97e2::t_c777afb98e6cb7 29-36,218,226
+src/apps/desktop/src/backend_protocol/dispatch_generated.rs
+  s_a1d63d36df97e2::t_b689c9b991ff80 358,1119,4842,4919-4929
+src/apps/desktop/src/lib.rs
+  s_a1d63d36df97e2::t_5f15d9ff9929ea 884
+src/crates/assembly/core/src/service/git/operations.rs
+  s_a1d63d36df97e2::t_1de34402e8e4dd 34-38,117,119-121,133-135,482-483,502-503,516-517,531-532,545-546,559-560,573-574,593-594,607-608,622-623,639-640,655-656,669-670,683-684,698-699,714-715,730-731,747-748,763-764,784,822,963,1000,1069,1134,1222,1264,1306,1348,1382,1423,1474,1539,1582,1619,1664,1706,1755,1792,1838,1880,1932,1942-1948,1973,2018,2057,2099,2138,2182,2303-2304,2324,2348-2349,2366,2430-2431,2451,2487-2497
+src/crates/assembly/core/src/service/git/operations/repositories.rs
+  s_a1d63d36df97e2::t_669fc35273c01c 1-329
+src/crates/contracts/product-domains/src/generated/remote-surface-registry.json
+  s_a1d63d36df97e2::t_7e5c793aaadf91 3,4276-4286,11470-11477
+src/crates/contracts/product-domains/src/remote_surface/fleet_routing.rs
+  s_a1d63d36df97e2::t_3a2c467ac6ce66 502
+src/crates/contracts/product-domains/src/remote_surface/table.rs
+  s_a1d63d36df97e2::t_36a9305c9ce791 531
+src/crates/services/services-integrations/src/git/discovery.rs
+  s_a1d63d36df97e2::t_9103cb9aa6ef3d 1-233
+src/crates/services/services-integrations/src/git/mod.rs
+  s_a1d63d36df97e2::t_b27819d1aa40a9 8
+src/crates/services/services-integrations/src/git/types.rs
+  s_a1d63d36df97e2::t_ac6d5e3265c4ab 127,138-146
+src/nsh-ui/src/api.ts
+  s_a1d63d36df97e2::t_267f6f7f000397 699
+src/nsh-ui/src/fileStore.ts
+  s_a1d63d36df97e2::t_ba75675dfda3a6 1893-1894,1897,1928,1944-1945,1956
+src/nsh-ui/src/generated/peerSurface.ts
+  s_a1d63d36df97e2::t_6d871efb907495 3,327
+src/nsh-ui/src/gitRepositories.ts
+  s_a1d63d36df97e2::t_2b32be30c67151 1-103
+src/nsh-ui/src/gitStatusLive.ts
+  s_a1d63d36df97e2::t_845474d5e4479e 75
+src/nsh-ui/src/gitWorkbenchStore.ts
+  s_a1d63d36df97e2::t_faee747fa4eb43 6-8,25,279,314-322,361-398,401-427,430-460,476,484,490,516,539,552,585,603,618-630,698,712,732-768,782-783,804-806,811-814,829,834,837,852,857,868-878,887,895,903,911,922,944,954,968,988,994,996,1009,1020,1026,1029-1032,1056,1084,1117,1150,1155,1212,1240,1279,1315,1348,1390,1431,1533,1639-1640,1659,1662,1676,1679,1691,1694,1697,1701,1713,1748
+src/nsh-ui/src/locales/en-US.ts
+  s_a1d63d36df97e2::t_84517116cc8b13 1008-1015
+src/nsh-ui/src/locales/zh-CN.ts
+  s_a1d63d36df97e2::t_b21a40ff8db63f 1007-1014
+src/nsh-ui/src/locales/zh-TW.ts
+  s_a1d63d36df97e2::t_ee3348e0ca134c 1007-1014
+src/nsh-ui/src/scenes/GitScene.tsx
+  s_a1d63d36df97e2::t_4cceb3c75ad1ec 12-16,120,616,643-648,2643-2648,2672-2685,2734-2885,2887-2888,2901,2936-2938,2940,2952,2957,2964-2969,3047,3074,3132,3156-3157,3165
+src/nsh-ui/src/scenes/ReviewPlatformView.tsx
+  s_a1d63d36df97e2::t_c37a216cece506 31,235
+src/nsh-ui/test/git-repositories.test.tsx
+  s_a1d63d36df97e2::t_78e66c4bfaddd7 1-165
+src/shared/interactive-capabilities/catalog.json
+  s_a1d63d36df97e2::t_277baad08c1d5d 3349-3350
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8f94e7141cc863a0639a58b8205bd65d1fbf02aa",
+  "prompts": {},
+  "sessions": {
+    "s_a1d63d36df97e2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28344-ef11-7f72-9076-6adb5d7b1568",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
