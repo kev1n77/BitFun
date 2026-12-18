@@ -16,14 +16,18 @@ src/nsh-ui/src/turnVisuals.ts
   s_38774f58721c92::t_9e3704591f34cf 1-27
 src/nsh-ui/src/ui/companion.tsx
   s_38774f58721c92::t_49af2e37987a1b 2-3,42-43,145,158-159,178-179,181-191,199,204,212-214,216,235,378,402,455-459,464,493
+  s_38774f58721c92::t_3dd55c1b06547f 463,465-466
 src/nsh-ui/src/ui/petMotion.ts
   s_38774f58721c92::t_b041ff3a85d4a9 1-272
 src/nsh-ui/src/windowShell.ts
   s_38774f58721c92::t_64c32ecd12b737 13-26
 src/nsh-ui/test/desktop-presence.test.tsx
   s_38774f58721c92::t_340588a57fa041 16,47,111,270-271,315-420
+  s_38774f58721c92::t_3dd55c1b06547f 421
 src/nsh-ui/test/fixtures/presenceApp.tsx
   s_38774f58721c92::t_9c45789c1546a8 7-8,17,22-23,29
+src/apps/desktop-nsh/native/Cargo.toml
+  s_38774f58721c92::t_3dd55c1b06547f 62
 ---
 {
   "schema_version": "authorship/3.0.0",
