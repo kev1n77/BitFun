@@ -1,0 +1,447 @@
+patches/nsh-0.10.1/linux.patch
+  s_a1d63d36df97e2::t_f9df8434a8d481 1-15
+src/crates/services/remote-desktop/src/system_service/windows.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 1-1380
+src/apps/cli/src/peer_host/commands/shared.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 185
+src/apps/desktop/src/api/html_preview_api.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 233,236-257
+src/apps/desktop/src/api/path_target.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 163
+src/nsh-ui/src/format.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 69-70,95-96
+design-system/packages/nsh-ui/src/conversation.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 9,306
+scripts/core-boundaries/rules/source/required-rules.mjs
+  s_a1d63d36df97e2::t_f9df8434a8d481 6727,7610-7611
+src/nsh-ui/src/globalSearchStore.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 11,217
+src/nsh-ui/src/mentionStore.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 1140
+src/nsh-ui/src/scenes/FilesScene.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 98-99,147,154,160,742,759-760,817-826,1643-1662,1953-1954,2380-2381,2384-2385
+src/nsh-ui/src/ui/FigureTimeline.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 13,232,260
+src/nsh-ui/test/fixtures/remoteDesktopMobileApp.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 1-85
+src/crates/services/remote-desktop/src/lib.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 13-16,21-24,26
+src/crates/services/services-integrations/AGENTS.md
+  s_a1d63d36df97e2::t_f9df8434a8d481 89-91
+src/nsh-ui/src/transcript/projection.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 39,1064,1076-1082
+design-system/packages/nsh-ui/src/actions.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 8,92,102
+src/apps/desktop/README.md
+  s_a1d63d36df97e2::t_f9df8434a8d481 574-576
+src/apps/mobile-nsh/native/src/lib.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 24,247-271,273
+  s_a1d63d36df97e2::t_a4da6dd9c2884a 272
+src/crates/assembly/core/src/agentic/tools/implementations/glob_tool.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 176,278-284,744-745,750-759
+src/crates/services/services-core/src/workspace_transfer.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 35-37,540-544,546-562,564,572-579,609
+src/nsh-ui/src/remoteDesktopStore.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 8-11,13-14,16,22,31-32,34,81-112,123-125,134-137,142-143,145,151-152,169-170,172-174,176-177,179-181,183,186-190,201-234,253-257,260-261,270-428,439,447,464-465,467,473-474,482,488-490,531-556,562-570,585-666,677-716,751-753,756,799-800,803-809,813-884,899,909,912-916,924,928,932-933,942-943,950-953,955,957-971
+src/nsh-ui/test/split-pane-swap.test.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 7,423-428
+src/crates/services/services-integrations/src/remote_connect/file_projection.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 10-11,284
+src/crates/assembly/core/src/agentic/agents/prompt_builder/prompt_builder_impl.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 1003-1004
+src/nsh-ui/src/planBuildActions.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 2,15,33,46
+src/nsh-ui/src/spacesStore.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 496,500,515,520
+src/crates/services/remote-desktop/src/unlock/macos.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 1-237
+src/apps/mobile-nsh/src/mobileShell.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 27,29,39,73,105,132,135-136,141
+src/apps/desktop/src/api/custom_agent_api.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 1,119,168,179-187,340,408,473
+src/nsh-ui/src/auxScope.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 14-15,24,81-89
+  s_a1d63d36df97e2::t_c1a67a5e764b39 90
+src/nsh-ui/src/externalImportStore.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 254-258,260-261,264,269,495,531,561-562,676-677,695,913,944,967,1021
+src/nsh-ui/test/external-import.test.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 2074,2076-2078,2084-2087,2089-2092
+src/nsh-ui/test/fixtures/remoteUnlockSettingsApp.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 1-100
+scripts/desktop-nsh-package-common.mjs
+  s_a1d63d36df97e2::t_f9df8434a8d481 53-54,94,96,104,478-489,514,522,530,562-578,680
+scripts/desktop-nsh-package-common.test.mjs
+  s_a1d63d36df97e2::t_f9df8434a8d481 19,68-86
+  s_a1d63d36df97e2::t_5267504e3b6786 87-88
+src/crates/assembly/core/src/service/filesystem/local_copy.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 130,132-140,430-432
+src/nsh-ui/test/ssh-remote.test.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 670-679
+README.md
+  s_a1d63d36df97e2::t_f9df8434a8d481 179
+patches/nsh-0.10.1/macos.patch
+  s_a1d63d36df97e2::t_f9df8434a8d481 1-268
+src/crates/assembly/core/src/agentic/tools/implementations/file_edit_tool.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 22
+scripts/nsh-motion-runtime.test.mjs
+  s_a1d63d36df97e2::t_f9df8434a8d481 13,100-101,103-117
+src/nsh-ui/src/ui/sessionFileLinks.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 11,31,35-36,38,47-53,56,87-92,111,115-121
+src/crates/services/remote-desktop/src/moonlight_viewer.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 25,45-46,81-84,92-93,95-158,164-168,171-193,236-253,255-256,258-259,271-272,277,394-404,415-496,714-734,736-753,756
+src/nsh-ui/src/locales/zh-CN.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 4658,4661-4663,4670-4682,4700-4712,4717-4734
+src/crates/services/remote-desktop/src/sunshine_host.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 34-40,58-60,62-63,67-89,92-93,95-97,104,107-108,112-114,138-140,146-149,216-218,222-224,243-260,270-271,274-283,287-375,378,383-398,402,407-455,458,473,480-485,489-494,509,551,573-581,583-625,632-635,652-658,666,668-669,676,678-681,689,722,728-786,875,880-883,885,887-889,891-894,905,909-923,931-945,976-985
+src/nsh-ui/test/remote-desktop.test.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 7,14,16,19-21,23,25-27,35-36,38,40-41,44-46,48,52,57,60-63,263-267,272-273,283-284,289-290,295-309,312,334-335,337-339,341-342,357-358,369-373,379-1111
+src/crates/assembly/core/src/service/remote_connect/bot/mod.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 387,393
+design-system/packages/nsh-ui/src/selectDropdown.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 81,90,182-188,343,590
+src/crates/contracts/product-domains/src/remote_surface/fleet_routing.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 693-694
+scripts/desktop-nsh-dev.mjs
+  s_a1d63d36df97e2::t_f9df8434a8d481 27,57
+src/nsh-ui/src/agentsCatalogStore.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 14,244,248-252,376,379-386,443,537,542,623,626,755,882,967,970,1083,1123
+src/nsh-ui/src/liveToolEvents.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 50,153,156,285-286
+patches/nsh-0.10.1/harmonyos.patch
+  s_a1d63d36df97e2::t_f9df8434a8d481 1-189
+CONTRIBUTING.md
+  s_a1d63d36df97e2::t_f9df8434a8d481 19-20,43,51,59-69,87
+src/apps/mobile-nsh/native/src/tcp_tunnel.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 1-183
+src/crates/services/services-integrations/src/remote_connect/bot/mod.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 276-278,995,997-999,1001-1008
+src/nsh-ui/src/fileStore.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 40,697-699,1028-1067,1073-1216,1660-1667,1669,1676-1677,1680,1690-1695,1699-1707,1712-1713,1745-1747,1752,1757-1759,1763,1767,1772,1800,1812-1826
+design-system/packages/nsh-ui/src/navigation.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 9,91,182,285,389
+src/apps/desktop/src/api/clipboard_file_api.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 8-10,68,77-97
+src/apps/desktop/src/api/subagent_api.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 66-75,82-84,225,255,310,410,417-425,575
+src/nsh-ui/src/remoteDesktopWindow.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 29-31,36-40,49-52,118,177,182-183
+  s_a1d63d36df97e2::t_bafb04cb554db9 184
+src/nsh-ui/src/scenes/AgentsScene.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 343,411,462-465,910,1228
+design-system/packages/nsh-ui/src/index.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 41
+src/apps/desktop/src/api/remote_desktop_api.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 25-26,70-77,82-89,113,118,121,131,141-155,185,200-202,205-209,221,243-244,272-274,284
+src/nsh-ui/src/scenes/SettingsScene.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 4083,4399
+src/crates/contracts/product-domains/src/remote_surface/table.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 680,736-737
+src/nsh-ui/src/ui/PdfReviewWorkspace.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 9,11,26,31,73
+src/nsh-ui/src/ui/toolCards.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 279-280,284,287-290,2025-2026,2049-2070
+scripts/macos/resolve-dmg-python.mjs
+  s_a1d63d36df97e2::t_f9df8434a8d481 1-200
+src/crates/assembly/core/src/agentic/tools/implementations/grep_tool.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 675-682,775-783
+src/crates/assembly/core/src/service/filesystem/clipboard.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 3,16,372-792,1621-1812
+scripts/windows-installer.mjs
+  s_a1d63d36df97e2::t_f9df8434a8d481 60,92-101,112,129
+src/crates/services/services-integrations/src/remote_ssh/latex.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 98-103,106,108,110,200,203-212,214-224,231,305,317-319
+src/nsh-ui/AGENTS.md
+  s_a1d63d36df97e2::t_f9df8434a8d481 659
+scripts/build-desktop-web-ui.test.mjs
+  s_a1d63d36df97e2::t_f9df8434a8d481 8-9,121-135,192
+src/apps/desktop/src/lib.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 1140-1141
+src/nsh-ui/App.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 322,1960-1962,1971,1975-1977,3253
+design-system/packages/nsh-ui/src/calendar.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 5,41
+src/apps/cli/src/dispatch/query_file.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 77,81-92,106-110
+src/crates/assembly/core/src/agentic/agents/registry/types.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 50-53,55-56,80-91,94
+src/apps/cli/src/dispatch/mod.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 1524,1543-1544,1546-1547
+src/nsh-ui/test/session-references.test.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 775-776
+src/apps/cli/src/fleet_host.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 916-931
+src/crates/assembly/core/src/agentic/tools/tool_context_runtime.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 793-798,800,802,952,956,1379,1382,1384,1386,1390,1392-1394,1396-1399,1401-1403
+src/nsh-ui/src/ui/markdownMedia.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 40-41,107,111,115,133,1002,1134
+scripts/package-desktop-nsh-linux.mjs
+  s_a1d63d36df97e2::t_f9df8434a8d481 17,33,54,64,68-71,78
+src/nsh-ui/src/ui/ReviewMarkdownActions.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 2,6-7,111-116
+scripts/ci/native-release-tooling.test.mjs
+  s_a1d63d36df97e2::t_f9df8434a8d481 15,74-75,126-127
+src/crates/contracts/product-domains/src/remote_desktop.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 2,19,94-101,111-114,123-124,142-144,166-169,174,181-192,202-217,230-248,268-271,358-412,434,436-440,468-525
+src/crates/services/remote-desktop/src/ports.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 27-30,49-50,136-139,141-147
+src/crates/services/remote-desktop/src/clipboard_channel.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 1-1617
+scripts/windows-installer.test.mjs
+  s_a1d63d36df97e2::t_f9df8434a8d481 8,56-79
+src/apps/desktop-nsh/native/Cargo.toml
+  s_a1d63d36df97e2::t_f9df8434a8d481 34,44-45,48-49,56-57,67-68
+src/nsh-ui/test/transcript-live.test.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 459-531
+src/nsh-ui/src/controller/controllerPort.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 312-317,321-322
+src/nsh-ui/src/scenes/AccountDevicesPage.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 11-12,54-61,1086-1288,1380
+src/nsh-ui/test/subagent-cards.test.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 10-15,109,283-284,369-370,373,375-376,380-387,389,409-410,439,451,477,489-551
+src/crates/assembly/agent-content/prompts/agents/claw_mode.md
+  s_a1d63d36df97e2::t_f9df8434a8d481 24
+src/crates/assembly/core/src/agentic/tools/pipeline/tool_pipeline.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 696-697,724-726,4360,4362-4375
+design-system/packages/nsh-ui/src/iconCircleButton.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 5,91
+src/nsh-ui/src/spaceViewStore.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 149-151,160
+src/crates/assembly/core/src/agentic/tools/implementations/file_write_tool.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 297,310
+scripts/ci/download-asset.test.mjs
+  s_a1d63d36df97e2::t_f9df8434a8d481 1-129
+src/nsh-ui/src/ui/PromptReferenceEditor.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 228
+src/nsh-ui/src/nshDesktopShell.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 12,167-187
+design-system/packages/nsh-ui/src/controls.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 13,101,187
+scripts/core-boundaries/self-test.mjs
+  s_a1d63d36df97e2::t_f9df8434a8d481 4205
+scripts/macos/create-dmg.sh
+  s_a1d63d36df97e2::t_f9df8434a8d481 14-15
+src/nsh-ui/src/locales/zh-TW.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 4658,4661-4663,4670-4682,4700-4712,4717-4734
+third_party/agent-sdk/src/crates/runtime/src/engine/prompt.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 201
+src/crates/services/remote-desktop/src/unlock/mod.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 1-399
+src/nsh-ui/src/ui/ImageLightbox.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 112,124-136,169,177-180,309,372,441,714
+scripts/ci/download-asset.mjs
+  s_a1d63d36df97e2::t_f9df8434a8d481 1-184
+scripts/package-desktop-nsh-macos.mjs
+  s_a1d63d36df97e2::t_f9df8434a8d481 16,35,61,78,81
+patches/nsh-0.10.1/base.patch
+  s_a1d63d36df97e2::t_f9df8434a8d481 1-148
+src/apps/desktop/installer/windows.iss
+  s_a1d63d36df97e2::t_f9df8434a8d481 44-47
+src/crates/services/services-integrations/tests/remote_connect_contracts.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 1859,1861-1863,1878-1892
+src/crates/assembly/core/src/agentic/tools/implementations/get_file_diff_tool.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 1268,1319
+src/nsh-ui/src/scenes/AssistantsScene.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 1485
+src/crates/services/services-integrations/src/remote_connect.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 651-653,656
+.github/workflows/desktop-package.yml
+  s_a1d63d36df97e2::t_f9df8434a8d481 806-808,813,831,847
+src/apps/desktop/src/backend_protocol/dispatch_generated.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 549-550,1312-1313,6362,6867-6883
+  s_a1d63d36df97e2::t_724af858744e81 6884
+scripts/package-desktop-nsh-windows.mjs
+  s_a1d63d36df97e2::t_f9df8434a8d481 21,37,68,79,83,91
+src/apps/mobile-nsh/src/nativeController.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 129-144,234-250
+  s_a1d63d36df97e2::t_b81d237d46a664 251
+patches/nsh-0.10.1/windows.patch
+  s_a1d63d36df97e2::t_f9df8434a8d481 1-856
+src/nsh-ui/src/ui/markdownEditor.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 102-103,994-1000,1004,1097-1101,1560
+src/crates/assembly/core/src/agentic/tools/implementations/exec_command/command.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 1438,1455-1457,1460-1461
+src/crates/assembly/core/src/agentic/image_analysis/attachments.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 304-306,308-312,314-315
+patches/README.md
+  s_a1d63d36df97e2::t_f9df8434a8d481 55-75,92,100-113,116-122,139-143,159-163,173,175-176,178
+src/crates/assembly/core/src/service/filesystem/html_preview.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 13-23,25
+src/crates/services/remote-desktop/src/unlock/rfb_ard.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 1-569
+src/crates/assembly/core/src/agentic/tools/implementations/delete_file_tool.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 40,56
+src/nsh-ui/src/api.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 587-592,601,610-642,725
+package.json
+  s_a1d63d36df97e2::t_f9df8434a8d481 24-25,57
+scripts/check-github-config.test.mjs
+  s_a1d63d36df97e2::t_f9df8434a8d481 1782-1785
+scripts/ci/install-remote-desktop.mjs
+  s_a1d63d36df97e2::t_f9df8434a8d481 33,277-278,282,291-292,297,302,335-336,340,354-355,364,450,459
+src/nsh-ui/src/locales/en-US.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 4659,4662-4664,4671-4683,4701-4713,4718-4735
+src/nsh-ui/src/skillsCatalogStore.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 270,482,565-567,611-613,615-618,708-714,720
+src/nsh-ui/src/subagentIdentity.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 2,5,8-58
+src/nsh-ui/src/ui/LatexDocumentLayout.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 8-9,37,45,51
+src/nsh-ui/src/ui/sessionExtras.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 107,348
+src/shared/interactive-capabilities/catalog.json
+  s_a1d63d36df97e2::t_f9df8434a8d481 6632-6633,6647-6649
+src/crates/services/services-integrations/src/remote_connect/html_preview/tests.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 286-289,291,298-325
+patches/nsh-0.10.1/web.patch
+  s_a1d63d36df97e2::t_f9df8434a8d481 1-28
+src/nsh-ui/src/visualize/streamingSource.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 1-112
+design-system/packages/nsh-ui/src/menu.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 9,31
+src/crates/assembly/core/src/service/snapshot/manager.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 1209-1211,1216,1235-1252,1260-1263,1276-1277
+src/crates/assembly/core/src/service/output_files.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 25,33,37,106-107,110,114-115,118-120
+src/crates/services/remote-desktop/src/system_service/macos.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 1-909
+scripts/ci/install-nsh.mjs
+  s_a1d63d36df97e2::t_f9df8434a8d481 8,47,52-58,65-70,217-218,227,231-232,236,256,442
+src/crates/services/remote-desktop/src/system_service/mod.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 1-220
+src/crates/services/remote-desktop/src/unlock/linux.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 1-159
+src/nsh-ui/src/miniAppMarketStore.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 21,771-773,775-776
+src/nsh-ui/src/ui/RemoteDesktopOverlay.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 11,13,21-23,25-27,37-38,41-42,45-46,48-50,56,58,123-130,142-154,162,190-199,283-297,313-697,699-708,726,730,747-749,751-756,762-777,781-786,801-820,892-893,895,907,911-913,928-933,940-946,950,957,977,983,988-989,1009-1016,1025-1038,1053-1074,1089-1093,1117-1125,1133-1207,1209-1217,1219-1226,1228-1234,1236-1242,1244-1250,1252-1267,1271,1276-1278,1301,1314,1325-1365,1368-1379,1381-1445,1447,1449,1451,1499,1515-1547
+  s_a1d63d36df97e2::t_31ee22248e9791 1548-1549
+src/nsh-ui/src/ui/SubagentCard.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 44,67,143,169-174,179,185-186,454,465-477,707-711
+src/nsh-ui/src/ui/PlanArtifactCard.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 14,16,48
+src/crates/services/remote-desktop/src/clipboard.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 1-679
+src/nsh-ui/src/scenes/SessionsScene.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 555,672-673,3328-3333,3438-3474,3724-3729
+  s_a1d63d36df97e2::t_b2157e90fca6d8 3730-3731
+src/apps/mobile-nsh/native/Cargo.toml
+  s_a1d63d36df97e2::t_f9df8434a8d481 28
+src/crates/assembly/core/src/service/filesystem/upload.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 111-151,170,264,266,275-311
+  s_a1d63d36df97e2::t_8fe6d7ad4a0e70 312-313
+design-system/packages/nsh-ui/src/tooltipBubble.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 1,185-196
+  s_a1d63d36df97e2::t_e2c76554f51d7d 197
+scripts/macos/resolve-dmg-python.test.mjs
+  s_a1d63d36df97e2::t_f9df8434a8d481 1-202
+src/crates/assembly/core/src/agentic/tools/file_permissions.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 122-125,131
+src/crates/assembly/core/src/agentic/tools/product_runtime/mcp_catalog.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 283,294,296-297
+src/crates/services/remote-desktop/src/bin/openbitfun-rd-service.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 1-16
+CONTRIBUTING_CN.md
+  s_a1d63d36df97e2::t_f9df8434a8d481 19-20,41,49,56-63,81
+scripts/desktop-nsh-package.mjs
+  s_a1d63d36df97e2::t_f9df8434a8d481 4,17-22
+  s_a1d63d36df97e2::t_fb90c61cf40def 23
+src/nsh-ui/src/scenes/SkillsScene.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 219,606-608,968-973
+src/crates/services/remote-desktop/Cargo.toml
+  s_a1d63d36df97e2::t_f9df8434a8d481 11-52,59,67-81
+scripts/desktop-nsh-build.mjs
+  s_a1d63d36df97e2::t_f9df8434a8d481 20,77-78,84
+src/nsh-ui/src/terminalProfiles.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 12-18,54,57-58,100-101,106,108-109,119,121,123-125,129,136,142,163,165-166,179,184-185,190,199,201-202,207-208
+src/nsh-ui/src/ui/ComputerUsePreview.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 9,102
+src/crates/assembly/core/src/agentic/tools/implementations/ls_tool.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 62,80
+README.ja.md
+  s_a1d63d36df97e2::t_f9df8434a8d481 179
+src/crates/services/remote-desktop/src/unlock/windows.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 1-134
+src/nsh-ui/test/agents-skills.test.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 1226,1237-1239,1506-1507,1515-1518,1523
+docs/development/releasing.md
+  s_a1d63d36df97e2::t_f9df8434a8d481 99-102
+src/nsh-ui/src/browserSession.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 12-13,105,112,114-120,122
+src/nsh-ui/src/scenes/RoutinesScene.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 3-4,1009-1038,1293-1299,1350-1352,1358
+scripts/build-desktop-web-ui.mjs
+  s_a1d63d36df97e2::t_f9df8434a8d481 27,123,155-158,165,267-272,280,283,288-299,341-343,354,356-367,369,371-377
+src/crates/assembly/core/src/agentic/tools/implementations/file_read_tool.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 368,395
+src/apps/mobile-nsh/native/src/controller.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 31,149,280,681,691-713
+  s_a1d63d36df97e2::t_fa755c2ff6f258 714
+scripts/nsh-motion-runtime.mjs
+  s_a1d63d36df97e2::t_f9df8434a8d481 5,9,14-15,22-25,77-80,115-116,119-125,128,131,134-137,139-141,143-144,151-153,157-161,164
+src/crates/services/services-integrations/src/remote_connect/html_preview.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 1-4,33-55,60-92,369-371,375
+design-system/packages/nsh-ui/src/content.tsx
+  s_a1d63d36df97e2::t_f9df8434a8d481 6,328
+src/apps/cli/src/peer_host/commands/remote_desktop.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 68,70-72,79
+src/crates/services/remote-desktop/src/system_service/linux.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 1-279
+src/crates/services/remote-desktop/src/tunnel.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 6-12,21,32,38-43,48-49,51-61,63,68-75,98-99,104-117,132,135-146,162-172,178,185-274,278,295-299,308-309,311-321,326,330-337,370-371,373-386,398-399,401-414,425-433,439
+src/nsh-ui/src/shared/workspaceUtils.ts
+  s_a1d63d36df97e2::t_f9df8434a8d481 241-244
+docs/architecture/nsh-frontend.md
+  s_a1d63d36df97e2::t_f9df8434a8d481 164,559,564-565,592-593,618-622,626,629,635-639
+src/apps/desktop-nsh/native/src/runner/folder_picker.rs
+  s_a1d63d36df97e2::t_f9df8434a8d481 75,77,83
+scripts/core-boundaries/cargo-dependency-boundaries.mjs
+  s_a1d63d36df97e2::t_f9df8434a8d481 651-655
+src/apps/mobile-nsh/nsh.json
+  s_a1d63d36df97e2::t_f9df8434a8d481 62
+scripts/ci/install-remote-desktop.test.mjs
+  s_a1d63d36df97e2::t_f9df8434a8d481 123
+README.zh-CN.md
+  s_a1d63d36df97e2::t_f9df8434a8d481 179
+Cargo.lock
+  s_a1d63d36df97e2::t_823a815db3e0b6 6775-6776,6778-6779,6781-6782,6784,6795
+docs/interactive-capabilities/README.md
+  s_a1d63d36df97e2::t_ff60cd64bd2ac6 32,34
+docs/interactive-capabilities/capabilities.json
+  s_a1d63d36df97e2::t_b5f34ba0f91231 7,34660-34661
+docs/interactive-capabilities/capabilities/feature.remote-connect.md
+  s_a1d63d36df97e2::t_167f34484e8aa3 35-36
+docs/interactive-capabilities/technical/product-control-open-audit.json
+  s_a1d63d36df97e2::t_51a42985a9574c 4,1460-1462
+docs/interactive-capabilities/technical/tauri-command-map.json
+  s_a1d63d36df97e2::t_de2e981a3f36a5 4-5,7-8,7466-7467,8268-8299
+src/apps/desktop-nsh/native/Cargo.lock
+  s_a1d63d36df97e2::t_99fe9033bb4c75 2547,2549,2581,2583,2623,2625,2637,2639,2668,2670,2684,2686,2690,2692,2717,2719,2731,2733,2746,2748,2760,2762,2775,2777,2802,2804,2825,2827,2857,2859,2881,2883,2899,2901,2920,2922,3646,3648,3656,3658,3669,3671,3684,3686,3743,3745
+src/apps/mobile-nsh/native/Cargo.lock
+  s_a1d63d36df97e2::t_9e6d75afd7dc73 2421,2423,2451,2453
+src/apps/mobile-nsh/nsh.lock
+  s_a1d63d36df97e2::t_9c7f3dc9aee223 6,8-9,17
+src/crates/contracts/product-domains/src/generated/product-control-catalog.json
+  s_a1d63d36df97e2::t_d235366697620e 7
+src/crates/contracts/product-domains/src/generated/remote-surface-registry.json
+  s_a1d63d36df97e2::t_1269f70a2f1475 3,5963,6564-6587,12753-12764
+src/nsh-ui/src/generated/interactiveCapabilities.json
+  s_a1d63d36df97e2::t_e76664db64ad4f 2
+src/nsh-ui/src/generated/peerSurface.ts
+  s_a1d63d36df97e2::t_1284badf1ce53e 3,113-114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "436d793471b678461716a545c5f05feb7100a054",
+  "prompts": {},
+  "sessions": {
+    "s_a1d63d36df97e2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28344-ef11-7f72-9076-6adb5d7b1568",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
