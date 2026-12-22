@@ -1,0 +1,128 @@
+src/apps/cli/src/remote_control.rs
+  s_f502682a60f3c6::t_258f171e66de03 478-487
+  s_f502682a60f3c6::t_901414a8cdc029 488-489
+  s_f502682a60f3c6::t_48064599f9e5c8 459-477,490-491
+src/nsh-ui/src/ui/ThemeStudio.tsx
+  s_f502682a60f3c6::t_ea0e8cbea31766 41-128
+  s_f502682a60f3c6::t_c42b302f6edd67 38-40
+  s_f502682a60f3c6::t_510184193e0f24 129-131
+src/crates/assembly/core/builtin_skills/theme/SKILL.md
+  s_f502682a60f3c6::t_ea0e8cbea31766 21
+  s_f502682a60f3c6::t_49a54034be754c 18-20
+src/nsh-ui/src/theme.ts
+  s_f502682a60f3c6::t_ea0e8cbea31766 981-994,1002-1003,1016-1017,1023-1026,1058,1116,1236-1238,1244,1260-1261,1316-1317
+src/apps/desktop/src/appearance.rs
+  s_f502682a60f3c6::t_258f171e66de03 73,76-79
+  s_f502682a60f3c6::t_901414a8cdc029 74-75
+src/crates/assembly/core/src/service/config/themes.rs
+  s_f502682a60f3c6::t_901414a8cdc029 245,276-277,292,380,429-431,435-441,443-452
+  s_f502682a60f3c6::t_faaf1ae7d83b37 55,195,239,261,336,346,356,371,391,400,418-428,432-434,442,453-454,461
+  s_f502682a60f3c6::t_80ec1b03537e52 52-54
+  s_f502682a60f3c6::t_d41ea997d5fdde 56-58,192-194
+  s_f502682a60f3c6::t_1e7e78acccdade 196-198,236-238
+  s_f502682a60f3c6::t_87dbf67899aec5 240-244
+  s_f502682a60f3c6::t_603cf005ad73e6 246-248,258-260
+  s_f502682a60f3c6::t_ea20b8095435d1 262-264,273-275
+  s_f502682a60f3c6::t_dd5638c6d5ba20 278-280,289-291
+  s_f502682a60f3c6::t_c2a8691aa4ae2d 293-295,333-335
+  s_f502682a60f3c6::t_4c3044a157bb54 337-339,343-345
+  s_f502682a60f3c6::t_33721f9beb6720 347-349,353-355
+  s_f502682a60f3c6::t_1db481c815822a 357-359,368-370
+  s_f502682a60f3c6::t_078e80a1186dea 372-374,377-379
+  s_f502682a60f3c6::t_6a70a9d185ff4f 381-383,388-390
+  s_f502682a60f3c6::t_e1da011bb7c6f8 392-394,397-399
+  s_f502682a60f3c6::t_7764043089ecf4 401-403,415-417
+  s_f502682a60f3c6::t_34129e1bdf81b1 455-460
+  s_f502682a60f3c6::t_b191494977cab8 462
+src/nsh-ui/test/custom-theme.test.tsx
+  s_f502682a60f3c6::t_28644460d63a65 14,24,37
+  s_f502682a60f3c6::t_01c94e866a9e93 38-75
+  s_f502682a60f3c6::t_78146864d88a07 1-13,15-23,25-36
+src/nsh-ui/src/scenes/SettingsScene.tsx
+  s_f502682a60f3c6::t_258f171e66de03 6170
+  s_7ebff950e4c9e2::t_a85c3fbd352e5d 539-540,6373,6413,6429-6431
+src/apps/desktop/README.md
+  s_f502682a60f3c6::t_258f171e66de03 915-935
+docs/interactive-capabilities/README.md
+  s_f502682a60f3c6::t_13d38252a81c95 32,34
+docs/interactive-capabilities/capabilities.json
+  s_f502682a60f3c6::t_b852edf6cd0aa2 7-8,16554-16668,31863,31869,32021,32026,32250,32255,32294,32298,32320,32323,38316-38319,38427-38472,38478-38479
+docs/interactive-capabilities/capabilities/feature.skills.md
+  s_f502682a60f3c6::t_471e01ed55ba3e 22-23,98-99
+docs/interactive-capabilities/capabilities/setting.application.appearance.md
+  s_f502682a60f3c6::t_9b79c52a48b9b1 65-66,72
+docs/interactive-capabilities/technical/product-control-open-audit.json
+  s_f502682a60f3c6::t_b372b764ff1a6c 4
+docs/interactive-capabilities/technical/tauri-command-map.json
+  s_f502682a60f3c6::t_81759cbd3bdf29 4-5,7-8,6433-6448
+src/apps/cli/src/peer_host/commands/config.rs
+  s_f502682a60f3c6::t_7c95e4b4123224 110-118
+src/apps/cli/src/peer_host/commands/mod.rs
+  s_f502682a60f3c6::t_314053a7fe859f 203,896
+src/apps/desktop/src/api/config_api.rs
+  s_f502682a60f3c6::t_12d889e79ee3dd 90-97
+src/apps/desktop/src/backend_protocol/dispatch_generated.rs
+  s_f502682a60f3c6::t_91186dff7f92cb 433,1198,5704-5714
+src/apps/desktop/src/lib.rs
+  s_f502682a60f3c6::t_d4a617d2ccfc21 789
+src/apps/desktop/src/openbitfun_control_host.rs
+  s_f502682a60f3c6::t_196293c7f7b9db 931-932,977-978,1094-1113
+src/crates/assembly/core/src/service/config/mod.rs
+  s_f502682a60f3c6::t_74f1b84580eb8c 21-22
+src/crates/contracts/config-contracts/src/types.rs
+  s_f502682a60f3c6::t_a903ca0a003faa 943-944,948,966
+src/crates/contracts/product-domains/src/generated/product-control-catalog.json
+  s_f502682a60f3c6::t_09559ffded8c0a 7-8,16554-16668,31168,31174,31308,31313,31580,31584,31606,31609,37394-37397,37482-37537,37543-37544
+src/crates/contracts/product-domains/src/generated/remote-surface-registry.json
+  s_f502682a60f3c6::t_a8b91a6ca13113 3,5174-5184
+src/crates/contracts/product-domains/src/product_control_owner_registry.rs
+  s_f502682a60f3c6::t_a28882dcc61a22 1921-1941
+src/crates/contracts/product-domains/src/remote_surface/table.rs
+  s_f502682a60f3c6::t_2a5211125549b8 610
+src/crates/services/services-integrations/src/remote_connect/settings_sync.rs
+  s_7ebff950e4c9e2::t_7fc82c576f1f00 87
+src/nsh-ui/src/api.ts
+  s_7ebff950e4c9e2::t_a2ed4514384476 546,557-560
+src/nsh-ui/src/controlPresenter.ts
+  s_7ebff950e4c9e2::t_e161bbfb847c34 41,312-314,335,344-349
+src/nsh-ui/src/generated/interactiveCapabilities.json
+  s_7ebff950e4c9e2::t_a18a92aff1cafa 2,1690,1694,1716,1719
+src/nsh-ui/src/generated/peerSurface.ts
+  s_7ebff950e4c9e2::t_63386d23611aa1 3
+src/nsh-ui/src/locales/en-US.ts
+  s_7ebff950e4c9e2::t_dc11c20e05d60b 1552-1562
+src/nsh-ui/src/locales/zh-CN.ts
+  s_7ebff950e4c9e2::t_968eac29b9585e 1551-1561
+src/nsh-ui/src/locales/zh-TW.ts
+  s_7ebff950e4c9e2::t_a7a536b2ef0ebc 1551-1561
+src/nsh-ui/src/scenes/SessionsScene.tsx
+  s_7ebff950e4c9e2::t_c5727ee86dcb97 8700-8701,8703,8733,16007,16027
+src/nsh-ui/src/themeStore.ts
+  s_7ebff950e4c9e2::t_ecf6eb588d2040 8-9,20,34-35,44-96,119-122,136,193-195
+src/shared/interactive-capabilities/catalog.json
+  s_7ebff950e4c9e2::t_11f4b13f5a26fd 4637,4643,4829,4834,4893,4898,8603,8611,8734-8749,8755-8756
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1c5c5f18112ce932c0f7fa580139a7c933368689",
+  "prompts": {},
+  "sessions": {
+    "s_7ebff950e4c9e2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29b68-cc5f-7f71-b9d6-190e2f582b82",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    },
+    "s_f502682a60f3c6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a297a9-9e41-7f92-8132-0288fb364d62",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
