@@ -1,0 +1,46 @@
+src/apps/cli/src/fleet_host.rs
+  s_b8cf49eb020b13::t_0f8568c67b2bd1 29
+  s_b8cf49eb020b13::t_35359083d283c7 426-427,643-647,653
+src/apps/desktop/src/fleet/mod.rs
+  s_b8cf49eb020b13::t_0f8568c67b2bd1 39
+  s_b8cf49eb020b13::t_4f2cfdcb90681b 247-248,315-319,333,609-610
+src/apps/cli/src/peer_host/commands/session.rs
+  s_b8cf49eb020b13::t_0f8568c67b2bd1 2655-2656
+  s_b8cf49eb020b13::t_ce9774d44de275 1168-1169,1175,1183,1188,1200
+src/crates/assembly/core/src/external_session_import/auto_discovery.rs
+  s_b8cf49eb020b13::t_0f8568c67b2bd1 198-226,228,986-994
+src/crates/assembly/core/src/product_runtime.rs
+  s_b8cf49eb020b13::t_0f8568c67b2bd1 2158-2163,2231,2243,2252,2256-2286
+  s_b8cf49eb020b13::t_9be85a270bd733 2137,2148,2157,2287-2300,2437
+src/crates/assembly/core/src/service/fleet/digest.rs
+  s_b8cf49eb020b13::t_0f8568c67b2bd1 428-431,534-567,569-573,579-589,591,604,610,612,620-630,640-669,1053-1097,1126-1127,1129,1159-1186,1193-1199
+  s_b8cf49eb020b13::t_d4ca310b42b252 21,62-71,360-386,393,568,1128,1200-1201,1212,1216,1352-1361
+src/crates/assembly/core/src/service/fleet/digest_tests.rs
+  s_b8cf49eb020b13::t_9d6f3c790a0723 716
+  s_b8cf49eb020b13::t_0f8568c67b2bd1 719-790,792-882,884-890
+  s_b8cf49eb020b13::t_be45c0e1bff2e6 3,618,712-715,717-718,791,883,891
+src/apps/desktop/src/api/agentic_api.rs
+  s_b8cf49eb020b13::t_f98915de4412aa 1925,2018,3790,3799
+src/apps/desktop/src/api/session_api.rs
+  s_b8cf49eb020b13::t_3fc4b4f8f30df1 710,724
+src/apps/desktop/src/runtime/mod.rs
+  s_b8cf49eb020b13::t_0bc8b32385e7a0 221,262-266
+src/crates/adapters/obp/src/fleet/host.rs
+  s_b8cf49eb020b13::t_1b3f428dbfcbdc 1144,1149-1150,1296
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "059c23d7e154eecb0cf0c63436b26d06752c1f18",
+  "prompts": {},
+  "sessions": {
+    "s_b8cf49eb020b13": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a0d7-f6b8-7400-91e3-12a078e866a6",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
