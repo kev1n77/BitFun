@@ -1,0 +1,68 @@
+src/apps/desktop/src/api/snapshot_service.rs
+  s_6376c1805c052a::t_8b54c6b0673dbd 240-241,854-864,866-869
+  s_6376c1805c052a::t_81fd2a7d92732a 865
+src/crates/assembly/core/src/service/snapshot/service.rs
+  s_6376c1805c052a::t_8b54c6b0673dbd 371,417
+src/apps/cli/src/peer_host/commands/session.rs
+  s_6376c1805c052a::t_8b54c6b0673dbd 692-695
+src/crates/assembly/core/src/agentic/persistence/session_branch.rs
+  s_6376c1805c052a::t_8b54c6b0673dbd 34
+src/apps/cli/src/peer_host/commands/snapshot.rs
+  s_6376c1805c052a::t_8b54c6b0673dbd 241-251,253-256
+  s_6376c1805c052a::t_f91dc20f7ef2f9 252
+src/apps/desktop/src/api/transcript_view_api.rs
+  s_6376c1805c052a::t_8b54c6b0673dbd 28,203-206
+src/crates/assembly/core/src/service/snapshot/manager.rs
+  s_6376c1805c052a::t_8b54c6b0673dbd 260-263,265-276,278-286,288-292,1182,1191-1217,1230
+  s_6376c1805c052a::t_4f77dded5405ae 264,277,287,1218-1229,1829-1831
+src/crates/assembly/core/src/service/snapshot/snapshot_core.rs
+  s_6376c1805c052a::t_8b54c6b0673dbd 293,296,704-707,727,732,751,759,770,775,785,1004-1012,1017-1042,1044,1047,1055-1057,1062-1067,1806,1814,1824,2579,2612,2767-2770,2792,2802
+  s_6376c1805c052a::t_0c2ae5365a93e6 96-101,108-109,123,291-292,294-295,297-300,325,376-379,696-703,708-709,711-726,728-731,733-750,752-758,760-769,771-774,776-784,786-792,794-798,800,989-997,1013-1016,1043,1045-1046,1048-1054,1058-1061,1110-1116,1128-1129,1139-1140,1800-1805,1807-1813,1815-1823,1825-1835,1837-1840,1842-1845,2534,2542,2548-2578,2580-2611,2616,2717-2766,2771-2791,2793-2801
+src/crates/services/services-integrations/src/remote_connect/transcript_view.rs
+  s_6376c1805c052a::t_8b54c6b0673dbd 337-341,523-526,606-610,1017,2052,2191,2199-2200,2203-2204,2207-2208,2211-2212,2215-2216,2220,2238,2249
+  s_6376c1805c052a::t_1a2b0fab1417ca 277-278,281-284,286-296,299-301,303-309,311,313-317,320-325,2270,2277-2296
+src/crates/assembly/core/src/service/snapshot/types.rs
+  s_6376c1805c052a::t_d2b34e7528cd7d 67-69,95-98
+src/crates/assembly/core/src/service/snapshot/workspace_io_tests.rs
+  s_6376c1805c052a::t_89748b257c608d 860-880
+src/crates/services/services-core/src/diff/service.rs
+  s_6376c1805c052a::t_e916a2440de2ae 28-50
+src/crates/services/services-integrations/Cargo.toml
+  s_6376c1805c052a::t_1b981e9d6f3bd0 275
+src/nsh-ui/src/api.ts
+  s_6376c1805c052a::t_d3f15b42afd3e2 257,279-280,451-454,462,465,470,473
+src/nsh-ui/src/format.ts
+  s_6376c1805c052a::t_3d11f39b14fac3 87-88,165
+src/nsh-ui/src/locales/en-US.ts
+  s_6376c1805c052a::t_67511ae8a82f8d 549
+src/nsh-ui/src/locales/zh-CN.ts
+  s_6376c1805c052a::t_d10bd99751e673 548
+src/nsh-ui/src/locales/zh-TW.ts
+  s_6376c1805c052a::t_8962a3432099a8 548
+src/nsh-ui/src/scenes/SessionsScene.tsx
+  s_6376c1805c052a::t_3ed9d08fa2042c 4463-4464,4469,4475,4569,4840,15426
+src/nsh-ui/src/ui/TurnFileChanges.tsx
+  s_6376c1805c052a::t_f8e3a1d7564bf2 12,110,219-221,278-280,335,363,379,382,385,465-467,498-500,517
+src/nsh-ui/src/ui/toolCards.tsx
+  s_6376c1805c052a::t_2fd56ab1938ff6 22,345-349,351-356,373,760-782,784-789,804-814,1439,1638,1717,1743,1802-1806
+src/nsh-ui/test/sessions-ux.test.tsx
+  s_6376c1805c052a::t_eb3d23d852e670 3396-3401,3414-3416,3450-3451,3500,3502-3504
+src/nsh-ui/test/tool-detail.test.tsx
+  s_6376c1805c052a::t_29d263fa892a89 432-466
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6aa7e500903467d74c20c88381d58d789a3fd0d5",
+  "prompts": {},
+  "sessions": {
+    "s_6376c1805c052a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a0a3-7d0f-76d2-a07f-b90045e5873d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
