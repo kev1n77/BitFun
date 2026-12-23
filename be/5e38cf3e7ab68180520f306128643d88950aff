@@ -1,0 +1,29 @@
+src/crates/services/services-integrations/src/git/status_watch.rs
+  s_6376c1805c052a::t_1aa674803ae072 29,36,41-44,75,253-310,357-358,389,402-409,411-412,417,426-437,476,479-489,492,498-507,509-523,526-532,535-538,541,553,563,577-582,612-658,711-745,754
+src/nsh-ui/src/gitRepositories.ts
+  s_6376c1805c052a::t_f21fd5e290a656 6,66-69,90
+src/nsh-ui/src/gitStatusLive.ts
+  s_6376c1805c052a::t_6d330eaa19db3e 28-35,82-84,151,155,186-188,196
+src/nsh-ui/src/gitWorkbenchStore.ts
+  s_6376c1805c052a::t_aec32021e72eca 3,5,9,316-317,379,715,772-819,829-831,834,838-842,859-860,881,883-885,912-915
+src/nsh-ui/src/scenes/GitScene.tsx
+  s_6376c1805c052a::t_7df55bc52425c7 84,659
+src/nsh-ui/test/git-repositories.test.tsx
+  s_6376c1805c052a::t_c5677e22d99573 4,6,17,29,167-250
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "be5e38cf3e7ab68180520f306128643d88950aff",
+  "prompts": {},
+  "sessions": {
+    "s_6376c1805c052a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a0a3-7d0f-76d2-a07f-b90045e5873d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
