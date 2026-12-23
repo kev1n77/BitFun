@@ -1,0 +1,85 @@
+src/nsh-ui/src/scenes/SettingsScene.tsx
+  s_3605a59634530c::t_df7a45d03de6ee 7932,8295
+  s_3605a59634530c::t_b3fbd7d7ff7530 8278
+  s_3605a59634530c::t_2abf92230a41de 490-491,642,7920-7930,7933-7938,8151-8163,8166-8202,8204,8207-8214,8217-8256,8261-8263,8265-8266,8268,8271,8275-8277,8280-8290,8292-8294,8296-8306,8308,8311,8315-8317,8319,8324,8326-8327
+  s_3605a59634530c::t_c1dc832ba1da4b 8164-8165
+  s_3605a59634530c::t_b00fd170a12e03 8205
+  s_3605a59634530c::t_954656790d1f0e 8279
+  s_3605a59634530c::t_1fbba8240ecba1 8309
+  s_3605a59634530c::t_6495bb1462faf6 8325
+src/nsh-ui/src/generated/peerSurface.ts
+  s_3605a59634530c::t_575d29913b0530 3
+src/nsh-ui/src/locales/zh-TW.ts
+  s_3605a59634530c::t_ec335d41d3bd62 4418-4420
+docs/interactive-capabilities/README.md
+  s_3605a59634530c::t_575d29913b0530 32,34
+src/nsh-ui/src/locales/zh-CN.ts
+  s_3605a59634530c::t_ec335d41d3bd62 4418-4420
+docs/interactive-capabilities/capabilities/setting.data.archived.md
+  s_3605a59634530c::t_575d29913b0530 14,16,20-23,27-30,39-46,50-55,57,82-85
+src/crates/contracts/product-domains/src/generated/remote-surface-registry.json
+  s_3605a59634530c::t_575d29913b0530 3,66-67,129-130,183-184,4817-4827,11876-11880
+  s_3605a59634530c::t_e700128e29cfde 11881-11882
+src/nsh-ui/src/api.ts
+  s_3605a59634530c::t_ec335d41d3bd62 1084-1100
+docs/interactive-capabilities/technical/tauri-command-map.json
+  s_3605a59634530c::t_575d29913b0530 4-5,7-8,5983-5998
+  s_3605a59634530c::t_0221ce95000322 5999
+docs/interactive-capabilities/technical/product-control-open-audit.json
+  s_3605a59634530c::t_575d29913b0530 4,2680-2681,2683-2684,2690
+docs/interactive-capabilities/capabilities.json
+  s_3605a59634530c::t_575d29913b0530 7,45037-45038,45042-45043,45061-45063,45066-45068,45071-45072,45075-45076,45081-45084,45122-45125,45136-45139,45143-45144,45149-45151,45154-45156,45167-45168,45171-45172,45285-45292,45297-45300
+src/nsh-ui/src/generated/interactiveCapabilities.json
+  s_3605a59634530c::t_575d29913b0530 2,5186-5187,5205-5212,5217-5220,5233-5234,5248-5249,5253-5254
+src/nsh-ui/src/locales/en-US.ts
+  s_3605a59634530c::t_ec335d41d3bd62 4419-4421
+src/nsh-ui/test/settings-scopes.test.tsx
+  s_3605a59634530c::t_dc832bd0c3173e 1081-1090,1092-1100,1105-1131,1133-1140,1148-1153,1180-1200
+  s_3605a59634530c::t_b3fbd7d7ff7530 1091,1101-1104,1132,1141-1147
+  s_3605a59634530c::t_9109dfbdf4dd13 1154-1179
+src/shared/interactive-capabilities/catalog.json
+  s_3605a59634530c::t_eb4b479d7f15a8 13952-13953,13957-13958,13976-13978,13981-13983,13986-13987,13990-13991,13996-13999,14008,14051-14054,14068-14069,14075-14076,14086-14088,14091-14093,14104-14105,14108-14109
+  s_3605a59634530c::t_215c1388bbc55d 14070-14071,14079
+src/nsh-ui/test/support.ts
+  s_3605a59634530c::t_2abf92230a41de 3065-3071
+src/crates/contracts/product-domains/src/generated/product-control-catalog.json
+  s_3605a59634530c::t_575d29913b0530 7,43787-43788,43806-43808,43811-43813,43818-43819,43853-43854,43865-43866,43870-43871,43876-43878,43881-43883,44014-44021,44026-44029
+src/apps/cli/src/peer_host/commands/mod.rs
+  s_3605a59634530c::t_c3fdfad0f707c9 487,869
+src/apps/cli/src/peer_host/commands/session.rs
+  s_3605a59634530c::t_65ff24d454c74e 1424-1436
+src/apps/desktop/src/api/session_api.rs
+  s_3605a59634530c::t_b9ad5edaa986b6 13,961-973
+src/apps/desktop/src/backend_protocol/dispatch_generated.rs
+  s_3605a59634530c::t_0b111f3209bdd3 405,1171,5397-5408
+src/apps/desktop/src/lib.rs
+  s_3605a59634530c::t_6a234ab129479e 991
+src/crates/assembly/core/src/product_runtime.rs
+  s_3605a59634530c::t_cab16c2838f226 9
+src/crates/assembly/core/src/product_runtime/archived_sessions.rs
+  s_3605a59634530c::t_679a41189eda66 1-225
+src/crates/contracts/product-domains/src/remote_surface/capabilities.rs
+  s_3605a59634530c::t_57a4bab5388ecb 140-141,208,275,348,405
+src/crates/contracts/product-domains/src/remote_surface/fleet_routing.rs
+  s_3605a59634530c::t_921c9b2e8163c4 549
+src/crates/contracts/product-domains/src/remote_surface/table.rs
+  s_3605a59634530c::t_37602304f5eacb 578
+src/nsh-ui/host.js
+  s_3605a59634530c::t_6c9dadf01c95e0 1910-1926,1937,1944
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "00adf726f5f5d923e44e5830c01e902d39f36129",
+  "prompts": {},
+  "sessions": {
+    "s_3605a59634530c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a18e-18a5-77c2-add6-9c2ff2a93cac",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
