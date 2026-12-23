@@ -1,0 +1,29 @@
+src/shared/interactive-capabilities/catalog.json
+  s_3605a59634530c::t_4b30489e8215c3 14075-14076
+docs/interactive-capabilities/capabilities.json
+  s_3605a59634530c::t_8d7ca985bf820c 7,45143-45144
+docs/interactive-capabilities/technical/product-control-open-audit.json
+  s_3605a59634530c::t_af1b183214e475 4,2683-2684
+docs/interactive-capabilities/technical/tauri-command-map.json
+  s_3605a59634530c::t_36c4370f07ba67 4
+src/crates/contracts/product-domains/src/generated/product-control-catalog.json
+  s_3605a59634530c::t_bed3ff1c8f1858 7,43870-43871
+src/nsh-ui/src/generated/interactiveCapabilities.json
+  s_3605a59634530c::t_3683e265418d99 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fe665e1bdcf97dcaf9df25082219c1f2fb5075ec",
+  "prompts": {},
+  "sessions": {
+    "s_3605a59634530c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a18e-18a5-77c2-add6-9c2ff2a93cac",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
