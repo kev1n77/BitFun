@@ -1,0 +1,33 @@
+src/crates/services/services-integrations/src/review_platform.rs
+  s_d1ebf0e6b2344c::t_ae653c4a2792c5 241-248,1137-1147,1149,1211,1215,1242-1252,2233-2249,4224-4226,4838-4862,4866,4869-4870,4872-4874,4877-4886,4888-4903,4905-4917,4919-4923,4926-4927,4950-4978,5002-5011,5020,5057-5061,5397,5814-5817,6547-6549,6981,6983-6986,6988
+src/crates/services/services-integrations/src/review_platform/tests/pull_requests.rs
+  s_d1ebf0e6b2344c::t_3559262005137d 287-381
+src/nsh-ui/src/locales/en-US.ts
+  s_d1ebf0e6b2344c::t_bc173d172ee27f 2713-2715
+src/nsh-ui/src/locales/zh-CN.ts
+  s_d1ebf0e6b2344c::t_07ab4926d4522b 2712-2714
+src/nsh-ui/src/locales/zh-TW.ts
+  s_d1ebf0e6b2344c::t_743147107c7ac7 2712-2714
+src/nsh-ui/src/reviewPlatform.ts
+  s_d1ebf0e6b2344c::t_7edc05b0e2ef0b 16-18,122-124
+src/nsh-ui/src/scenes/ReviewPlatformView.tsx
+  s_d1ebf0e6b2344c::t_090498dad0ee44 305-314,586,588-589,591-592,615,618-623,657-665
+src/nsh-ui/test/review-platform.test.tsx
+  s_d1ebf0e6b2344c::t_3819df30e72c1d 23,28,53-54,56-57,62,398-426
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fa330853a5f8a90a5c016b77acd2c31664e53d9a",
+  "prompts": {},
+  "sessions": {
+    "s_d1ebf0e6b2344c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a706-08b7-7cb2-888e-4fd7080531b5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
