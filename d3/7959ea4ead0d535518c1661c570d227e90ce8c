@@ -1,0 +1,24 @@
+src/crates/assembly/core/src/service/git/operations.rs
+  s_75c8fa40d3c537::t_b76ce8c442a964 28
+  s_75c8fa40d3c537::t_f54c6f6b6effa4 2159-2171
+src/crates/assembly/core/src/service/worktree/mod.rs
+  s_75c8fa40d3c537::t_64a1672af24ddd 332-353,1684-1690,1692,2207-2284
+src/crates/services/services-integrations/src/git/service.rs
+  s_75c8fa40d3c537::t_eb8aef1e3ec390 1441-1444,1448-1455,1478,1483,1485,1487,1728-1730,1734,1737-1739,1747-1748,1753
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d37959ea4ead0d535518c1661c570d227e90ce8c",
+  "prompts": {},
+  "sessions": {
+    "s_75c8fa40d3c537": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ab59-c87b-7c93-ac01-557a21e25f09",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
