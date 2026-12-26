@@ -1,0 +1,31 @@
+scripts/check-github-config.test.mjs
+  s_d1f81fa3e681ea::t_66db658498eb05 1995,2046-2047,2064-2065,2086,2093-2095,2571
+  s_d1f81fa3e681ea::t_b652cf5c2a8ad2 55,68-80,125,469-479
+  s_d1f81fa3e681ea::t_b28fdff8aa18e9 64-67,81,123-124,126,128,146-149,271-272,1939,2068-2069,2071-2085,2087-2092
+  s_d1f81fa3e681ea::t_e80ec28a1b5ff1 601-610
+  s_d1f81fa3e681ea::t_497dc0c4a6a94f 2572-2578,2583,2614
+scripts/download-desktop-release-artifacts.mjs
+  s_d1f81fa3e681ea::t_b28fdff8aa18e9 58-59,87-89,93-95
+.github/workflows/ci.yml
+  s_d1f81fa3e681ea::t_e80ec28a1b5ff1 366-369
+  s_d1f81fa3e681ea::t_66db658498eb05 363-364
+scripts/ci/require-rust-tests.mjs
+  s_d1f81fa3e681ea::t_b537595bae930e 1-5,14-17,21-22
+  s_d1f81fa3e681ea::t_b652cf5c2a8ad2 6-13,18-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "217855dfe17d9015d96b79024bd91ebcb6f3ce9b",
+  "prompts": {},
+  "sessions": {
+    "s_d1f81fa3e681ea": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b001-dbe9-7451-ba4e-265910b515e7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
