@@ -1,0 +1,27 @@
+docs/architecture/remote-surface-contract.md
+  s_d1f81fa3e681ea::t_1a3b62eeffb22a 113-116
+scripts/check-github-config.mjs
+  s_d1f81fa3e681ea::t_b5ba10a5e7d705 304
+  s_d1f81fa3e681ea::t_1a3b62eeffb22a 293-294,299-303,305,310
+scripts/check-github-config.test.mjs
+  s_d1f81fa3e681ea::t_b5ba10a5e7d705 324,329,332-333,339,707-708,713
+  s_d1f81fa3e681ea::t_1a3b62eeffb22a 325-328,330-331,334-338,340-348,651,706,709-711,714
+.github/workflows/ci.yml
+  s_d1f81fa3e681ea::t_1a3b62eeffb22a 325,328-330
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c6f18d78f736e2c99039c6c81942be592a9abf7f",
+  "prompts": {},
+  "sessions": {
+    "s_d1f81fa3e681ea": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b001-dbe9-7451-ba4e-265910b515e7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
