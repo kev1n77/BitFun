@@ -1,0 +1,89 @@
+src/apps/cli/src/modes/chat/tests.rs
+  s_d1f81fa3e681ea::t_278f7708f751d4 2272,2276
+src/crates/assembly/core/src/agentic/tools/implementations/web/mod.rs
+  s_d1f81fa3e681ea::t_44dc5219f64b0e 195-203,205
+src/crates/services/terminal/src/exec.rs
+  s_d1f81fa3e681ea::t_3f8930a74dc1d5 2005-2013,2015-2018,2020-2025,2054,2206
+  s_d1f81fa3e681ea::t_9102541b918497 2014
+  s_d1f81fa3e681ea::t_b997883c30bedf 2019
+scripts/check-github-config.test.mjs
+  s_d1f81fa3e681ea::t_da84376e6c2408 729-734
+  s_d1f81fa3e681ea::t_dd5d927d800938 728
+  s_a5016424b3c702::t_78acde24ddfba7 918
+src/crates/assembly/core/src/agentic/tools/implementations/ask_user_question_tool.rs
+  s_d1f81fa3e681ea::t_ac607092354c7a 655-658,672-675,716-718
+  s_d1f81fa3e681ea::t_c51f9d8f9d5245 682
+  s_d1f81fa3e681ea::t_86e2979ebfac17 687
+  s_d1f81fa3e681ea::t_922cfb749e08a8 676-681
+  s_d1f81fa3e681ea::t_975806134b1f31 683-686
+  s_d1f81fa3e681ea::t_5742e837e8aca0 688-689
+src/apps/cli/src/agent/runtime_client.rs
+  s_d1f81fa3e681ea::t_278f7708f751d4 3560-3565
+tests/e2e/AGENTS-CN.md
+  s_d1f81fa3e681ea::t_beeada62c44376 29,49-51,53
+  s_d1f81fa3e681ea::t_a9815aa333c8e0 54
+tests/e2e/AGENTS.md
+  s_d1f81fa3e681ea::t_beeada62c44376 32,53-55,57
+  s_d1f81fa3e681ea::t_b8d669172a01ed 58
+tests/e2e/README.zh-CN.md
+  s_d1f81fa3e681ea::t_23bda706aeff70 16
+  s_d1f81fa3e681ea::t_beeada62c44376 23-24,27-29,31,34-36,40-56
+  s_d1f81fa3e681ea::t_794db14f58214f 17-18
+  s_d1f81fa3e681ea::t_df08b91e0ffbb5 13-15
+  s_d1f81fa3e681ea::t_5743b123b497b7 22
+  s_d1f81fa3e681ea::t_1fe4f3b7a929e0 57-59
+  s_a5016424b3c702::t_abc415f8a4c028 3,5,7,9-11,20,60-65
+src/apps/cli/src/modes/chat/selection.rs
+  s_d1f81fa3e681ea::t_278f7708f751d4 954-957,959-963,969-998
+  s_d1f81fa3e681ea::t_7491941c5eec10 964-968
+tests/e2e/README.md
+  s_d1f81fa3e681ea::t_beeada62c44376 24-26,29-31,33,36-38,42-60,62-63,67-73
+  s_d1f81fa3e681ea::t_23bda706aeff70 16
+  s_d1f81fa3e681ea::t_794db14f58214f 17-19
+  s_d1f81fa3e681ea::t_676d5cbd8a077f 13-15
+  s_d1f81fa3e681ea::t_2b97e748050687 23
+  s_a5016424b3c702::t_a1e557a8faca36 3,5,7,9-11,21
+.github/workflows/ci.yml
+  s_d1f81fa3e681ea::t_da84376e6c2408 386-390
+  s_a5016424b3c702::t_9beb20a8c3f188 459-461
+tests/e2e/native/copy-focus/selection.test.tsx
+  s_d1f81fa3e681ea::t_794db14f58214f 3-21
+src/crates/execution/tool-execution/src/web_readable.rs
+  s_d1f81fa3e681ea::t_44dc5219f64b0e 366-377,441
+src/crates/adapters/ai-adapters/tests/common/fixture_loader.rs
+  s_a5016424b3c702::t_10084dcf1218fa 10-11,13
+src/nsh-ui/AGENTS.md
+  s_a5016424b3c702::t_b6a87da074a545 670,705
+src/nsh-ui/test/acp-entry.test.tsx
+  s_a5016424b3c702::t_3298db15f5f2fc 143,158,163,166
+src/nsh-ui/test/simulated-host-contracts.test.tsx
+  s_a5016424b3c702::t_b834bc5488f3a8 1-2,22,126,144,216-217,278,385,391,429,461-464,466-469,472,478,485,499,503,507,510,520-523,527,529-532,534-588,626,629,632,636,646-652,660,680,685,700,702,760,762,769,771,795,797
+tests/e2e/E2E-TESTING-GUIDE.md
+  s_a5016424b3c702::t_c535217e4024e2 41-43
+tests/e2e/E2E-TESTING-GUIDE.zh-CN.md
+  s_a5016424b3c702::t_02cfbed7162133 35-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "833b7cb733c0993a665a6a14f741c8e11f3d4dea",
+  "prompts": {},
+  "sessions": {
+    "s_a5016424b3c702": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ba67-4c68-7a13-8be5-225ff9c19eb6",
+        "model": "unknown"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    },
+    "s_d1f81fa3e681ea": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b001-dbe9-7451-ba4e-265910b515e7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
