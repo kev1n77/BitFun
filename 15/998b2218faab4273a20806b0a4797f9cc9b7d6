@@ -1,0 +1,25 @@
+src/nsh-ui/test/sessions-ux.test.tsx
+  s_8598614e6b9a5d::t_f457cd838b6cfa 607-609,612-613,615-618
+  s_8598614e6b9a5d::t_8ff0c52587c618 586-588
+  s_8598614e6b9a5d::t_5f32060c16e561 565-582,584-585,591-592,594-596,598,600,602-606,610-611,614,619-620
+  s_8598614e6b9a5d::t_2dd3c7b23ba3fa 583,589-590,593,597,599,601
+src/nsh-ui/src/scenes/SessionsScene.tsx
+  s_8598614e6b9a5d::t_463f200a167c1f 13366-13369
+  s_8598614e6b9a5d::t_cf93445ead594b 13364-13365,13373-13381
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "15998b2218faab4273a20806b0a4797f9cc9b7d6",
+  "prompts": {},
+  "sessions": {
+    "s_8598614e6b9a5d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c9c3-4a74-78b1-a301-d0394bfb039a",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "kev1n77 <fmy077@outlook.com>"
+    }
+  }
+}
